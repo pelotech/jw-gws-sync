@@ -34,10 +34,15 @@ const noopLogger = {
 
 function makeConfig(overrides: Partial<Config> = {}): Config {
   return {
+    jwClientMode: "partner",
     jwClientId: "test",
     jwClientSecret: "test",
     jwRedirectUri: "http://localhost/callback",
     jwBaseUrl: "https://api.test.com/v1",
+    jwWebBaseUrl: "",
+    jwWebCookie: "",
+    jwWebCsrfToken: "",
+    jwWebCompanyId: "",
     googleServiceAccountJson: "{}",
     googleAdminEmail: "admin@test.com",
     googleDomain: "test.com",
