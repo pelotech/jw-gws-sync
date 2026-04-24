@@ -7,7 +7,18 @@ variables cause the service to exit with a clear error listing every problem.
 Set them via the Kubernetes Secret (`jw-gws-sync-secrets`) or the chart's
 `values.yaml` → `env:` map.
 
-## Required
+## Justworks client mode
+
+`JW_CLIENT_MODE` selects which Justworks read client the service uses. It
+defaults to `partner` (OAuth Partner API). Set it to `webapp` to run in bridge
+mode against the internal webapp API while Partner credentials are pending — see
+`operations.md` for the runbook.
+
+| Variable         | Values                | Default   | Purpose                                             |
+| ---------------- | --------------------- | --------- | --------------------------------------------------- |
+| `JW_CLIENT_MODE` | `partner` \| `webapp` | `partner` | Which Justworks implementation handles member reads |
+
+## Required (partner mode)
 
 | Variable                      | Purpose                                                                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -20,6 +31,19 @@ Set them via the Kubernetes Secret (`jw-gws-sync-secrets`) or the chart's
 | `GOOGLE_CUSTOMER_ID`          | Workspace customer ID (found in Admin console → Account settings)                                                              |
 | `EMAIL_DOMAIN`                | Domain used when generating emails for new users (usually equal to `GOOGLE_DOMAIN`)                                            |
 | `WEBHOOK_SECRET`              | HMAC-SHA256 secret shared with Justworks for webhook signature verification                                                    |
+
+## Required (webapp mode)
+
+All Google/email/webhook vars above remain required. The JW OAuth vars are not
+used in this mode. Capture these from an admin's justworks.com browser session —
+see `operations.md` for the cookie-capture runbook.
+
+| Variable            | Purpose                                                                 |
+| ------------------- | ----------------------------------------------------------------------- |
+| `JW_WEB_BASE_URL`   | Webapp API base (e.g. `https://api.payroll.justworks.com`)              |
+| `JW_WEB_COOKIE`     | Full `Cookie` header value captured from DevTools                       |
+| `JW_WEB_CSRF_TOKEN` | Value of the `X-CSRF-Token` header used by the webapp                   |
+| `JW_WEB_COMPANY_ID` | Active company ID (`X-Active-Company-Id`) — found in admin-details URLs |
 
 ## Optional (with defaults)
 

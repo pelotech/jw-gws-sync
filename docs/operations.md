@@ -69,6 +69,54 @@ Justworks events are delivered to `POST https://<host>/webhooks/justworks`.
 A webhook that mutates Justworks state triggers the same sync path as the
 scheduler — just scoped to the affected member.
 
+## Bridge mode: webapp client
+
+When Partner API credentials are not available, the service can run against the
+same internal API that justworks.com itself uses. Set `JW_CLIENT_MODE=webapp`
+and populate the `JW_WEB_*` variables listed in `configuration.md`.
+
+**Known limitation:** Justworks webhooks are **Partner-API-only**. In webapp
+mode, `POST /webhooks/justworks` still exists but will never fire, so the
+scheduler is the sole sync trigger. Set `SYNC_INTERVAL_MINUTES=15` (the service
+logs a warning at startup if the interval is greater than 30).
+
+### Capturing cookie + CSRF token
+
+1. Sign in to `justworks.com` as a payroll admin in a fresh browser session.
+2. Open DevTools → **Network** tab, check **Preserve log**.
+3. Navigate to the admin **People** page so the app makes a request to
+   `api.payroll.justworks.com/data/*`.
+4. Pick any `data/members/...` request and copy:
+   - `Cookie` header value → `JW_WEB_COOKIE`
+   - `X-CSRF-Token` header value → `JW_WEB_CSRF_TOKEN`
+   - `X-Active-Company-Id` header value → `JW_WEB_COMPANY_ID`
+5. Set `JW_WEB_BASE_URL=https://api.payroll.justworks.com`.
+6. Redeploy; the startup log shows `"Using Justworks webapp (bridge) mode"`.
+
+### Session expiry runbook
+
+When a sync errors with `JustworksSessionExpiredError`, the captured session has
+expired (typically within hours, not days — Justworks does not expose a stable
+API token for webapp sessions).
+
+1. Repeat the capture steps above from a fresh browser sign-in.
+2. Update `JW_WEB_COOKIE` and `JW_WEB_CSRF_TOKEN` in the Secret.
+3. Roll the pod. The next scheduled sync will pick up the new values.
+
+If the service instead throws `JustworksBotCheckError`, Cloudflare returned an
+interstitial HTML page. Refresh the `cf_clearance` cookie along with the session
+cookie and redeploy.
+
+### Switching back to Partner mode
+
+Once Partner API credentials are issued:
+
+1. Populate `JW_CLIENT_ID` / `JW_CLIENT_SECRET` / `JW_REDIRECT_URI`.
+2. Set `JW_CLIENT_MODE=partner` (or remove it — `partner` is the default).
+3. Redeploy. Complete the OAuth bootstrap flow as described above.
+4. No other changes are needed — the sync core, diff engine, and Google client
+   are identical in both modes.
+
 ## Health checks
 
 | Endpoint       | Behavior                                                                                                            |
