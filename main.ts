@@ -5,7 +5,9 @@ import { logger } from "./src/logger.ts";
 import { TokenStore } from "./src/oauth/store.ts";
 import { createOAuthRoutes } from "./src/oauth/routes.ts";
 import { startServer } from "./src/server.ts";
-import { JustworksClient } from "./src/clients/justworks.ts";
+import { JustworksPartnerClient } from "./src/clients/justworks.ts";
+import { JustworksWebappClient } from "./src/clients/justworks_webapp.ts";
+import type { JustworksReadClient } from "./src/clients/types.ts";
 import { GoogleWorkspaceClient } from "./src/clients/google.ts";
 import { EmailGenerator } from "./src/email.ts";
 import { GroupManager } from "./src/groups.ts";
@@ -20,6 +22,7 @@ function main(): void {
   const config = loadConfig();
 
   logger.info("Configuration loaded", {
+    jwClientMode: config.jwClientMode,
     dryRun: config.dryRun,
     syncIntervalMinutes: config.syncIntervalMinutes,
     emailDomain: config.emailDomain,
@@ -30,11 +33,32 @@ function main(): void {
     port: config.port,
   });
 
-  // Token store for Justworks OAuth
+  // Token store for Justworks OAuth (only used by the Partner client).
   const tokenStore = new TokenStore(config.tokenStoragePath);
 
-  // API clients
-  const jw = new JustworksClient(config, tokenStore, logger);
+  // API clients — pick the JustWorks read client based on configured mode.
+  let jw: JustworksReadClient;
+  if (config.jwClientMode === "webapp") {
+    logger.warn("Using Justworks webapp (bridge) mode", {
+      note:
+        "Webhooks are Partner-API-only; scheduler is the sole sync trigger.",
+    });
+    if (config.syncIntervalMinutes > 30) {
+      logger.warn(
+        "SYNC_INTERVAL_MINUTES is above 30 while in webapp mode — recommend 15",
+        { syncIntervalMinutes: config.syncIntervalMinutes },
+      );
+    }
+    jw = new JustworksWebappClient({
+      baseUrl: config.jwWebBaseUrl,
+      cookie: config.jwWebCookie,
+      csrfToken: config.jwWebCsrfToken,
+      companyId: config.jwWebCompanyId,
+      logger,
+    });
+  } else {
+    jw = new JustworksPartnerClient(config, tokenStore, logger);
+  }
   const gws = new GoogleWorkspaceClient(config, logger);
 
   // Sync components
