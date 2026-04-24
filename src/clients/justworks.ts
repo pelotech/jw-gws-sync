@@ -1,4 +1,4 @@
-/** Justworks API client with token management, retries, and pagination */
+/** Justworks Partner API client with token management, retries, and pagination */
 
 import type { Config } from "../config.ts";
 import type { TokenStore } from "../oauth/store.ts";
@@ -7,11 +7,12 @@ import type {
   JustworksMember,
   JustworksTokenResponse,
 } from "../types/justworks.ts";
+import type { JustworksReadClient } from "./types.ts";
 
 const MAX_RETRIES = 3;
 const INITIAL_BACKOFF_MS = 1000;
 
-export class JustworksClient {
+export class JustworksPartnerClient implements JustworksReadClient {
   constructor(
     private config: Config,
     private tokenStore: TokenStore,
@@ -172,3 +173,12 @@ export class JustworksClient {
     return await this.apiRequest<JustworksMember>(`/members/${id}`);
   }
 }
+
+/**
+ * Backwards-compatible alias.
+ *
+ * The class was renamed from `JustworksClient` to `JustworksPartnerClient` when
+ * the read-client interface was introduced; keep this alias so any caller that
+ * still references the old name continues to compile until it's updated.
+ */
+export { JustworksPartnerClient as JustworksClient };

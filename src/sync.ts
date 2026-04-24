@@ -1,6 +1,6 @@
 /** Sync orchestrator — coordinates full and single-member syncs */
 
-import type { JustworksClient } from "./clients/justworks.ts";
+import type { JustworksReadClient } from "./clients/types.ts";
 import type { GoogleWorkspaceClient } from "./clients/google.ts";
 import type { EmailGenerator } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
@@ -21,7 +21,7 @@ export type Logger = {
 
 export class SyncOrchestrator {
   constructor(
-    private jw: JustworksClient,
+    private jw: JustworksReadClient,
     private gws: GoogleWorkspaceClient,
     private emailGenerator: EmailGenerator,
     private groupManager: GroupManager,
