@@ -50,6 +50,9 @@ const configSchema = z.object({
 
   // Storage
   tokenStoragePath: z.string().default("/data/jw-tokens.json"),
+  webappSessionStoragePath: z
+    .string()
+    .default("/data/jw-webapp-session.json"),
 }).superRefine((cfg, ctx) => {
   if (cfg.jwClientMode === "partner") {
     const required: Array<keyof typeof cfg> = [
@@ -67,20 +70,14 @@ const configSchema = z.object({
       }
     }
   } else {
-    const required: Array<keyof typeof cfg> = [
-      "jwWebBaseUrl",
-      "jwWebCookie",
-      "jwWebCsrfToken",
-      "jwWebCompanyId",
-    ];
-    for (const key of required) {
-      if (!cfg[key]) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: [key],
-          message: `required when JW_CLIENT_MODE=webapp`,
-        });
-      }
+    // Only the base URL is required up front. Cookie / CSRF / company ID
+    // can be supplied either via env seeds or via the /webapp-session admin UI.
+    if (!cfg.jwWebBaseUrl) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["jwWebBaseUrl"],
+        message: `required when JW_CLIENT_MODE=webapp`,
+      });
     }
   }
 });
@@ -114,6 +111,7 @@ const ENV_MAP: Record<keyof z.input<typeof configSchema>, string> = {
   webhookSecret: "WEBHOOK_SECRET",
   port: "PORT",
   tokenStoragePath: "TOKEN_STORAGE_PATH",
+  webappSessionStoragePath: "WEBAPP_SESSION_STORAGE_PATH",
 };
 
 export function loadConfig(): Config {

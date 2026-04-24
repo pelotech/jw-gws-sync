@@ -62,7 +62,22 @@ Deno.test("partner mode fails when JW_CLIENT_ID missing", () => {
   });
 });
 
-Deno.test("webapp mode requires session vars, not OAuth", () => {
+Deno.test("webapp mode requires only JW_WEB_BASE_URL; session vars are optional seeds", () => {
+  withEnv({
+    JW_CLIENT_MODE: "webapp",
+    JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
+    // No JW_WEB_COOKIE / JW_WEB_CSRF_TOKEN / JW_WEB_COMPANY_ID
+  }, () => {
+    const config = loadConfig();
+    assertEquals(config.jwClientMode, "webapp");
+    assertEquals(config.jwWebBaseUrl, "https://api.payroll.justworks.com");
+    assertEquals(config.jwWebCookie, "");
+    assertEquals(config.jwWebCsrfToken, "");
+    assertEquals(config.jwWebCompanyId, "");
+  });
+});
+
+Deno.test("webapp mode accepts env bootstrap seeds when provided", () => {
   withEnv({
     JW_CLIENT_MODE: "webapp",
     JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
@@ -71,21 +86,17 @@ Deno.test("webapp mode requires session vars, not OAuth", () => {
     JW_WEB_COMPANY_ID: "company_01xyz",
   }, () => {
     const config = loadConfig();
-    assertEquals(config.jwClientMode, "webapp");
-    assertEquals(config.jwWebBaseUrl, "https://api.payroll.justworks.com");
     assertEquals(config.jwWebCookie, "sess=abc");
     assertEquals(config.jwWebCsrfToken, "csrf");
     assertEquals(config.jwWebCompanyId, "company_01xyz");
   });
 });
 
-Deno.test("webapp mode fails when JW_WEB_COOKIE missing", () => {
+Deno.test("webapp mode fails when JW_WEB_BASE_URL is missing", () => {
   withEnv({
     JW_CLIENT_MODE: "webapp",
-    JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
-    JW_WEB_CSRF_TOKEN: "csrf",
-    JW_WEB_COMPANY_ID: "company_01xyz",
+    // No JW_WEB_BASE_URL
   }, () => {
-    assertThrows(() => loadConfig(), Error, "JW_WEB_COOKIE");
+    assertThrows(() => loadConfig(), Error, "JW_WEB_BASE_URL");
   });
 });

@@ -22,11 +22,22 @@ export type Logger = {
   error: (msg: string, data?: Record<string, unknown>) => void;
 };
 
-export interface JustworksWebappClientOptions {
-  baseUrl: string;
+export interface WebappSessionValues {
   cookie: string;
   csrfToken: string;
   companyId: string;
+}
+
+/**
+ * Resolves the current session on each request. Returning `null` means no
+ * session is available (not yet bootstrapped or cleared via the admin UI);
+ * the client treats that as expired.
+ */
+export type WebappSessionProvider = () => Promise<WebappSessionValues | null>;
+
+export interface JustworksWebappClientOptions {
+  baseUrl: string;
+  sessionProvider: WebappSessionProvider;
   logger: Logger;
   /** Injectable for testing. Defaults to global fetch. */
   fetcher?: typeof fetch;
@@ -54,18 +65,14 @@ export class JustworksBotCheckError extends Error {
 
 export class JustworksWebappClient implements JustworksReadClient {
   private readonly baseUrl: string;
-  private readonly cookie: string;
-  private readonly csrfToken: string;
-  private readonly companyId: string;
+  private readonly sessionProvider: WebappSessionProvider;
   private readonly logger: Logger;
   private readonly fetcher: typeof fetch;
   private readonly initialBackoffMs: number;
 
   constructor(opts: JustworksWebappClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
-    this.cookie = opts.cookie;
-    this.csrfToken = opts.csrfToken;
-    this.companyId = opts.companyId;
+    this.sessionProvider = opts.sessionProvider;
     this.logger = opts.logger;
     this.fetcher = opts.fetcher ?? fetch;
     this.initialBackoffMs = opts.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
@@ -104,9 +111,17 @@ export class JustworksWebappClient implements JustworksReadClient {
   /** Fetch wrapper: auth headers, retry on 429/5xx, surface session/bot errors. */
   private async apiRequest<T>(path: string): Promise<T> {
     const url = `${this.baseUrl}${path}`;
+    const session = await this.sessionProvider();
+    if (session === null) {
+      throw new JustworksSessionExpiredError(
+        "No webapp session available — bootstrap via /webapp-session",
+      );
+    }
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      const response = await this.fetcher(url, { headers: this.authHeaders() });
+      const response = await this.fetcher(url, {
+        headers: this.authHeaders(session),
+      });
 
       if (response.status === 401 || response.status === 403) {
         await response.text();
@@ -162,11 +177,11 @@ export class JustworksWebappClient implements JustworksReadClient {
     throw new Error("Exhausted retries");
   }
 
-  private authHeaders(): Record<string, string> {
+  private authHeaders(session: WebappSessionValues): Record<string, string> {
     return {
-      "Cookie": this.cookie,
-      "X-CSRF-Token": this.csrfToken,
-      "X-Active-Company-Id": this.companyId,
+      "Cookie": session.cookie,
+      "X-CSRF-Token": session.csrfToken,
+      "X-Active-Company-Id": session.companyId,
       "Accept": "application/json",
     };
   }

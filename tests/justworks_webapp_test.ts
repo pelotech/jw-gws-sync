@@ -57,9 +57,12 @@ Deno.test(
 
     const client = new JustworksWebappClient({
       baseUrl: "https://api.payroll.justworks.com",
-      cookie: "sess=abc; csrf=def",
-      csrfToken: "csrf-token-value",
-      companyId: "company_01xyz",
+      sessionProvider: () =>
+        Promise.resolve({
+          cookie: "sess=abc; csrf=def",
+          csrfToken: "csrf-token-value",
+          companyId: "company_01xyz",
+        }),
       logger: silentLogger,
       fetcher: fakeFetch,
     });
@@ -82,9 +85,8 @@ Deno.test("getMember: maps admin-details payload to JustworksMember shape", asyn
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    cookie: "c",
-    csrfToken: "t",
-    companyId: "co",
+    sessionProvider: () =>
+      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
     fetcher: fakeFetch,
   });
@@ -126,9 +128,8 @@ Deno.test("getMember: terminated member maps to TERMINATED status", async () => 
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    cookie: "c",
-    csrfToken: "t",
-    companyId: "co",
+    sessionProvider: () =>
+      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
     fetcher: fakeFetch,
   });
@@ -145,9 +146,8 @@ Deno.test("getMember: 401 throws JustworksSessionExpiredError", async () => {
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    cookie: "stale",
-    csrfToken: "stale",
-    companyId: "co",
+    sessionProvider: () =>
+      Promise.resolve({ cookie: "stale", csrfToken: "stale", companyId: "co" }),
     logger: silentLogger,
     fetcher: fakeFetch,
   });
@@ -172,9 +172,8 @@ Deno.test("getMember: HTML response throws JustworksBotCheckError (no retry)", a
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    cookie: "c",
-    csrfToken: "t",
-    companyId: "co",
+    sessionProvider: () =>
+      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
     fetcher: fakeFetch,
   });
@@ -203,9 +202,8 @@ Deno.test("getMember: retries 429 honoring Retry-After, then succeeds", async ()
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    cookie: "c",
-    csrfToken: "t",
-    companyId: "co",
+    sessionProvider: () =>
+      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
     fetcher: fakeFetch,
     initialBackoffMs: 0,
@@ -228,9 +226,8 @@ Deno.test("getMember: retries 5xx with backoff, then succeeds", async () => {
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    cookie: "c",
-    csrfToken: "t",
-    companyId: "co",
+    sessionProvider: () =>
+      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
     fetcher: fakeFetch,
     initialBackoffMs: 0,
@@ -238,6 +235,51 @@ Deno.test("getMember: retries 5xx with backoff, then succeeds", async () => {
 
   await client.getMember("member_01abc");
   assertEquals(calls, 3);
+});
+
+Deno.test("client: sessionProvider is resolved fresh on every request", async () => {
+  const sessions = [
+    { cookie: "c1", csrfToken: "t1", companyId: "co" },
+    { cookie: "c2", csrfToken: "t2", companyId: "co" },
+  ];
+  let callIndex = 0;
+  const capturedHeaders: Record<string, string>[] = [];
+  const fakeFetch: typeof fetch = (_input, init) => {
+    capturedHeaders.push((init?.headers ?? {}) as Record<string, string>);
+    return Promise.resolve(jsonResponse(stubAdminDetails()));
+  };
+
+  const client = new JustworksWebappClient({
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () => Promise.resolve(sessions[callIndex++]),
+    logger: silentLogger,
+    fetcher: fakeFetch,
+  });
+
+  await client.getMember("m1");
+  await client.getMember("m2");
+
+  assertEquals(capturedHeaders[0]["Cookie"], "c1");
+  assertEquals(capturedHeaders[0]["X-CSRF-Token"], "t1");
+  assertEquals(capturedHeaders[1]["Cookie"], "c2");
+  assertEquals(capturedHeaders[1]["X-CSRF-Token"], "t2");
+});
+
+Deno.test("client: throws when sessionProvider returns null (no session)", async () => {
+  const client = new JustworksWebappClient({
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () => Promise.resolve(null),
+    logger: silentLogger,
+    fetcher: () => {
+      throw new Error("fetch should not be called");
+    },
+  });
+
+  await assertRejects(
+    () => client.getMember("m1"),
+    JustworksSessionExpiredError,
+    "No webapp session",
+  );
 });
 
 Deno.test("listActiveMembers: two-phase fetch (list + per-member admin-details)", async () => {
@@ -263,9 +305,8 @@ Deno.test("listActiveMembers: two-phase fetch (list + per-member admin-details)"
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    cookie: "c",
-    csrfToken: "t",
-    companyId: "co",
+    sessionProvider: () =>
+      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
     fetcher: fakeFetch,
   });

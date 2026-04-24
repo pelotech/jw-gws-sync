@@ -60,6 +60,7 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
     webhookSecret: "test-secret-123",
     port: 8080,
     tokenStoragePath: "/tmp/tokens.json",
+    webappSessionStoragePath: "/tmp/jw-webapp-session.json",
     ...overrides,
   };
 }
