@@ -1540,12 +1540,20 @@ test("first day: the welcome email goes again on the start date, once", async ()
 });
 
 test("first day: not again for an account created today, nor in a dry run or with welcome emails off", async () => {
+  const users: GoogleUser[] = [];
   const created = setup({
     members: [
       jwMember("n", { start_date: day(0), ...personal("n@personal.example") }),
     ],
-    users: [],
+    users,
   });
+  await created.sync.fullSync();
+  // The next sync finds the account it just made.
+  users.push(
+    googleUser("ann.n@example.com", "n", {
+      recoveryEmail: "n@personal.example",
+    }),
+  );
   await created.sync.fullSync();
   assert.equal(mails(created.calls).length, 1); // the new-account email only
 
@@ -1605,6 +1613,27 @@ test("last day: none further out than 5 days, or already past", async () => {
   }
 });
 
+test("last day: a notice that can't go is reported to the admins once", async () => {
+  const { sync, calls } = setup({
+    members: [leaver(day(1))],
+    users: [googleUser("ann.a@example.com", "a")],
+  });
+  const first = await sync.fullSync();
+  // Only the admins' error email, which names the problem.
+  assert.deepEqual(
+    mails(calls).map((m) => m.to),
+    ["admin@example.com"],
+  );
+  assert.match(String(mails(calls)[0].text), /Last-day notice for ann\.a/);
+  assert.deepEqual(
+    first.errors.map((e) => e.error),
+    [
+      "Last-day notice for ann.a@example.com not sent: no active manager in Google",
+    ],
+  );
+  assert.deepEqual((await sync.fullSync()).errors, []);
+});
+
 test("last day: no notice without an active manager in the sync, or to the person themselves", async () => {
   const cases = [
     {
@@ -1626,7 +1655,10 @@ test("last day: no notice without an active manager in the sync, or to the perso
   for (const c of cases) {
     const { sync, calls } = setup(c);
     await sync.fullSync();
-    assert.deepEqual(mails(calls), []);
+    assert.deepEqual(
+      mails(calls).filter((m) => m.to !== "admin@example.com"),
+      [],
+    );
   }
 });
 

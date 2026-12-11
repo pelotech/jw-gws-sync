@@ -120,7 +120,7 @@ export const configShape = z.object({
     .positive()
     .default(10)
     .describe(
-      "Circuit breaker: more planned suspensions than this aborts the sync",
+      "Circuit breaker: more planned suspensions than this aborts the sync; more last-day notices due at once than this sends none",
     ),
   syncDepartments: z
     .string()

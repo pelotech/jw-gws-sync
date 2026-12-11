@@ -96,7 +96,7 @@ export interface SyncResult {
   /** Applied (planned, in a dry run); failed ones are in `errors`. */
   actions: SyncAction[];
   /** First-day and last-day emails sent (planned, in a dry run), by whom they're about. */
-  notices?: { type: "FIRST_DAY_EMAIL" | "LAST_DAY_NOTICE"; email: string }[];
+  notices?: { type: NoticeType; email: string }[];
   errors: SyncError[];
   summary: {
     created: number;
@@ -128,3 +128,5 @@ export interface GroupSyncResult {
   membersRemoved: number;
   errors: string[];
 }
+
+export type NoticeType = "FIRST_DAY_EMAIL" | "LAST_DAY_NOTICE";
