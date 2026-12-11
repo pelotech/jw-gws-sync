@@ -1,18 +1,60 @@
+# Tracked IDE files are left as the IDE writes them.
+exclude: ^\.idea/
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
-      - id: trailing-whitespace
-      - id: end-of-file-fixer
       - id: check-merge-conflict
-      - id: check-yaml
+      # release-please writes CHANGELOG.md; don't fight its formatting
+      - id: end-of-file-fixer
+        exclude: ^CHANGELOG\.md$
+      - id: trailing-whitespace
+        exclude: ^CHANGELOG\.md$
+      - id: detect-private-key
+      - id: check-added-large-files
       - id: check-json
-
+      - id: check-yaml
+        exclude: ^charts/.*/templates/
+  - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
+    rev: v9.27.0
+    hooks:
+      - id: commitlint
+        stages: [commit-msg]
+        additional_dependencies: ["@commitlint/config-conventional"]
+  - repo: https://github.com/kjanat/actionlint
+    rev: v1.17.1
+    hooks:
+      - id: actionlint
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: 0.40.0
+    hooks:
+      - id: check-github-workflows
+      - id: check-github-actions
+      - id: check-renovate
+        additional_dependencies: [json5]
+  # Secrets in what you're committing.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks-system
+        pass_filenames: false # scans what's staged
   - repo: local
     hooks:
+      - id: helm-lint
+        name: helm lint
+        entry: helm lint charts/jw-gws-sync
+        language: system
+        files: ^charts/
+        pass_filenames: false
+
       - id: deno-fmt
         name: deno fmt
-        entry: deno fmt
+        entry: deno fmt --check
         language: system
         types_or: [ts, tsx, javascript, json, markdown]
         pass_filenames: false
@@ -37,4 +79,3 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
-        stages: [pre-push]
