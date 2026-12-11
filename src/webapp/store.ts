@@ -1,5 +1,6 @@
 /** Persistence for a captured Justworks webapp session (bridge mode). */
 
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { logger } from "../logger.ts";
 
 export interface WebappSession {
@@ -11,11 +12,15 @@ export interface WebappSession {
 }
 
 export class WebappSessionStore {
-  constructor(private storagePath: string) {}
+  private readonly storagePath: string;
+
+  constructor(storagePath: string) {
+    this.storagePath = storagePath;
+  }
 
   async load(): Promise<WebappSession | null> {
     try {
-      const data = await Deno.readTextFile(this.storagePath);
+      const data = await readFile(this.storagePath, "utf8");
       const parsed = JSON.parse(data) as WebappSession;
       if (!parsed.cookie || !parsed.csrfToken || !parsed.companyId) {
         logger.warn(
@@ -28,7 +33,7 @@ export class WebappSessionStore {
       }
       return parsed;
     } catch (error) {
-      if (error instanceof Deno.errors.NotFound) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return null;
       }
       logger.error("Failed to load webapp session", {
@@ -49,7 +54,7 @@ export class WebappSessionStore {
       this.storagePath.lastIndexOf("/"),
     );
     if (dir) {
-      await Deno.mkdir(dir, { recursive: true });
+      await mkdir(dir, { recursive: true });
     }
 
     const payload: WebappSession = {
@@ -59,21 +64,21 @@ export class WebappSessionStore {
       savedAt: Date.now(),
     };
 
-    const tmpPath = this.storagePath + ".tmp";
-    await Deno.writeTextFile(tmpPath, JSON.stringify(payload, null, 2), {
+    const tmpPath = `${this.storagePath}.tmp`;
+    await writeFile(tmpPath, JSON.stringify(payload, null, 2), {
       mode: 0o600,
     });
-    await Deno.rename(tmpPath, this.storagePath);
+    await rename(tmpPath, this.storagePath);
 
     logger.info("Webapp session saved", { path: this.storagePath });
   }
 
   async clear(): Promise<void> {
     try {
-      await Deno.remove(this.storagePath);
+      await rm(this.storagePath);
       logger.info("Webapp session cleared", { path: this.storagePath });
     } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound)) {
+      if (!((error as NodeJS.ErrnoException).code === "ENOENT")) {
         logger.error("Failed to clear webapp session", {
           path: this.storagePath,
           error: String(error),

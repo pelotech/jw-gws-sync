@@ -36,6 +36,7 @@ Shape the refactor around these principles:
 
 1. **The PVC is the state layer.** Replace the single `/data/jw-tokens.json`
    file with a per-tenant directory:
+
    ```
    /data/tenants/
      <tenant-id>/
@@ -43,6 +44,7 @@ Shape the refactor around these principles:
        tokens.json   # justworks OAuth access + refresh tokens
        lastSync.json # small run log: timestamp, counts, circuit-breaker state
    ```
+
    A tenant record is a directory. Listing tenants is `readdirSync`. No
    database.
 
@@ -68,11 +70,13 @@ Shape the refactor around these principles:
    class matches the eventual plural usage.
 
 5. **Scheduler iterates tenants.** Replace the single `setInterval` loop with:
+
    ```
    for tenant in listTenants():
      if not syncInProgress[tenant.id]:
        runSync(tenant)  // existing SyncOrchestrator, parameterized
    ```
+
    Concurrency stays bounded (one sync per tenant at a time; simple in-memory
    lock keyed by tenant ID). No queueing system required until tenant counts
    reach the hundreds.

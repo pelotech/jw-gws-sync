@@ -1,31 +1,32 @@
-import { assertEquals } from "@std/assert";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import { GroupManager } from "../src/groups.ts";
 
 // --- groupEmail() tests ---
 
-Deno.test("groupEmail: normalizes department name", () => {
-  assertEquals(
+test("groupEmail: normalizes department name", () => {
+  assert.deepStrictEqual(
     GroupManager.groupEmail("justworks", "Product Engineering", "pelotech.com"),
     "justworks-product-engineering@pelotech.com",
   );
 });
 
-Deno.test("groupEmail: removes special characters", () => {
-  assertEquals(
+test("groupEmail: removes special characters", () => {
+  assert.deepStrictEqual(
     GroupManager.groupEmail("justworks", "R&D / Innovation", "example.com"),
     "justworks-rd--innovation@example.com".replace("--", "-"),
   );
 });
 
-Deno.test("groupEmail: handles single word department", () => {
-  assertEquals(
+test("groupEmail: handles single word department", () => {
+  assert.deepStrictEqual(
     GroupManager.groupEmail("jw", "Engineering", "example.com"),
     "jw-engineering@example.com",
   );
 });
 
-Deno.test("groupEmail: handles multiple spaces", () => {
-  assertEquals(
+test("groupEmail: handles multiple spaces", () => {
+  assert.deepStrictEqual(
     GroupManager.groupEmail("jw", "Customer  Success  Team", "example.com"),
     "jw-customer-success-team@example.com",
   );
@@ -33,22 +34,22 @@ Deno.test("groupEmail: handles multiple spaces", () => {
 
 // --- groupDisplayName() tests ---
 
-Deno.test("groupDisplayName: formats correctly", () => {
-  assertEquals(
+test("groupDisplayName: formats correctly", () => {
+  assert.deepStrictEqual(
     GroupManager.groupDisplayName("justworks", "Product Engineering"),
     "Justworks Product Engineering",
   );
 });
 
-Deno.test("groupDisplayName: capitalizes prefix", () => {
-  assertEquals(
+test("groupDisplayName: capitalizes prefix", () => {
+  assert.deepStrictEqual(
     GroupManager.groupDisplayName("jw", "Sales"),
     "Jw Sales",
   );
 });
 
-Deno.test("groupDisplayName: preserves department casing", () => {
-  assertEquals(
+test("groupDisplayName: preserves department casing", () => {
+  assert.deepStrictEqual(
     GroupManager.groupDisplayName("justworks", "R&D"),
     "Justworks R&D",
   );

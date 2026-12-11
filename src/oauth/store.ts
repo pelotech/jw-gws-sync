@@ -1,5 +1,6 @@
 /** Token persistence for Justworks OAuth tokens */
 
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { logger } from "../logger.ts";
 
 export interface StoredTokens {
@@ -11,11 +12,15 @@ export interface StoredTokens {
 const EXPIRY_BUFFER_MS = 5 * 60 * 1000; // 5 minutes
 
 export class TokenStore {
-  constructor(private storagePath: string) {}
+  private readonly storagePath: string;
+
+  constructor(storagePath: string) {
+    this.storagePath = storagePath;
+  }
 
   async load(): Promise<StoredTokens | null> {
     try {
-      const data = await Deno.readTextFile(this.storagePath);
+      const data = await readFile(this.storagePath, "utf8");
       const tokens = JSON.parse(data) as StoredTokens;
       if (!tokens.accessToken || !tokens.refreshToken || !tokens.expiresAt) {
         logger.warn("Token file exists but is missing required fields", {
@@ -25,7 +30,7 @@ export class TokenStore {
       }
       return tokens;
     } catch (error) {
-      if (error instanceof Deno.errors.NotFound) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return null;
       }
       logger.error("Failed to load tokens", {
@@ -42,24 +47,24 @@ export class TokenStore {
       this.storagePath.lastIndexOf("/"),
     );
     if (dir) {
-      await Deno.mkdir(dir, { recursive: true });
+      await mkdir(dir, { recursive: true });
     }
 
-    const tmpPath = this.storagePath + ".tmp";
-    await Deno.writeTextFile(tmpPath, JSON.stringify(tokens, null, 2), {
+    const tmpPath = `${this.storagePath}.tmp`;
+    await writeFile(tmpPath, JSON.stringify(tokens, null, 2), {
       mode: 0o600,
     });
-    await Deno.rename(tmpPath, this.storagePath);
+    await rename(tmpPath, this.storagePath);
 
     logger.info("Tokens saved", { path: this.storagePath });
   }
 
   async clear(): Promise<void> {
     try {
-      await Deno.remove(this.storagePath);
+      await rm(this.storagePath);
       logger.info("Tokens cleared", { path: this.storagePath });
     } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound)) {
+      if (!((error as NodeJS.ErrnoException).code === "ENOENT")) {
         logger.error("Failed to clear tokens", {
           path: this.storagePath,
           error: String(error),

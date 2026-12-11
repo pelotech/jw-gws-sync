@@ -24,12 +24,6 @@ gcp-*.json
 .DS_Store
 Thumbs.db
 
-# Deno
-coverage/
-.deno/
-deno-compiled
-*.exe
-
 # Node (defensive)
 node_modules/
 

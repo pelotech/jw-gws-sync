@@ -27,7 +27,6 @@
         {
           devShells.default = pkgs.mkShell {
             packages = with pkgs; [
-              deno # temporary: removed by the Node port
               nodejs_26
 
               # pre-commit

@@ -56,8 +56,10 @@ function adminPageHtml(query: URLSearchParams): string {
   <div class="container">
     <h1>Justworks OAuth</h1>
     ${
-    successMsg ? `<div class="msg success">${escapeHtml(successMsg)}</div>` : ""
-  }
+      successMsg
+        ? `<div class="msg success">${escapeHtml(successMsg)}</div>`
+        : ""
+    }
     ${errorMsg ? `<div class="msg error">${escapeHtml(errorMsg)}</div>` : ""}
     <div id="status" class="status disconnected">
       <div class="label">Loading...</div>
@@ -144,8 +146,10 @@ async function handleCallback(
   if (errorParam) {
     logger.error("OAuth callback received error", { error: errorParam });
     return Response.redirect(
-      new URL(`/oauth?error=${encodeURIComponent(errorParam)}`, url.origin)
-        .toString(),
+      new URL(
+        `/oauth?error=${encodeURIComponent(errorParam)}`,
+        url.origin,
+      ).toString(),
       302,
     );
   }
@@ -196,16 +200,16 @@ async function handleCallback(
       });
       return Response.redirect(
         new URL(
-          `/oauth?error=${
-            encodeURIComponent("Token exchange failed: " + resp.status)
-          }`,
+          `/oauth?error=${encodeURIComponent(
+            `Token exchange failed: ${resp.status}`,
+          )}`,
           url.origin,
         ).toString(),
         302,
       );
     }
 
-    const data = await resp.json() as {
+    const data = (await resp.json()) as {
       access_token: string;
       refresh_token: string;
       expires_in: number;
@@ -226,9 +230,9 @@ async function handleCallback(
     logger.error("OAuth callback error", { error: String(error) });
     return Response.redirect(
       new URL(
-        `/oauth?error=${
-          encodeURIComponent("Unexpected error during token exchange")
-        }`,
+        `/oauth?error=${encodeURIComponent(
+          "Unexpected error during token exchange",
+        )}`,
         url.origin,
       ).toString(),
       302,
@@ -236,9 +240,7 @@ async function handleCallback(
   }
 }
 
-async function handleStatus(
-  tokenStore: TokenStore,
-): Promise<Response> {
+async function handleStatus(tokenStore: TokenStore): Promise<Response> {
   const tokens = await tokenStore.load();
   if (tokens === null || !tokenStore.isValid(tokens)) {
     return Response.json({ connected: false });
@@ -269,12 +271,11 @@ export function createOAuthRoutes(
 
     if (req.method === "GET" && url.pathname === "/oauth/authorize") {
       const state = generateState();
-      const authUrl =
-        `https://payroll.justworks.com/oauth/authorize?client_id=${
-          encodeURIComponent(config.jwClientId)
-        }&redirect_uri=${
-          encodeURIComponent(config.jwRedirectUri)
-        }&response_type=code&state=${state}`;
+      const authUrl = `https://payroll.justworks.com/oauth/authorize?client_id=${encodeURIComponent(
+        config.jwClientId,
+      )}&redirect_uri=${encodeURIComponent(
+        config.jwRedirectUri,
+      )}&response_type=code&state=${state}`;
       logger.info("Redirecting to Justworks authorization", { authUrl });
       return Response.redirect(authUrl, 302);
     }
@@ -291,8 +292,10 @@ export function createOAuthRoutes(
       await tokenStore.clear();
       logger.info("OAuth tokens disconnected by admin");
       return Response.redirect(
-        new URL("/oauth?success=Disconnected+successfully", url.origin)
-          .toString(),
+        new URL(
+          "/oauth?success=Disconnected+successfully",
+          url.origin,
+        ).toString(),
         302,
       );
     }

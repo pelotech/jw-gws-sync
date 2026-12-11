@@ -12,11 +12,15 @@ export type Logger = {
 export class EmailGenerator {
   private batchCache: Set<string> = new Set();
 
-  constructor(
-    private domain: string,
-    private gws: GoogleWorkspaceClient,
-    private logger: Logger,
-  ) {}
+  private domain: string;
+  private gws: GoogleWorkspaceClient;
+  private logger: Logger;
+
+  constructor(domain: string, gws: GoogleWorkspaceClient, logger: Logger) {
+    this.domain = domain;
+    this.gws = gws;
+    this.logger = logger;
+  }
 
   /** Reset cache between sync runs. */
   resetBatchCache(): void {
@@ -91,8 +95,7 @@ export class EmailGenerator {
         for (const part of middleParts) {
           const initial = part.replace(/\./g, "").toLowerCase();
           if (initial.length === 1) {
-            const middleEmail =
-              `${firstName}.${initial}.${lastName}@${this.domain}`;
+            const middleEmail = `${firstName}.${initial}.${lastName}@${this.domain}`;
             if (!(await this.isConflict(middleEmail))) {
               this.batchCache.add(middleEmail);
               this.logger.info("Resolved email with middle initial", {

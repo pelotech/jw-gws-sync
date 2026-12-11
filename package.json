@@ -1,0 +1,23 @@
+{
+  "name": "jw-gws-sync",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "node --watch main.ts",
+    "start": "node main.ts",
+    "test": "node --test",
+    "check": "tsc --noEmit",
+    "lint": "biome ci ."
+  },
+  "dependencies": {
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

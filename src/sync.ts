@@ -1,17 +1,17 @@
 /** Sync orchestrator — coordinates full and single-member syncs */
 
-import type { JustworksReadClient } from "./clients/types.ts";
 import type { GoogleWorkspaceClient } from "./clients/google.ts";
+import type { JustworksReadClient } from "./clients/types.ts";
+import type { Config } from "./config.ts";
+import { computeSyncActions, toCanonical } from "./diff.ts";
 import type { EmailGenerator } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
-import type { Config } from "./config.ts";
+import type { UpdateUserPayload } from "./types/google.ts";
 import type {
   CanonicalMember,
   SyncAction,
   SyncResult,
 } from "./types/internal.ts";
-import type { UpdateUserPayload } from "./types/google.ts";
-import { computeSyncActions, toCanonical } from "./diff.ts";
 
 export type Logger = {
   info: (msg: string, data?: Record<string, unknown>) => void;
@@ -20,14 +20,28 @@ export type Logger = {
 };
 
 export class SyncOrchestrator {
+  private jw: JustworksReadClient;
+  private gws: GoogleWorkspaceClient;
+  private emailGenerator: EmailGenerator;
+  private groupManager: GroupManager;
+  private config: Config;
+  private logger: Logger;
+
   constructor(
-    private jw: JustworksReadClient,
-    private gws: GoogleWorkspaceClient,
-    private emailGenerator: EmailGenerator,
-    private groupManager: GroupManager,
-    private config: Config,
-    private logger: Logger,
-  ) {}
+    jw: JustworksReadClient,
+    gws: GoogleWorkspaceClient,
+    emailGenerator: EmailGenerator,
+    groupManager: GroupManager,
+    config: Config,
+    logger: Logger,
+  ) {
+    this.jw = jw;
+    this.gws = gws;
+    this.emailGenerator = emailGenerator;
+    this.groupManager = groupManager;
+    this.config = config;
+    this.logger = logger;
+  }
 
   /** Full sync: called by scheduler. */
   async fullSync(): Promise<SyncResult> {
@@ -57,7 +71,7 @@ export class SyncOrchestrator {
 
       // Step 2: Filter by configured departments
       const filtered = allMembers.filter((m) =>
-        this.matchesDepartmentFilter(m.department?.name)
+        this.matchesDepartmentFilter(m.department?.name),
       );
       this.logger.info("Filtered members by department", {
         before: allMembers.length,
@@ -129,7 +143,8 @@ export class SyncOrchestrator {
           result.errors.push({
             action,
             error: message,
-            retryable: message.includes("500") ||
+            retryable:
+              message.includes("500") ||
               message.includes("502") ||
               message.includes("503") ||
               message.includes("504") ||
@@ -145,7 +160,7 @@ export class SyncOrchestrator {
         // Rate limiting between actions
         if (this.config.rateLimitDelayMs > 0) {
           await new Promise((resolve) =>
-            setTimeout(resolve, this.config.rateLimitDelayMs)
+            setTimeout(resolve, this.config.rateLimitDelayMs),
           );
         }
       }
@@ -224,9 +239,9 @@ export class SyncOrchestrator {
           a.member.justworksId === canonical.justworksId) ||
         (a.type === "UPDATE" &&
           a.member.justworksId === canonical.justworksId) ||
-        (a.type === "NO_CHANGE") ||
-        (a.type === "SKIP_PROTECTED") ||
-        (a.type === "SUSPEND"),
+        a.type === "NO_CHANGE" ||
+        a.type === "SKIP_PROTECTED" ||
+        a.type === "SUSPEND",
     ) ?? { type: "NO_CHANGE", email: canonical.primaryEmail };
 
     // Step 8: Execute if not dry-run
@@ -294,10 +309,10 @@ export class SyncOrchestrator {
           action.changes.familyName !== undefined
         ) {
           payload.name = {
-            givenName: (action.changes.givenName as string) ??
-              action.member.givenName,
-            familyName: (action.changes.familyName as string) ??
-              action.member.familyName,
+            givenName:
+              (action.changes.givenName as string) ?? action.member.givenName,
+            familyName:
+              (action.changes.familyName as string) ?? action.member.familyName,
           };
         }
 
@@ -338,10 +353,7 @@ export class SyncOrchestrator {
           ];
         }
 
-        await this.gws.updateUser(
-          action.email,
-          payload as UpdateUserPayload,
-        );
+        await this.gws.updateUser(action.email, payload as UpdateUserPayload);
         this.logger.info("Updated user", {
           email: action.email,
           changes: action.changes,
@@ -405,9 +417,7 @@ export class SyncOrchestrator {
     const protectedMembers = await this.gws.listGroupMembers(
       this.config.protectedGroup,
     );
-    const emails = new Set(
-      protectedMembers.map((m) => m.email.toLowerCase()),
-    );
+    const emails = new Set(protectedMembers.map((m) => m.email.toLowerCase()));
     this.logger.info("Fetched protected group members", {
       group: this.config.protectedGroup,
       count: emails.size,

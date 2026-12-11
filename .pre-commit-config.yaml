@@ -52,30 +52,23 @@ repos:
         files: ^charts/
         pass_filenames: false
 
-      - id: deno-fmt
-        name: deno fmt
-        entry: deno fmt --check
+      - id: biome
+        name: biome
+        entry: npx biome ci .
         language: system
-        types_or: [ts, tsx, javascript, json, markdown]
+        types_or: [ts, javascript, json]
         pass_filenames: false
 
-      - id: deno-lint
-        name: deno lint
-        entry: deno lint
-        language: system
-        types_or: [ts, tsx, javascript]
-        pass_filenames: false
-
-      - id: deno-check
-        name: deno check main.ts
-        entry: deno check main.ts
+      - id: tsc
+        name: tsc
+        entry: npx tsc --noEmit
         language: system
         pass_filenames: false
         always_run: true
 
-      - id: deno-test
-        name: deno test
-        entry: deno test --allow-env --allow-net --allow-read --allow-write
+      - id: node-test
+        name: node --test
+        entry: npm test
         language: system
         pass_filenames: false
         always_run: true

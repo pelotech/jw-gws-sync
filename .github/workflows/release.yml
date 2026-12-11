@@ -15,17 +15,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version: v2.x
-      - name: Format check
-        run: deno fmt --check
-      - name: Lint
-        run: deno lint
-      - name: Type check
-        run: deno check main.ts
-      - name: Test
-        run: deno test --allow-env --allow-net --allow-read --allow-write
+      - uses: $/.github/actions/nix-devshell
+      - run: npm ci
+      - name: prek
+        run: prek run --all-files --show-diff-on-failure
+        env:
+          # staged-only hook; the pre-commit workflow scans full history
+          SKIP: gitleaks-system
 
   release-please:
     runs-on: ubuntu-latest

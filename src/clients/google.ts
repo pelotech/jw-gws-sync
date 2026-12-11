@@ -33,9 +33,8 @@ interface CachedToken {
 
 /** Base64url encode a Uint8Array or string. */
 function base64url(input: Uint8Array | string): string {
-  const bytes = typeof input === "string"
-    ? new TextEncoder().encode(input)
-    : input;
+  const bytes =
+    typeof input === "string" ? new TextEncoder().encode(input) : input;
   // Use standard base64 then convert to base64url
   let b64 = "";
   const len = bytes.length;
@@ -56,9 +55,9 @@ function base64url(input: Uint8Array | string): string {
 
 /** Parse PEM private key to DER ArrayBuffer. */
 function pemToDer(pem: string): ArrayBuffer {
-  const lines = pem.split("\n").filter((line) =>
-    !line.startsWith("-----") && line.trim().length > 0
-  );
+  const lines = pem
+    .split("\n")
+    .filter((line) => !line.startsWith("-----") && line.trim().length > 0);
   const b64 = lines.join("");
   const binaryString = atob(b64);
   const bytes = new Uint8Array(binaryString.length);
@@ -71,14 +70,24 @@ function pemToDer(pem: string): ArrayBuffer {
 export class GoogleWorkspaceClient {
   private cachedToken: CachedToken | null = null;
 
+  private config: Config;
+  private logger: {
+    info: (msg: string, data?: Record<string, unknown>) => void;
+    warn: (msg: string, data?: Record<string, unknown>) => void;
+    error: (msg: string, data?: Record<string, unknown>) => void;
+  };
+
   constructor(
-    private config: Config,
-    private logger: {
+    config: Config,
+    logger: {
       info: (msg: string, data?: Record<string, unknown>) => void;
       warn: (msg: string, data?: Record<string, unknown>) => void;
       error: (msg: string, data?: Record<string, unknown>) => void;
     },
-  ) {}
+  ) {
+    this.config = config;
+    this.logger = logger;
+  }
 
   /**
    * Ensure we have a valid Google access token via JWT assertion flow.
@@ -155,7 +164,7 @@ export class GoogleWorkspaceClient {
       );
     }
 
-    const tokenData = await response.json() as {
+    const tokenData = (await response.json()) as {
       access_token: string;
       expires_in: number;
     };
@@ -182,7 +191,7 @@ export class GoogleWorkspaceClient {
     // Rate limit delay
     if (this.config.rateLimitDelayMs > 0) {
       await new Promise((resolve) =>
-        setTimeout(resolve, this.config.rateLimitDelayMs)
+        setTimeout(resolve, this.config.rateLimitDelayMs),
       );
     }
 
@@ -190,8 +199,8 @@ export class GoogleWorkspaceClient {
       const response = await fetch(url, {
         ...options,
         headers: {
-          "Authorization": `Bearer ${token}`,
-          "Accept": "application/json",
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
           "Content-Type": "application/json",
           ...options?.headers,
         },
@@ -220,12 +229,12 @@ export class GoogleWorkspaceClient {
         );
       }
 
-      let delayMs = INITIAL_BACKOFF_MS * Math.pow(2, attempt);
+      let delayMs = INITIAL_BACKOFF_MS * 2 ** attempt;
       if (response.status === 429) {
         const retryAfter = response.headers.get("Retry-After");
         if (retryAfter) {
           const retryAfterMs = parseInt(retryAfter, 10) * 1000;
-          if (!isNaN(retryAfterMs) && retryAfterMs > 0) {
+          if (!Number.isNaN(retryAfterMs) && retryAfterMs > 0) {
             delayMs = retryAfterMs;
           }
         }
@@ -289,13 +298,10 @@ export class GoogleWorkspaceClient {
 
   /** Create a new user. */
   async createUser(payload: CreateUserPayload): Promise<GoogleUser> {
-    const result = await this.apiRequest<GoogleUser>(
-      `${ADMIN_BASE}/users`,
-      {
-        method: "POST",
-        body: JSON.stringify(payload),
-      },
-    );
+    const result = await this.apiRequest<GoogleUser>(`${ADMIN_BASE}/users`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
     if (result === null) {
       throw new Error("Failed to create user: empty response");
     }
@@ -361,16 +367,15 @@ export class GoogleWorkspaceClient {
   }
 
   /** Create a group. */
-  async createGroup(
-    group: { email: string; name: string; description: string },
-  ): Promise<GoogleGroup> {
-    const result = await this.apiRequest<GoogleGroup>(
-      `${ADMIN_BASE}/groups`,
-      {
-        method: "POST",
-        body: JSON.stringify(group),
-      },
-    );
+  async createGroup(group: {
+    email: string;
+    name: string;
+    description: string;
+  }): Promise<GoogleGroup> {
+    const result = await this.apiRequest<GoogleGroup>(`${ADMIN_BASE}/groups`, {
+      method: "POST",
+      body: JSON.stringify(group),
+    });
     if (result === null) {
       throw new Error("Failed to create group: empty response");
     }
@@ -397,13 +402,12 @@ export class GoogleWorkspaceClient {
       }
 
       const query = params.toString();
-      const url = `${ADMIN_BASE}/groups/${
-        encodeURIComponent(groupKey)
-      }/members${query ? `?${query}` : ""}`;
+      const url = `${ADMIN_BASE}/groups/${encodeURIComponent(
+        groupKey,
+      )}/members${query ? `?${query}` : ""}`;
 
-      const response = await this.apiRequest<
-        GoogleListResponse<GoogleGroupMember>
-      >(url);
+      const response =
+        await this.apiRequest<GoogleListResponse<GoogleGroupMember>>(url);
 
       if (response?.members) {
         members.push(...response.members);
@@ -428,9 +432,9 @@ export class GoogleWorkspaceClient {
   /** Remove a member from a group. */
   async removeGroupMember(groupKey: string, email: string): Promise<void> {
     await this.apiRequest<unknown>(
-      `${ADMIN_BASE}/groups/${encodeURIComponent(groupKey)}/members/${
-        encodeURIComponent(email)
-      }`,
+      `${ADMIN_BASE}/groups/${encodeURIComponent(groupKey)}/members/${encodeURIComponent(
+        email,
+      )}`,
       { method: "DELETE" },
     );
   }

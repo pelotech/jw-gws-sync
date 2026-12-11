@@ -129,8 +129,8 @@ resources:
 
 What the chart installs:
 
-- **Deployment** (1 replica) running the Deno service on port 8080 as user
-  `deno`.
+- **Deployment** (1 replica) running the Node service on port 8080 as uid
+  1993.
 - **Service** (ClusterIP) on port 8080.
 - **PersistentVolumeClaim** (1Gi, RWO) mounted at `/data`.
 - Liveness (`GET /healthz`, 30 s) and readiness (`GET /readyz`, 10 s) probes.

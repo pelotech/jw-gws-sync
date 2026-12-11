@@ -1,7 +1,7 @@
 /** Reconciliation engine — pure functions, no side effects */
 
-import type { CanonicalMember, SyncAction } from "./types/internal.ts";
 import type { GoogleUser } from "./types/google.ts";
+import type { CanonicalMember, SyncAction } from "./types/internal.ts";
 import type { JustworksMember } from "./types/justworks.ts";
 
 /**
@@ -125,7 +125,8 @@ export function computeSyncActions(
   // Process each JW member
   for (const member of jwMembers) {
     // Find Google user: primary by externalId, fallback by email
-    const googleUser = googleByJwId.get(member.justworksId) ??
+    const googleUser =
+      googleByJwId.get(member.justworksId) ??
       googleByEmail.get(member.primaryEmail.toLowerCase()) ??
       null;
 

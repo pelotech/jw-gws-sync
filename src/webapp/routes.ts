@@ -50,8 +50,10 @@ function adminPageHtml(query: URLSearchParams): string {
     <h1>Justworks Webapp Session</h1>
     <div class="subtitle">Bridge mode — paste values captured from justworks.com DevTools.</div>
     ${
-    successMsg ? `<div class="msg success">${escapeHtml(successMsg)}</div>` : ""
-  }
+      successMsg
+        ? `<div class="msg success">${escapeHtml(successMsg)}</div>`
+        : ""
+    }
     ${errorMsg ? `<div class="msg error">${escapeHtml(errorMsg)}</div>` : ""}
     <div id="status" class="status disconnected">Loading&hellip;</div>
     <form method="POST" action="/webapp-session/save">
@@ -139,14 +141,14 @@ export function createWebappSessionRoutes(
         logger.info("Webapp session saved via admin UI");
         return redirect(
           url,
-          "/webapp-session?success=" + encodeURIComponent("Session saved"),
+          `/webapp-session?success=${encodeURIComponent("Session saved")}`,
         );
       } catch (error) {
         logger.error("Failed to save webapp session", { error: String(error) });
         return redirect(
           url,
           "/webapp-session?error=" +
-            encodeURIComponent("Save failed: " + String(error)),
+            encodeURIComponent(`Save failed: ${String(error)}`),
         );
       }
     }
@@ -156,7 +158,7 @@ export function createWebappSessionRoutes(
       logger.info("Webapp session cleared via admin UI");
       return redirect(
         url,
-        "/webapp-session?success=" + encodeURIComponent("Session cleared"),
+        `/webapp-session?success=${encodeURIComponent("Session cleared")}`,
       );
     }
 

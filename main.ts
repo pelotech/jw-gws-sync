@@ -1,27 +1,27 @@
 /** Entrypoint: Justworks -> Google Workspace sync service */
 
-import { loadConfig } from "./src/config.ts";
-import { logger } from "./src/logger.ts";
-import { TokenStore } from "./src/oauth/store.ts";
-import { createOAuthRoutes } from "./src/oauth/routes.ts";
-import { WebappSessionStore } from "./src/webapp/store.ts";
-import { createWebappSessionRoutes } from "./src/webapp/routes.ts";
-import { startServer } from "./src/server.ts";
+import { GoogleWorkspaceClient } from "./src/clients/google.ts";
 import { JustworksPartnerClient } from "./src/clients/justworks.ts";
 import {
   JustworksWebappClient,
   type WebappSessionProvider,
 } from "./src/clients/justworks_webapp.ts";
 import type { JustworksReadClient } from "./src/clients/types.ts";
-import { GoogleWorkspaceClient } from "./src/clients/google.ts";
+import { loadConfig } from "./src/config.ts";
 import { EmailGenerator } from "./src/email.ts";
 import { GroupManager } from "./src/groups.ts";
-import { SyncOrchestrator } from "./src/sync.ts";
-import { createWebhookHandler } from "./src/webhooks/handler.ts";
+import { logger } from "./src/logger.ts";
+import { createOAuthRoutes } from "./src/oauth/routes.ts";
+import { TokenStore } from "./src/oauth/store.ts";
 import { startScheduler } from "./src/scheduler.ts";
+import { startServer } from "./src/server.ts";
+import { SyncOrchestrator } from "./src/sync.ts";
+import { createWebappSessionRoutes } from "./src/webapp/routes.ts";
+import { WebappSessionStore } from "./src/webapp/store.ts";
+import { createWebhookHandler } from "./src/webhooks/handler.ts";
 
-function main(): void {
-  const buildVersion = Deno.env.get("BUILD_VERSION") ?? "dev";
+async function main(): Promise<void> {
+  const buildVersion = process.env.BUILD_VERSION ?? "dev";
   logger.info("Starting jw-gws-sync", { buildVersion });
 
   const config = loadConfig();
@@ -43,16 +43,16 @@ function main(): void {
 
   // Webapp session store — only instantiated in webapp mode; the admin UI
   // writes to it and the client reads from it on every request.
-  const webappSessionStore = config.jwClientMode === "webapp"
-    ? new WebappSessionStore(config.webappSessionStoragePath)
-    : null;
+  const webappSessionStore =
+    config.jwClientMode === "webapp"
+      ? new WebappSessionStore(config.webappSessionStoragePath)
+      : null;
 
   // API clients — pick the JustWorks read client based on configured mode.
   let jw: JustworksReadClient;
   if (config.jwClientMode === "webapp" && webappSessionStore !== null) {
     logger.warn("Using Justworks webapp (bridge) mode", {
-      note:
-        "Webhooks are Partner-API-only; scheduler is the sole sync trigger.",
+      note: "Webhooks are Partner-API-only; scheduler is the sole sync trigger.",
     });
     if (config.syncIntervalMinutes > 30) {
       logger.warn(
@@ -63,14 +63,14 @@ function main(): void {
 
     // Prefer the admin-UI-managed store; fall back to env seeds so first-boot
     // bootstrap works without opening the admin page.
-    const envSeed = config.jwWebCookie && config.jwWebCsrfToken &&
-        config.jwWebCompanyId
-      ? {
-        cookie: config.jwWebCookie,
-        csrfToken: config.jwWebCsrfToken,
-        companyId: config.jwWebCompanyId,
-      }
-      : null;
+    const envSeed =
+      config.jwWebCookie && config.jwWebCsrfToken && config.jwWebCompanyId
+        ? {
+            cookie: config.jwWebCookie,
+            csrfToken: config.jwWebCsrfToken,
+            companyId: config.jwWebCompanyId,
+          }
+        : null;
     const sessionProvider: WebappSessionProvider = async () => {
       const stored = await webappSessionStore.load();
       if (stored !== null) return stored;
@@ -102,31 +102,37 @@ function main(): void {
   // Route handlers
   const oauthRoutes = createOAuthRoutes(config, tokenStore);
   const webhookHandler = createWebhookHandler(syncOrchestrator, config, logger);
-  const webappSessionRoutes = webappSessionStore !== null
-    ? createWebappSessionRoutes(webappSessionStore)
-    : null;
+  const webappSessionRoutes =
+    webappSessionStore !== null
+      ? createWebappSessionRoutes(webappSessionStore)
+      : null;
 
   // Readiness depends on the mode: partner mode needs valid OAuth tokens,
   // webapp mode needs a stored session (or env seed).
-  const checkReady = config.jwClientMode === "webapp" &&
-      webappSessionStore !== null
-    ? async () => {
-      if (await webappSessionStore.hasSession()) return true;
-      // Env seed is also a valid bootstrap source.
-      return Boolean(
-        config.jwWebCookie && config.jwWebCsrfToken && config.jwWebCompanyId,
-      );
-    }
-    : () => tokenStore.hasValidTokens();
+  const checkReady =
+    config.jwClientMode === "webapp" && webappSessionStore !== null
+      ? async () => {
+          if (await webappSessionStore.hasSession()) return true;
+          // Env seed is also a valid bootstrap source.
+          return Boolean(
+            config.jwWebCookie &&
+              config.jwWebCsrfToken &&
+              config.jwWebCompanyId,
+          );
+        }
+      : () => tokenStore.hasValidTokens();
 
   // Start HTTP server
   const server = startServer({
     port: config.port,
     checkReady,
-    routes: webappSessionRoutes !== null
-      ? [webhookHandler, oauthRoutes, webappSessionRoutes]
-      : [webhookHandler, oauthRoutes],
+    routes:
+      webappSessionRoutes !== null
+        ? [webhookHandler, oauthRoutes, webappSessionRoutes]
+        : [webhookHandler, oauthRoutes],
   });
+  // Fail on a bad port (e.g. EADDRINUSE) before any sync starts, as Deno.serve did.
+  await server.ready;
 
   // Start scheduler
   const scheduler = startScheduler(
@@ -144,14 +150,14 @@ function main(): void {
     logger.info("Server stopped");
   };
 
-  Deno.addSignalListener("SIGTERM", () => {
+  process.on("SIGTERM", () => {
     shutdown().catch((err) =>
-      logger.error("Shutdown error", { error: String(err) })
+      logger.error("Shutdown error", { error: String(err) }),
     );
   });
-  Deno.addSignalListener("SIGINT", () => {
+  process.on("SIGINT", () => {
     shutdown().catch((err) =>
-      logger.error("Shutdown error", { error: String(err) })
+      logger.error("Shutdown error", { error: String(err) }),
     );
   });
 
