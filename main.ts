@@ -100,7 +100,7 @@ async function main(): Promise<void> {
           : undefined,
       logger,
     });
-    modeRoutes = () => [createWebappSessionRoutes(store)];
+    modeRoutes = () => [createWebappSessionRoutes(store, login)];
   } else {
     const tokenStore = new TokenStore(config.tokenStoragePath);
     jw = new JustworksPartnerClient(config, tokenStore, logger);

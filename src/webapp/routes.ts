@@ -1,9 +1,20 @@
-/** Admin page for pasting a Justworks webapp session (bridge mode) */
+/** Admin page for the Justworks webapp session: sign in, or paste one (bridge mode) */
 
-import { escapeHtml, htmlPage, redirectWith } from "../admin_page.ts";
+import { escapeHtml, htmlPage, redirect, redirectWith } from "../admin_page.ts";
 import { logger } from "../logger.ts";
 import type { RouteHandler } from "../server.ts";
+import { LoginError, type WebappLogin } from "./login.ts";
 import type { WebappSessionStore } from "./store.ts";
+
+const SIGN_IN = `<form method="POST" action="/webapp-session/login">
+      <p class="hint"><button class="btn" type="submit">Sign in to Justworks</button></p>
+    </form>`;
+
+const CODE = `<form method="POST" action="/webapp-session/code">
+      <label for="code">Google Authenticator code</label>
+      <input id="code" name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" autofocus>
+      <p class="hint"><button class="btn" type="submit">Finish sign-in</button></p>
+    </form>`;
 
 const FORM = `<form method="POST" action="/webapp-session/save">
       <label for="cookie">Cookie header</label>
@@ -24,7 +35,17 @@ const FORM = `<form method="POST" action="/webapp-session/save">
 
 export function createWebappSessionRoutes(
   store: WebappSessionStore,
+  login?: Pick<WebappLogin, "start" | "submitCode" | "pending">,
 ): RouteHandler {
+  /** Turns a sign-in failure into the page's error banner; other errors propagate. */
+  const failed = (error: unknown) => {
+    if (!(error instanceof LoginError)) throw error;
+    logger.warn("Webapp sign-in from admin UI failed", {
+      error: error.message,
+    });
+    return redirectWith("/webapp-session", "error", error.message);
+  };
+
   return async (req) => {
     const url = new URL(req.url);
     const route = `${req.method} ${url.pathname}`;
@@ -38,10 +59,11 @@ export function createWebappSessionRoutes(
               : "unknown",
           )})</div>`
         : `<div class="status missing">No session stored</div>`;
+      const signIn = !login ? "" : login.pending() ? CODE : SIGN_IN;
       return htmlPage(
         "Justworks Webapp Session",
         url.searchParams,
-        status + FORM,
+        status + signIn + FORM,
       );
     }
 
@@ -75,6 +97,33 @@ export function createWebappSessionRoutes(
       await store.save(session);
       logger.info("Webapp session saved via admin UI");
       return redirectWith("/webapp-session", "success", "Session saved");
+    }
+
+    if (login && route === "POST /webapp-session/login") {
+      try {
+        const result = await login.start();
+        if (result.status === "needs-code") return redirect("/webapp-session");
+        await store.save(result.session);
+        logger.info("Webapp session signed in via admin UI");
+        return redirectWith("/webapp-session", "success", "Signed in");
+      } catch (error) {
+        return failed(error);
+      }
+    }
+
+    if (login && route === "POST /webapp-session/code") {
+      const code = String((await req.formData()).get("code") ?? "").trim();
+      if (!/^\d{6}$/.test(code)) {
+        return new Response("The code is 6 digits", { status: 400 });
+      }
+      try {
+        const result = await login.submitCode(code);
+        await store.save(result.session);
+        logger.info("Webapp session signed in via admin UI");
+        return redirectWith("/webapp-session", "success", "Signed in");
+      } catch (error) {
+        return failed(error);
+      }
     }
 
     if (route === "POST /webapp-session/clear") {
