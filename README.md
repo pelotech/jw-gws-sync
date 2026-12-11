@@ -8,7 +8,7 @@ Google Group whose members match Justworks.
 
 - **Image:** `ghcr.io/pelotech/jw-gws-sync:v<version>`
 - **Helm chart:** `oci://ghcr.io/pelotech/charts/jw-gws-sync`
-- **Current version:** `0.3.0` <!-- x-release-please-version -->
+- **Current version:** `0.4.0` <!-- x-release-please-version -->
 
 Releases are cut automatically by
 [release-please](https://github.com/googleapis/release-please) from conventional

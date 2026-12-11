@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/pelotech/jw-gws-sync/compare/v0.3.0...v0.4.0) (2026-12-11)
+
+
+### Features
+
+* **chart:** create the credentials Secret from `secrets` values ([#16](https://github.com/pelotech/jw-gws-sync/issues/16)) ([155985e](https://github.com/pelotech/jw-gws-sync/commit/155985e2f7483faa60d679b8cd61d462efdd7339))
+* **sync:** email new accounts their sign-in steps ([#21](https://github.com/pelotech/jw-gws-sync/issues/21)) ([abebdb2](https://github.com/pelotech/jw-gws-sync/commit/abebdb2d8880e08bbfe0af77ade96f654b6cd2a1))
+* **webapp:** get an authenticator code from a setup key on the admin page ([#19](https://github.com/pelotech/jw-gws-sync/issues/19)) ([8c7e120](https://github.com/pelotech/jw-gws-sync/commit/8c7e1200afacaf85c0b0edb7dfc85cbd2e320147))
+
+
+### Bug Fixes
+
+* review pass — cross-site posts, sync numbers, no pasted sessions, simpler code ([#20](https://github.com/pelotech/jw-gws-sync/issues/20)) ([216384c](https://github.com/pelotech/jw-gws-sync/commit/216384cc6967cfef4cfaedd66704d97d68556110))
+
+
+### Docs
+
+* least-privilege Justworks account and a docs tidy-up ([#18](https://github.com/pelotech/jw-gws-sync/issues/18)) ([c2d0a73](https://github.com/pelotech/jw-gws-sync/commit/c2d0a7344e6bc2c1c310af5b0cbb2d687062b108))
+
 ## [0.3.0](https://github.com/pelotech/jw-gws-sync/compare/v0.2.0...v0.3.0) (2026-12-11)
 
 
