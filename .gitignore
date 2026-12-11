@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+# Local debug storage (tokens / webapp session)
+.local/
 *.pem
 *.key
 credentials.json
@@ -12,6 +14,7 @@ gcp-*.json
 
 # IDE / editor
 .idea/
+!.idea/runConfigurations
 .vscode/
 *.swp
 *.swo
