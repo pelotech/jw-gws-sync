@@ -56,6 +56,10 @@ export class GroupManager {
     members: CanonicalMember[],
     dryRun: boolean,
   ): Promise<GroupSyncResult> {
+    // Admins stay in any group they were put in.
+    const admins = new Set(
+      this.config.googleAdminEmail.map((e) => e.toLowerCase()),
+    );
     const result: GroupSyncResult = {
       groupsCreated: [],
       membersAdded: 0,
@@ -140,7 +144,7 @@ export class GroupManager {
         }
 
         for (const email of currentMembers) {
-          if (!expectedEmails.has(email)) {
+          if (!expectedEmails.has(email) && !admins.has(email.toLowerCase())) {
             if (dryRun) {
               this.logger.info("[DRY RUN] Would remove member from group", {
                 groupEmail,

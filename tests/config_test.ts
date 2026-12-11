@@ -183,6 +183,8 @@ test("invalid number is reported with its env name", () => {
 
 test("env var names: every config key maps to its documented name", () => {
   assert.deepStrictEqual([...CONFIG_ENV_VARS].sort(), [
+    "ADMIN_PASSWORD",
+    "ADMIN_USERNAME",
     "DATA_DIR",
     "DEFAULT_ORG_UNIT_PATH",
     "DRY_RUN",
@@ -286,4 +288,22 @@ test("field settings default to Justworks owning names, titles and departments o
       assert.throws(() => loadConfig(), /SYNC_ORG_UNIT/);
     },
   );
+});
+
+test("GOOGLE_ADMIN_EMAIL takes a comma-separated list, trimmed and lowercased", () => {
+  const config = loadConfig({
+    ...baseEnv,
+    JW_CLIENT_MODE: "webapp",
+    GOOGLE_ADMIN_EMAIL: " Admin@example.com, backup@example.com ,",
+  });
+  assert.deepEqual(config.googleAdminEmail, [
+    "admin@example.com",
+    "backup@example.com",
+  ]);
+});
+
+test("the admin page login defaults to user admin with no password", () => {
+  const config = loadConfig({ ...baseEnv, JW_CLIENT_MODE: "webapp" });
+  assert.equal(config.adminUsername, "admin");
+  assert.equal(config.adminPassword, "");
 });

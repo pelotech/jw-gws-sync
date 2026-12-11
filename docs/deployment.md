@@ -39,7 +39,8 @@ workspace admin.
    ```
 
 5. Choose a super-admin user for the service to impersonate →
-   `GOOGLE_ADMIN_EMAIL`.
+   `GOOGLE_ADMIN_EMAIL`. Add any other admins after it, comma-separated, to keep
+   them from ever being suspended.
 6. Note the workspace domain (e.g. `example.com`) → `GOOGLE_DOMAIN` and
    `EMAIL_DOMAIN`.
 7. Note the customer ID (Admin console → Account → Account settings) →
@@ -65,8 +66,10 @@ pod's `fsGroup` makes it writable by the service's uid 1993.
 ## Kubernetes Secret
 
 Create a secret named `jw-gws-sync-secrets` (overridable via `values.yaml` →
-`secretName`) with the following keys. Every key is injected as an env var of
-the same name.
+`secretName`). Every key is injected as an env var of the same name. The keys
+depend on `JW_CLIENT_MODE` (set it in `values.yaml` → `env:`).
+
+Webapp mode (`JW_CLIENT_MODE: webapp`, the service signs in to Justworks):
 
 ```yaml
 apiVersion: v1
@@ -75,24 +78,40 @@ metadata:
   name: jw-gws-sync-secrets
 type: Opaque
 stringData:
-  # Justworks
-  JW_CLIENT_ID: "..."
-  JW_CLIENT_SECRET: "..."
-  JW_REDIRECT_URI: "https://jw-sync.example.com/oauth/callback"
+  # Justworks sign-in
+  JW_WEB_USERNAME: "sync@example.com"
+  JW_WEB_PASSWORD: "..."
+  JW_WEB_TOTP_SECRET: "..." # optional: signs in again on its own when MFA is on
+
+  # Admin page (basic auth; the user defaults to "admin")
+  ADMIN_PASSWORD: "<long random string>"
 
   # Google
   GOOGLE_SERVICE_ACCOUNT_JSON: |
     { ... full service-account JSON ... }
-  GOOGLE_ADMIN_EMAIL: "admin@example.com"
+  # The service acts as the first; none of them is ever suspended
+  GOOGLE_ADMIN_EMAIL: "admin@example.com,backup-admin@example.com"
   GOOGLE_DOMAIN: "example.com"
   GOOGLE_CUSTOMER_ID: "C0123abc4"
 
   # Sync target
   EMAIL_DOMAIN: "example.com"
+```
 
-  # Webhook signing
+Partner mode (the default) replaces the Justworks sign-in keys with the Partner
+API ones and adds the webhook secret:
+
+```yaml
+stringData:
+  JW_CLIENT_ID: "..."
+  JW_CLIENT_SECRET: "..."
+  JW_REDIRECT_URI: "https://jw-gws-sync.example.com/oauth/callback"
   WEBHOOK_SECRET: "<32-byte hex>"
 ```
+
+The Justworks session and Partner tokens are kept on the `/data` volume, which
+`helm uninstall` deletes: after reinstalling, sign in (or connect) again from
+the admin page.
 
 Non-secret tuning values (e.g. `SYNC_INTERVAL_MINUTES`, `DRY_RUN`) can go in the
 same secret or be set via `values.yaml` → `env:`. See
@@ -124,15 +143,22 @@ env:
 
 ## Ingress / external URL
 
-**The chart does not ship an Ingress resource.** You must create your own (or
-equivalent — `Gateway`, `HTTPRoute`, external LB) so that:
+Turn on the chart's Ingress (nginx class, certificate from cert-manager's
+`letsencrypt` issuer, as the other pelo.tech services do), and set
+`ADMIN_PASSWORD` in the Secret first: the admin page asks for it.
 
-- Justworks can POST to `https://<host>/webhooks/justworks`.
-- The OAuth callback `https://<host>/oauth/callback` matches `JW_REDIRECT_URI`.
-- An admin can reach `https://<host>/oauth` to bootstrap the connection.
+```yaml
+ingress:
+  enabled: true
+  host: jw-gws-sync.pelo.tech
+```
 
-Restrict public exposure to the minimum needed — the webhook endpoint and the
-OAuth pages must be reachable from the internet; nothing else must be.
+It routes every path to the service, which handles the rest:
+
+- The admin page, `https://<host>/`, and its actions need the admin password.
+- Partner mode: Justworks POSTs to `https://<host>/webhooks/justworks` (checked
+  by its signature, not the password), and `JW_REDIRECT_URI` must be
+  `https://<host>/oauth/callback`.
 
 ## Post-deploy
 

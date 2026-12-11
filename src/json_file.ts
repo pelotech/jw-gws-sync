@@ -36,7 +36,6 @@ export class JsonFileStore<T extends object> {
     const tmp = `${this.path}.tmp`;
     await writeFile(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
     await rename(tmp, this.path);
-    logger.info("Saved", { path: this.path });
   }
 
   /** Already absent is fine; any other failure throws. */

@@ -119,7 +119,7 @@ export class JustworksWebappClient implements JustworksReadClient {
         return this.apiRequest(route, true);
       }
       throw new JustworksSessionExpiredError(
-        "No webapp session available — bootstrap via /webapp-session",
+        "No webapp session available — sign in on the admin page (/)",
       );
     }
     // Built from the session, which a sign-in may just have created.

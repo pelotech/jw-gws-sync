@@ -42,7 +42,7 @@ reconciled.
 ## Quickstart
 
 Create the credentials Secret, install the chart, then complete the one-time
-OAuth bootstrap at `https://<host>/oauth`. The full walkthrough, with the Secret
+OAuth bootstrap on the admin page, `https://<host>/`. The full walkthrough, with the Secret
 shape and the install command, is in [`docs/deployment.md`](docs/deployment.md).
 
 ## Documentation

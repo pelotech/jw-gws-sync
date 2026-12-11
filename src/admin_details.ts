@@ -1,0 +1,98 @@
+/** The admin page's details: last sync, what each side holds, settings and the recent log */
+
+import { escapeHtml, redirectWith } from "./admin_page.ts";
+import { type Config, configShape, envName, SECRET_KEYS } from "./config.ts";
+import type { LogEntry } from "./logger.ts";
+import type { RouteHandler } from "./server.ts";
+import type { SyncOrchestrator } from "./sync.ts";
+
+type LastRun = SyncOrchestrator["lastRun"];
+
+const stat = (n: number | undefined, label: string) =>
+  `<div class="stat"><span class="n">${n ?? "–"}</span><span>${label}</span></div>`;
+
+const utc = (iso: string) => `${iso.slice(0, 19).replace("T", " ")} UTC`;
+
+// The only script on the page: shows a spinner while the sync runs (about 10 s).
+const SYNC_NOW = `<form method="POST" action="/sync" onsubmit="this.classList.add('busy')"><button class="btn quiet" type="submit"><span class="idle">Sync now</span><span class="wait">Syncing…</span></button></form>`;
+const heading = `<div class="heading"><h2>Last sync</h2>${SYNC_NOW}</div>`;
+
+function lastSync(run: LastRun): string {
+  if (!run) {
+    return `<section>${heading}<p class="note">No sync has run yet. The first one starts with the service.</p></section>`;
+  }
+  const { result } = run;
+  const s = result.summary;
+  const c = result.counts;
+  return `<section>${heading}
+      <p class="note">${utc(run.finishedAt)}, took ${(run.durationMs / 1000).toFixed(1)} s${result.dryRun ? ", dry run" : ""}.</p>
+      <div class="stats">${stat(s.created, "created")}${stat(s.updated, "updated")}${stat(s.suspended, "suspended")}${stat(s.skipped, "skipped")}${stat(s.unchanged, "unchanged")}${stat(s.errored, "errors")}</div>
+      ${result.errors.map((e) => `<p class="banner error">${escapeHtml(e.error)}</p>`).join("")}
+    </section>
+    <section><h2>Justworks</h2>
+      <div class="stats">${stat(c?.justworksFetched, "employees")}${stat(c?.justworksInScope, "in scope")}</div>
+    </section>
+    <section><h2>Google Workspace</h2>
+      <div class="stats">${stat(c?.googleUsers, "users")}${stat(c?.googleLinked, "linked")}${stat(c?.groupsCreated, "groups created")}${stat(c?.groupMembersAdded, "added to groups")}${stat(c?.groupMembersRemoved, "removed from groups")}</div>
+    </section>`;
+}
+
+function settings(config: Config): string {
+  const rows = Object.keys(configShape.shape).map((key) => {
+    const value = config[key as keyof Config];
+    const shown = SECRET_KEYS.has(key)
+      ? value
+        ? "set"
+        : "not set"
+      : value === "" || value === undefined
+        ? "(empty)"
+        : String(value);
+    return `<tr><td>${envName(key)}</td>
+          <td>${escapeHtml(shown)}</td></tr>`;
+  });
+  return `<details><summary>Settings</summary><table>${rows.join("")}</table></details>`;
+}
+
+function log(entries: readonly LogEntry[]): string {
+  const lines = [...entries]
+    .reverse()
+    .map(
+      (e) =>
+        `<li class="${e.level}"><time>${e.timestamp.slice(11, 19)}</time> ${escapeHtml(e.message)}${e.data ? ` <span class="data">${escapeHtml(JSON.stringify(e.data))}</span>` : ""}</li>`,
+    );
+  return `<details open><summary>Recent log</summary><ol class="log">${lines.join("") || "<li>Nothing logged yet.</li>"}</ol></details>`;
+}
+
+/** Already escaped. Shows personal data from the log: keep the page off public routes. */
+export function adminDetails(
+  config: Config,
+  run: LastRun,
+  logs: readonly LogEntry[],
+): string {
+  return `<div class="details">${lastSync(run)}${settings(config)}${log(logs)}</div>`;
+}
+
+/** POST /sync: run a full sync now (dry run still applies), then show the page. */
+export function createSyncNowRoute(
+  sync: Pick<SyncOrchestrator, "fullSync">,
+): RouteHandler {
+  return async (req) => {
+    if (req.method !== "POST" || new URL(req.url).pathname !== "/sync") {
+      return null;
+    }
+    const { summary: s, errors, dryRun } = await sync.fullSync();
+    if (errors.length) {
+      const plural = errors.length === 1 ? "" : "s";
+      return redirectWith(
+        "/",
+        "error",
+        `Sync finished with ${errors.length} error${plural}: ${errors[0].error}`,
+      );
+    }
+    return redirectWith(
+      "/",
+      "success",
+      `Sync finished${dryRun ? " (dry run)" : ""}: ${s.created} created, ${s.updated} updated, ${s.suspended} suspended`,
+    );
+  };
+}

@@ -712,3 +712,52 @@ test("dry run: logs each change without the person's Google profile", async () =
   );
   assert.doesNotMatch(JSON.stringify(lines), /recoveryPhone|\+15550100/);
 });
+
+test("a full sync records its numbers for the admin page", async () => {
+  const { sync } = setup({
+    members: [jwMember("a"), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("other@example.com"),
+    ],
+  });
+  const before = sync.lastRun;
+  assert.equal(before, undefined);
+  await sync.fullSync();
+  const run = sync.lastRun;
+  assert.ok(run);
+  assert.ok(Date.parse(run.finishedAt) > 0);
+  assert.deepEqual(run.result.counts, {
+    justworksFetched: 2,
+    justworksInScope: 2,
+    googleUsers: 2,
+    googleLinked: 1,
+    groupsCreated: 1,
+    groupMembersAdded: 2,
+    groupMembersRemoved: 0,
+  });
+});
+
+test("an admin account is never suspended, even when its member left", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("t", { employment_status: "TERMINATED" })],
+    users: [googleUser("ann.t@example.com", "t")],
+    config: { googleAdminEmail: ["admin@example.com", "Ann.T@example.com"] },
+  });
+  const action = await sync.syncMember("t");
+  assert.equal(action.type, "SKIP_PROTECTED");
+  const result = await sync.fullSync();
+  assert.ok(result.actions.every((a) => a.type !== "SUSPEND"));
+  assert.ok(!calls.some((c) => c.method === "suspendUser"));
+});
+
+test("an admin account is never removed from a department group", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a")],
+    users: [googleUser("ann.a@example.com", "a")],
+    groups: { [ENG_GROUP]: ["ann.a@example.com", "admin@example.com"] },
+    config: { googleAdminEmail: ["admin@example.com"] },
+  });
+  await sync.fullSync();
+  assert.ok(!calls.some((c) => c.method === "removeGroupMember"));
+});

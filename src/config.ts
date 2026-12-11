@@ -66,7 +66,7 @@ const shape = z.object({
     .string()
     .default("")
     .describe(
-      "Webapp mode (secret, optional): its Google Authenticator setup key; makes sign-in unattended, otherwise an admin enters the code on `/webapp-session`",
+      "Webapp mode (secret, optional): its Google Authenticator setup key; makes sign-in unattended, otherwise an admin enters the code on the admin page",
     ),
   jwWebCompanyId: z
     .string()
@@ -79,9 +79,17 @@ const shape = z.object({
   googleServiceAccountJson: nonEmptyString.describe(
     "Service account key JSON (secret)",
   ),
-  googleAdminEmail: nonEmptyString.describe(
-    "Workspace super admin the service acts as through domain-wide delegation",
-  ),
+  googleAdminEmail: nonEmptyString
+    .transform((v) =>
+      v
+        .split(",")
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string()).min(1, "must not be empty"))
+    .describe(
+      "Comma-separated Workspace admins: the service acts as the first through domain-wide delegation; none of them is ever suspended or removed from a group",
+    ),
   googleDomain: nonEmptyString.describe(
     "Primary Workspace domain, e.g. `example.com`",
   ),
@@ -175,6 +183,16 @@ const shape = z.object({
     .string()
     .default("/data")
     .describe("Directory for stored OAuth tokens and the Justworks session"),
+  adminUsername: z
+    .string()
+    .default("admin")
+    .describe("Username for the admin page"),
+  adminPassword: z
+    .string()
+    .default("")
+    .describe(
+      "Admin page password (secret); unset leaves the page open, for local runs only",
+    ),
 });
 
 const configSchema = shape.superRefine((cfg, ctx) => {
@@ -207,6 +225,16 @@ export const envName = (key: string) =>
 export const CONFIG_ENV_VARS: readonly string[] = Object.keys(shape.shape).map(
   envName,
 );
+
+/** Shown on the admin page only as set or not set. */
+export const SECRET_KEYS: ReadonlySet<string> = new Set([
+  "jwClientSecret",
+  "webhookSecret",
+  "jwWebPassword",
+  "jwWebTotpSecret",
+  "googleServiceAccountJson",
+  "adminPassword",
+]);
 
 /** Every schema field, for generated docs. */
 export const configShape = shape;

@@ -57,7 +57,7 @@ test("callback with a fresh state exchanges the code and saves tokens", async (t
   const state = await authorize();
   const res = await get(`/oauth/callback?code=c1&state=${state}`);
   assert.equal(res.status, 302);
-  assert.match(res.headers.get("location") ?? "", /^\/oauth\?success=/);
+  assert.match(res.headers.get("location") ?? "", /^\/\?success=/);
   assert.equal(fetchMock.mock.callCount(), 1);
   assert.equal((await store.load())?.refreshToken, "r");
 });
@@ -101,32 +101,30 @@ test("a failed token exchange saves nothing", async (t) => {
   assert.equal(await store.load(), null);
 });
 
-test("status reports connected while tokens are stored, even with an expired access token", async (t) => {
+test("the page shows connected while tokens are stored, even with an expired access token", async (t) => {
   const { store, get } = await setup(t);
-  assert.deepEqual(await (await get("/oauth/status")).json(), {
-    connected: false,
-  });
   await store.save({ accessToken: "a", refreshToken: "r", expiresAt: 1 });
-  const status = (await (await get("/oauth/status")).json()) as {
-    connected: boolean;
-  };
-  assert.equal(status.connected, true);
+  assert.match(await (await get("/")).text(), /Connected/);
 });
 
 test("disconnect removes the stored tokens", async (t) => {
   const { store, get } = await setup(t);
   await store.save({ accessToken: "a", refreshToken: "r", expiresAt: 1 });
   const res = await get("/oauth/disconnect", "POST");
-  assert.match(res.headers.get("location") ?? "", /^\/oauth\?success=/);
+  assert.match(res.headers.get("location") ?? "", /^\/\?success=/);
   assert.equal(await store.load(), null);
 });
 
 test("the admin page shows connection state without client-side fetching", async (t) => {
   const { store, get } = await setup(t);
-  assert.match(await (await get("/oauth")).text(), /Not connected/);
+  const empty = await (await get("/")).text();
+  assert.match(empty, /Not connected/);
+  assert.match(empty, /href="\/oauth\/authorize"/);
+  assert.match(empty, /Partner API/);
   await store.save({ accessToken: "a", refreshToken: "r", expiresAt: 1 });
-  const html = await (await get("/oauth?error=%3Cb%3E")).text();
-  assert.match(html, /Connected\./);
+  const html = await (await get("/?error=%3Cb%3E")).text();
+  assert.match(html, /Connected/);
+  assert.match(html, /action="\/oauth\/disconnect"/);
   assert.match(html, /&lt;b&gt;/);
   assert.doesNotMatch(html, /<script/);
 });

@@ -20,7 +20,7 @@ const config = {
     client_email: "sync@project.iam.gserviceaccount.com",
     private_key: privateKey,
   }),
-  googleAdminEmail: "admin@example.com",
+  googleAdminEmail: ["admin@example.com", "backup@example.com"],
   googleCustomerId: "C0abc",
   rateLimitDelayMs: 0,
 } as Config;

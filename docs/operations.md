@@ -9,20 +9,19 @@ The Justworks connection requires a one-time OAuth authorization by a
 Justworks-admin user. Until it's done, every sync fails with "OAuth flow has not
 been completed".
 
-1. Ensure ingress routes `https://<host>/oauth*` to the service.
-2. Open `https://<host>/oauth` in a browser. You'll see a status page showing
-   "Not connected".
+1. Ensure ingress routes `https://<host>/` and `https://<host>/oauth*` to the
+   service.
+2. Open `https://<host>/` in a browser. The admin page shows "Not connected".
 3. Click **Connect to Justworks**. You are redirected to Justworks, sign in with
    an admin account, and approve.
 4. Justworks redirects back to `/oauth/callback`; the service exchanges the code
    and persists tokens to `jw-tokens.json` in `DATA_DIR` (default `/data`).
-5. Verify: `curl https://<host>/oauth/status` →
-   `{"connected": true, "accessTokenExpiresAt": "..."}`. The access token is
-   refreshed automatically when it expires.
+5. The admin page now shows "Connected". The access token is refreshed
+   automatically when it expires.
 6. The next scheduled sync uses the tokens. Restart the pod to sync right away
    (the scheduler syncs once at startup).
 
-To revoke and re-bootstrap, `POST /oauth/disconnect` (from the admin UI) or
+To revoke and re-bootstrap, click **Disconnect** on the admin page or
 delete `jw-tokens.json` in `DATA_DIR` and restart the pod.
 
 ## Dry-run workflow
@@ -63,6 +62,10 @@ If `PROTECTED_GROUP` is set but the group doesn't exist (typo, deleted), the
 sync fails with a 404 instead of running without protection. Protection covers
 suspension only: names, titles and the org unit of protected users who are in
 Justworks are still kept in sync.
+
+Every address in `GOOGLE_ADMIN_EMAIL` (comma-separated) is protected the same
+way, and is also never removed from a department group. The service signs in to
+Google as the first one.
 
 ## What the sync owns
 
@@ -117,16 +120,22 @@ mode the webhook and OAuth routes are not served and `WEBHOOK_SECRET` is not
 needed, so the scheduler is the sole sync trigger. Set `SYNC_INTERVAL_MINUTES=15` (the service
 logs a warning at startup if the interval is greater than 30).
 
-> **Keep `/webapp-session` off the public ingress.** The admin pages have no
-> login of their own yet. Anyone who can reach the page can start a sign-in or
-> paste a session, and repeated wrong codes can lock the Justworks account.
-> Reach it through `kubectl port-forward` or an internal-only route.
+The admin page (`/`) also shows the last sync's numbers, how many people each
+side holds, the settings (secrets only as set or not set) and the last 200 log
+lines.
+
+> **Set `ADMIN_PASSWORD` in the Secret.** The admin page shows personal data
+> from the log (names, emails, phones), can start a sign-in or a sync, and
+> repeated wrong codes can lock the Justworks account. With a password set the
+> browser asks for `ADMIN_USERNAME` (default `admin`) and the password; without
+> one the page is open and the service logs a warning at startup. Basic auth
+> sends the password with every request, so serve the page over HTTPS only.
 
 ### Signing in (recommended)
 
 Set `JW_WEB_USERNAME` and `JW_WEB_PASSWORD` in the Secret. The account signs in
-through Okta and needs **Google Authenticator** as its MFA factor; phone and
-push factors aren't supported.
+through Okta; if it has MFA, the factor must be **Google Authenticator** (phone and
+push factors aren't supported).
 
 - **With `JW_WEB_TOTP_SECRET`** (a dedicated account): the service generates
   the authenticator code itself. It signs in on its own whenever there is no
@@ -134,11 +143,15 @@ push factors aren't supported.
   secret is the text key Okta shows under "Can't scan?" when Google
   Authenticator is enrolled; enroll a separate account for the service rather
   than reusing a person's.
-- **Without it** (a person's account): open `/webapp-session`, click **Sign in
+- **Without it** (a person's account): open the admin page (`/`), click **Sign in
   to Justworks**, and type the current Google Authenticator code into the form
   that appears (it stays open for 5 minutes). A wrong code shows Okta's message
   and can be retried. When the session later expires, syncs fail with
   `JustworksSessionExpiredError` until someone signs in again.
+
+The service always tries to sign in again on its own when the session expires.
+That succeeds when Okta asks for no code or the secret answers it. When Okta
+wants a code, the attempt waits on the admin page for someone to type it in.
 
 Either way the session is stored on the PVC (`/data/jw-webapp-session.json`,
 mode `0600`) and the next scheduled sync uses it with no restart. Justworks
@@ -155,7 +168,8 @@ instead.
    open the **People** page.
 2. From any `api.payroll.justworks.com/data/...` request, copy the `Cookie` and
    `X-Active-Company-Id` header values.
-3. Paste them into the form at `/webapp-session` and click **Save session**.
+3. On the admin page, open **Use a pasted session instead**, paste them, and
+   click **Save session**.
 
 If a sync fails with `JustworksBotCheckError`, Cloudflare returned an HTML
 challenge to a data request; sign in again or paste a fresh session.
@@ -225,7 +239,7 @@ Merges between releases publish `main` and `sha-<short>` images for testing.
 
 | Symptom                                                     | Likely cause                                                                         | Fix                                                |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| Syncs fail with "OAuth flow has not been completed"         | OAuth never bootstrapped                                                             | Visit `/oauth` and complete the flow               |
+| Syncs fail with "OAuth flow has not been completed"         | OAuth never bootstrapped                                                             | Visit `/` and complete the flow                    |
 | OAuth redirect loops or fails                               | `JW_REDIRECT_URI` does not exactly match the Justworks app config or the ingress URL | Align all three                                    |
 | Sync skips expected members                                 | `SYNC_DEPARTMENTS` excludes them, or `SYNC_INCLUDE_NO_DEPARTMENT=false`              | Check both; logs print the filter on each run      |
 | Webhooks return 401                                         | `WEBHOOK_SECRET` mismatch with Justworks config                                      | Rotate and re-save in both places                  |
