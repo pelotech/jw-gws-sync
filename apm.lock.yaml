@@ -1,0 +1,357 @@
+lockfile_version: '4'
+apm_version: 0.39.4
+manifest_targets:
+- claude
+dependencies:
+- repo_url: github/awesome-copilot
+  name: github-actions-efficiency
+  host: github.com
+  resolved_commit: 104906fb35e7e9a9d4149a3217f29937eabcf2a4
+  resolved_ref: 104906fb35e7e9a9d4149a3217f29937eabcf2a4
+  version: unknown
+  virtual_path: skills/github-actions-efficiency
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .claude/skills/github-actions-efficiency
+  - .claude/skills/github-actions-efficiency/LICENSE
+  - .claude/skills/github-actions-efficiency/SKILL.md
+  - .claude/skills/github-actions-efficiency/references/actions.md
+  - .claude/skills/github-actions-efficiency/references/patterns.md
+  - .claude/skills/github-actions-efficiency/references/reporting.md
+  - .claude/skills/github-actions-efficiency/references/review-rubric.md
+  deployed_file_hashes:
+    .claude/skills/github-actions-efficiency/LICENSE: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+    .claude/skills/github-actions-efficiency/SKILL.md: sha256:9c41e860468e5c88d83ab6eec70c585b0f122facec2632ea65497b3389139e43
+    .claude/skills/github-actions-efficiency/references/actions.md: sha256:9f24153e0b743a978ec84e08bc64047616d18504965708cc7507437203689fdb
+    .claude/skills/github-actions-efficiency/references/patterns.md: sha256:a9fb61ee95b5f2f4cb372064f5de9d04ca749da1b78d050e42e909e9e97228dd
+    .claude/skills/github-actions-efficiency/references/reporting.md: sha256:18eec5acd0d9e52b450f86b8232e9994c5c5b7760240bcb2e97417f8a847508c
+    .claude/skills/github-actions-efficiency/references/review-rubric.md: sha256:f2fd2bbd34f15f68664e30ea62468f8a5b19bc9b49929dcd082a4c87316b3ce2
+  content_hash: sha256:6a8e15eaa61ab6347cdc9dbbaae0a8e6a4904760e79b3601d058b0908fba0172
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+- repo_url: github/awesome-copilot
+  name: github-actions-hardening
+  host: github.com
+  resolved_commit: 104906fb35e7e9a9d4149a3217f29937eabcf2a4
+  resolved_ref: 104906fb35e7e9a9d4149a3217f29937eabcf2a4
+  version: unknown
+  virtual_path: skills/github-actions-hardening
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .claude/skills/github-actions-hardening
+  - .claude/skills/github-actions-hardening/LICENSE
+  - .claude/skills/github-actions-hardening/SKILL.md
+  - .claude/skills/github-actions-hardening/references/injection.md
+  - .claude/skills/github-actions-hardening/references/permissions-and-tokens.md
+  - .claude/skills/github-actions-hardening/references/report-format.md
+  - .claude/skills/github-actions-hardening/references/supply-chain.md
+  - .claude/skills/github-actions-hardening/references/triggers-and-privilege.md
+  deployed_file_hashes:
+    .claude/skills/github-actions-hardening/LICENSE: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+    .claude/skills/github-actions-hardening/SKILL.md: sha256:31a8e7483d978e6267941edefebbe42aaa946bb3d43c9095aa3db343d4a8ff06
+    .claude/skills/github-actions-hardening/references/injection.md: sha256:ebd6ef8d39ba6f1cd3dc13051e6ed4163d1d2ba36518cf0f7393836a211e58ff
+    .claude/skills/github-actions-hardening/references/permissions-and-tokens.md: sha256:7272d00b20cf99c6fcbf34346f76730907c00701aef44bb9cfb7ab3eecac336b
+    .claude/skills/github-actions-hardening/references/report-format.md: sha256:3ecd2442e173bc001f858747873349be7c6c77050470b87ae516647908b1e86e
+    .claude/skills/github-actions-hardening/references/supply-chain.md: sha256:f66f613dbd732ce87c1e76b88208efde8feae3ffe5a3ab405cde4ce3df66f605
+    .claude/skills/github-actions-hardening/references/triggers-and-privilege.md: sha256:465f3f76517e9f5374a73e30f46cb47e1fe62ce9fd81f782808a3abbb2df2756
+  content_hash: sha256:3817e093448449ff892872ee170d5aa811be37cfc88142c45d9a1ce54f1929e1
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+- repo_url: pelotech/claude-plugins
+  name: effective-typescript
+  host: github.com
+  resolved_commit: 3ffff2cfa0433ff799934454de3ab391a70c5ef2
+  resolved_ref: 3ffff2cfa0433ff799934454de3ab391a70c5ef2
+  version: 3ffff2c
+  virtual_path: effective-typescript
+  is_virtual: true
+  package_type: marketplace_plugin
+  deployed_files:
+  - .claude/skills/effective-typescript
+  - .claude/skills/effective-typescript/SKILL.md
+  - .claude/skills/effective-typescript/references/generics-and-type-level.md
+  - .claude/skills/effective-typescript/references/getting-to-know-typescript.md
+  - .claude/skills/effective-typescript/references/modernization-and-migration.md
+  - .claude/skills/effective-typescript/references/recipes.md
+  - .claude/skills/effective-typescript/references/ts6-migration.md
+  - .claude/skills/effective-typescript/references/type-declarations.md
+  - .claude/skills/effective-typescript/references/type-design.md
+  - .claude/skills/effective-typescript/references/type-inference.md
+  - .claude/skills/effective-typescript/references/type-system.md
+  - .claude/skills/effective-typescript/references/unsoundness-and-any.md
+  - .claude/skills/effective-typescript/references/writing-and-running.md
+  deployed_file_hashes:
+    .claude/skills/effective-typescript/SKILL.md: sha256:4388f43512c3c3b2e00b6527ad6b187e385fee0d9a3c93999fa7b234b2d2737d
+    .claude/skills/effective-typescript/references/generics-and-type-level.md: sha256:3746f43d5b82d52e57ca76cff2b0728af973389983f8708168bf6a9603d0ec6a
+    .claude/skills/effective-typescript/references/getting-to-know-typescript.md: sha256:f503781f294e72eb3099c2be998ecaca621afa0e607acb0022b398f04f180c78
+    .claude/skills/effective-typescript/references/modernization-and-migration.md: sha256:b9f458efb2a6845fe01866218f8d411fccd9534048de48f75724a186be38be68
+    .claude/skills/effective-typescript/references/recipes.md: sha256:1e0062f71c1b4fb42877e95c114757c3f6cc454bf1b318640cd0584be4f0f48d
+    .claude/skills/effective-typescript/references/ts6-migration.md: sha256:aae118c39c4b95b62c05b83d9f3762b39a0c1fcf15671b911c8d48541c67ee77
+    .claude/skills/effective-typescript/references/type-declarations.md: sha256:9794be38e0166d42ecf13be40d75805726356772f26b4a8627021a6921f72630
+    .claude/skills/effective-typescript/references/type-design.md: sha256:a54b04997c1922b4faaff9f728957014858c2d9af5481e438d5086680bdfbec5
+    .claude/skills/effective-typescript/references/type-inference.md: sha256:c346806d81e3af0131fbc77430dd7975d508fd2dbbd514e3617052713ab03b43
+    .claude/skills/effective-typescript/references/type-system.md: sha256:5b74139198d144cc8379c3bf397dcfc4791fabec3b8d80566f741c6a4be19c73
+    .claude/skills/effective-typescript/references/unsoundness-and-any.md: sha256:062d2fa7fac717b7d7d9c4b9a534666d23ad13ba920a2e40cd4d4d22b46019cc
+    .claude/skills/effective-typescript/references/writing-and-running.md: sha256:5779545c4fb5367b62e468be2a9fffdb2f7864ba958f8f1eaec868b8ef9dd092
+  content_hash: sha256:f1bea6c4665cd9f627e68c28e5dae179c221a59c7c46f76cd85620470baaf575
+  skill_subset:
+  - '*'
+deployments:
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:4388f43512c3c3b2e00b6527ad6b187e385fee0d9a3c93999fa7b234b2d2737d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/generics-and-type-level.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:3746f43d5b82d52e57ca76cff2b0728af973389983f8708168bf6a9603d0ec6a
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/getting-to-know-typescript.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:f503781f294e72eb3099c2be998ecaca621afa0e607acb0022b398f04f180c78
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/modernization-and-migration.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:b9f458efb2a6845fe01866218f8d411fccd9534048de48f75724a186be38be68
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/recipes.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:1e0062f71c1b4fb42877e95c114757c3f6cc454bf1b318640cd0584be4f0f48d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/ts6-migration.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:aae118c39c4b95b62c05b83d9f3762b39a0c1fcf15671b911c8d48541c67ee77
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/type-declarations.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:9794be38e0166d42ecf13be40d75805726356772f26b4a8627021a6921f72630
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/type-design.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:a54b04997c1922b4faaff9f728957014858c2d9af5481e438d5086680bdfbec5
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/type-inference.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:c346806d81e3af0131fbc77430dd7975d508fd2dbbd514e3617052713ab03b43
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/type-system.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:5b74139198d144cc8379c3bf397dcfc4791fabec3b8d80566f741c6a4be19c73
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/unsoundness-and-any.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:062d2fa7fac717b7d7d9c4b9a534666d23ad13ba920a2e40cd4d4d22b46019cc
+- kind: project-relative
+  target: claude
+  value: .claude/skills/effective-typescript/references/writing-and-running.md
+  runtime: null
+  scope: project
+  owners:
+  - pelotech/claude-plugins/effective-typescript
+  active_owner: pelotech/claude-plugins/effective-typescript
+  content_hash: sha256:5779545c4fb5367b62e468be2a9fffdb2f7864ba958f8f1eaec868b8ef9dd092
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-efficiency
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-efficiency
+  active_owner: github/awesome-copilot/skills/github-actions-efficiency
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-efficiency/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-efficiency
+  active_owner: github/awesome-copilot/skills/github-actions-efficiency
+  content_hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-efficiency/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-efficiency
+  active_owner: github/awesome-copilot/skills/github-actions-efficiency
+  content_hash: sha256:9c41e860468e5c88d83ab6eec70c585b0f122facec2632ea65497b3389139e43
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-efficiency/references/actions.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-efficiency
+  active_owner: github/awesome-copilot/skills/github-actions-efficiency
+  content_hash: sha256:9f24153e0b743a978ec84e08bc64047616d18504965708cc7507437203689fdb
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-efficiency/references/patterns.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-efficiency
+  active_owner: github/awesome-copilot/skills/github-actions-efficiency
+  content_hash: sha256:a9fb61ee95b5f2f4cb372064f5de9d04ca749da1b78d050e42e909e9e97228dd
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-efficiency/references/reporting.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-efficiency
+  active_owner: github/awesome-copilot/skills/github-actions-efficiency
+  content_hash: sha256:18eec5acd0d9e52b450f86b8232e9994c5c5b7760240bcb2e97417f8a847508c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-efficiency/references/review-rubric.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-efficiency
+  active_owner: github/awesome-copilot/skills/github-actions-efficiency
+  content_hash: sha256:f2fd2bbd34f15f68664e30ea62468f8a5b19bc9b49929dcd082a4c87316b3ce2
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-hardening
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-hardening
+  active_owner: github/awesome-copilot/skills/github-actions-hardening
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-hardening/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-hardening
+  active_owner: github/awesome-copilot/skills/github-actions-hardening
+  content_hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-hardening/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-hardening
+  active_owner: github/awesome-copilot/skills/github-actions-hardening
+  content_hash: sha256:31a8e7483d978e6267941edefebbe42aaa946bb3d43c9095aa3db343d4a8ff06
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-hardening/references/injection.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-hardening
+  active_owner: github/awesome-copilot/skills/github-actions-hardening
+  content_hash: sha256:ebd6ef8d39ba6f1cd3dc13051e6ed4163d1d2ba36518cf0f7393836a211e58ff
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-hardening/references/permissions-and-tokens.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-hardening
+  active_owner: github/awesome-copilot/skills/github-actions-hardening
+  content_hash: sha256:7272d00b20cf99c6fcbf34346f76730907c00701aef44bb9cfb7ab3eecac336b
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-hardening/references/report-format.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-hardening
+  active_owner: github/awesome-copilot/skills/github-actions-hardening
+  content_hash: sha256:3ecd2442e173bc001f858747873349be7c6c77050470b87ae516647908b1e86e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-hardening/references/supply-chain.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-hardening
+  active_owner: github/awesome-copilot/skills/github-actions-hardening
+  content_hash: sha256:f66f613dbd732ce87c1e76b88208efde8feae3ffe5a3ab405cde4ce3df66f605
+- kind: project-relative
+  target: claude
+  value: .claude/skills/github-actions-hardening/references/triggers-and-privilege.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/github-actions-hardening
+  active_owner: github/awesome-copilot/skills/github-actions-hardening
+  content_hash: sha256:465f3f76517e9f5374a73e30f46cb47e1fe62ce9fd81f782808a3abbb2df2756

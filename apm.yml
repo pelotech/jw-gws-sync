@@ -1,0 +1,21 @@
+name: jw-gws-sync
+version: 1.0.0
+description: Agent packs for working in this repo
+author: Joachim Hill-Grannec
+# Which agent platforms to deploy to.
+# Resolution order: --target flag > this field > 'apm config set target'
+# > auto-detect from filesystem.
+# Accepted values: agent-skills, antigravity, claude, codex, copilot, cursor, gemini, grok-bot, grok-build, hermes, kiro, opencode, windsurf
+targets:
+- claude
+dependencies:
+  apm:
+    - github/awesome-copilot/skills/github-actions-hardening#104906fb35e7e9a9d4149a3217f29937eabcf2a4
+    - github/awesome-copilot/skills/github-actions-efficiency#104906fb35e7e9a9d4149a3217f29937eabcf2a4
+    - git: https://github.com/pelotech/claude-plugins
+      path: effective-typescript
+      ref: 3ffff2cfa0433ff799934454de3ab391a70c5ef2
+      skills: ["*"] # loose skills: native plugins don't load in worktrees or claude -p
+  mcp: []
+includes: auto
+scripts: {}
