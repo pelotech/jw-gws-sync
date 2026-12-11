@@ -19,6 +19,7 @@ const ALWAYS: FieldModes = {
   syncWorkPhone: "always",
   syncRecoveryEmail: "always",
   syncOrgUnit: "always",
+  syncManager: "always",
 };
 
 function makeMember(overrides: Partial<JustworksMember> = {}): JustworksMember {

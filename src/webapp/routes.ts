@@ -17,6 +17,7 @@ const signIn = (again: boolean) =>
 
 const CODE = `<form method="POST" action="/webapp-session/code">
         <label for="code">Google Authenticator code</label>
+        <p class="note">You have 5 minutes; after that, start sign-in again.</p>
         <input id="code" class="code" name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" autofocus>
         <div class="actions"><button class="btn" type="submit">Finish sign-in</button></div>
       </form>`;
@@ -65,7 +66,10 @@ export function createWebappSessionRoutes(
     logger.warn("Webapp sign-in from admin UI failed", {
       error: error.message,
     });
-    return redirectWith("/", "error", error.message);
+    const message = /bot check/.test(error.message)
+      ? `${error.message}. Wait and try again; if it keeps happening, ask Justworks about this service's address.`
+      : error.message;
+    return redirectWith("/", "error", message);
   };
 
   return async (req) => {

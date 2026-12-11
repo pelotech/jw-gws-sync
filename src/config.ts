@@ -98,9 +98,10 @@ export const configShape = z.object({
   ),
 
   // Sync
-  emailDomain: nonEmptyString.describe(
-    "Domain for new users' addresses (usually `GOOGLE_DOMAIN`)",
-  ),
+  emailDomain: z
+    .string()
+    .default("")
+    .describe("Domain for new users' addresses; defaults to `GOOGLE_DOMAIN`"),
   dryRun: z
     .stringbool()
     .default(true)
@@ -140,6 +141,22 @@ export const configShape = z.object({
     .string()
     .default("/")
     .describe("Org unit for new users"),
+  allStaffGroup: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .default("")
+    .describe(
+      "Group every synced person is added to, e.g. `everyone`; a name without @ is on GOOGLE_DOMAIN; unset for none. Only adds: members not linked to Justworks are never removed",
+    ),
+  contractorsGroup: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .default("")
+    .describe(
+      "Group synced contractors and limited access (international) employees are added to (webapp mode), e.g. `contractors`; a name without @ is on GOOGLE_DOMAIN; unset for none. Only adds, like ALL_STAFF_GROUP",
+    ),
   groupPrefix: z
     .string()
     .default("justworks")
@@ -157,11 +174,19 @@ export const configShape = z.object({
     .string()
     .default("")
     .describe("Google Group whose members are never suspended"),
-  errorEmailEnabled: z
-    .stringbool()
-    .default(true)
+  adminEmails: z
+    .string()
+    .default("errors,changes")
+    .transform((v) =>
+      v
+        .toLowerCase()
+        .split(",")
+        .map((x) => x.trim()),
+    )
+    .pipe(z.array(z.enum(["errors", "changes", "none"])))
+    .transform((v) => new Set(v.filter((x) => x !== "none")))
     .describe(
-      "Email a sync's errors to the sender (WELCOME_EMAIL_FROM or the first admin) and every GOOGLE_ADMIN_EMAIL, also in a dry run; sent again only when the errors change",
+      "What a sync emails the sender (WELCOME_EMAIL_FROM or the first admin) and every GOOGLE_ADMIN_EMAIL, also in a dry run: `errors`, `changes` (who changed, which fields), both, or `none`. Each is sent again only when it changes",
     ),
   welcomeEmailEnabled: z
     .stringbool()
@@ -191,6 +216,9 @@ export const configShape = z.object({
     "Recovery email of existing accounts",
   ),
   syncOrgUnit: fieldMode("create").describe("Org unit of existing accounts"),
+  syncManager: fieldMode("always").describe(
+    "Manager of existing accounts (webapp mode); a manager outside the sync is left as it is",
+  ),
 
   // Server
   port: z.coerce
@@ -203,7 +231,9 @@ export const configShape = z.object({
   dataDir: z
     .string()
     .default("/data")
-    .describe("Directory for stored OAuth tokens and the Justworks session"),
+    .describe(
+      "Directory for stored OAuth tokens, the Justworks session and the sync history",
+    ),
   adminUsername: z
     .string()
     .default("admin")
@@ -265,5 +295,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid configuration:\n${errors}`);
   }
 
-  return result.data;
+  const c = result.data;
+  const group = (v: string) =>
+    v && !v.includes("@") ? `${v}@${c.googleDomain}` : v;
+  return {
+    ...c,
+    emailDomain: c.emailDomain || c.googleDomain,
+    allStaffGroup: group(c.allStaffGroup),
+    contractorsGroup: group(c.contractorsGroup),
+  };
 }

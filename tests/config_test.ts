@@ -243,3 +243,42 @@ test("secrets are marked on their settings, so the admin page hides them", () =>
     "webhookSecret",
   ]);
 });
+
+test("groups: the everyone and contractors groups are off unless set", () => {
+  const config = loadConfig({ ...baseEnv, JW_CLIENT_MODE: "webapp" });
+  assert.equal(config.allStaffGroup, "");
+  assert.equal(config.contractorsGroup, "");
+});
+
+test("groups: a name without @ is on GOOGLE_DOMAIN", () => {
+  const config = loadConfig({
+    ...baseEnv,
+    JW_CLIENT_MODE: "webapp",
+    ALL_STAFF_GROUP: "Everyone",
+    CONTRACTORS_GROUP: "team@other.com",
+  });
+  assert.equal(config.allStaffGroup, "everyone@example.com");
+  assert.equal(config.contractorsGroup, "team@other.com");
+});
+
+test("ADMIN_EMAILS: errors and changes by default; a list picks; none turns both off", () => {
+  const load = (v?: string) => [
+    ...loadConfig({
+      ...baseEnv,
+      JW_CLIENT_MODE: "webapp",
+      ...(v && { ADMIN_EMAILS: v }),
+    }).adminEmails,
+  ];
+  assert.deepEqual(load(), ["errors", "changes"]);
+  assert.deepEqual(load("Errors"), ["errors"]);
+  assert.deepEqual(load("none"), []);
+  assert.throws(() => load("errors,weekly"), /ADMIN_EMAILS/);
+});
+
+test("EMAIL_DOMAIN defaults to GOOGLE_DOMAIN", () => {
+  const { EMAIL_DOMAIN: _, ...env } = baseEnv;
+  assert.equal(
+    loadConfig({ ...env, JW_CLIENT_MODE: "webapp" }).emailDomain,
+    "example.com",
+  );
+});

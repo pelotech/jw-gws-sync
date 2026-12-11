@@ -294,5 +294,34 @@ test("webapp routes: the page loads nothing from other sites", async () => {
         anyLogin,
       )(new Request("http://localhost/"))
     )?.text()) ?? "";
-  assert.doesNotMatch(body, /(href|src)="https?:|url\(\s*["']?https?:|@import/);
+  // Plain links to the docs are fine: they load nothing.
+  assert.doesNotMatch(
+    body,
+    /<link[^>]*href="https?:|src="https?:|url\(\s*["']?https?:|@import/,
+  );
+});
+
+test("webapp routes: a bot check says what to do next", async () => {
+  const { login } = stubLogin({
+    start: async () => {
+      throw new LoginError("Justworks sign-in page refused (bot check?)");
+    },
+  });
+  const resp = await createWebappSessionRoutes(
+    await newStore(),
+    login,
+  )(post("/webapp-session/login"));
+  assert.match(bannerOf(resp, "error"), /Wait and try again/);
+});
+
+test("webapp routes: dry run says how to go live; the code prompt says how long it lasts", async () => {
+  const page = async (pending: boolean) =>
+    (
+      await createWebappSessionRoutes(
+        await newStore(),
+        stubLogin({ pending }).login,
+      )(new Request("http://localhost/"))
+    )?.text();
+  assert.match((await page(false)) ?? "", /DRY_RUN.*redeploy/);
+  assert.match((await page(true)) ?? "", /5 minutes/);
 });

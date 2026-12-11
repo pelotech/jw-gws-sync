@@ -1,6 +1,9 @@
 /** SyncOrchestrator against in-memory Justworks and Google fakes. */
 
 import assert from "node:assert/strict";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { GoogleWorkspaceClient } from "../src/clients/google.ts";
 import { HttpError } from "../src/clients/http.ts";
@@ -8,6 +11,7 @@ import type { JustworksReadClient } from "../src/clients/types.ts";
 import { type Config, loadConfig } from "../src/config.ts";
 import { EmailGenerator } from "../src/email.ts";
 import { GroupManager } from "../src/groups.ts";
+import { SyncHistory } from "../src/history.ts";
 import type { Logger } from "../src/logger.ts";
 import { SyncOrchestrator } from "../src/sync.ts";
 import type { GoogleUser } from "../src/types/google.ts";
@@ -26,6 +30,8 @@ const baseConfig = loadConfig({
   GOOGLE_CUSTOMER_ID: "C123",
   EMAIL_DOMAIN: "example.com",
   DRY_RUN: "false",
+  // Errors only, so tests counting emails see only the one they're about.
+  ADMIN_EMAILS: "errors",
 });
 
 function jwMember(
@@ -78,6 +84,7 @@ function setup(opts: {
   onGetMember?: () => void;
   fail?: (method: string, args: unknown[]) => boolean;
   logger?: Logger;
+  history?: SyncHistory;
 }) {
   const config = { ...baseConfig, ...opts.config } as Config;
   const groups = opts.groups ?? {};
@@ -128,6 +135,7 @@ function setup(opts: {
     new GroupManager(gws, config, silent),
     config,
     opts.logger ?? silent,
+    opts.history,
   );
   const methods = () => calls.map((c) => c.method);
   return { sync, calls, methods };
@@ -983,11 +991,11 @@ test("error email: a sync's errors go to the sender and admins, even in a dry ru
   assert.equal(sent().length, 2);
 });
 
-test("error email: none with ERROR_EMAIL_ENABLED=false, or when the sync succeeds", async () => {
+test("error email: none with ADMIN_EMAILS=none, or when the sync succeeds", async () => {
   const off = setup({
     members: [jwMember("a")],
     users: [],
-    config: { errorEmailEnabled: false },
+    config: { adminEmails: new Set() },
     fail: (method) => method === "createUser",
   });
   await off.sync.fullSync();
@@ -996,4 +1004,309 @@ test("error email: none with ERROR_EMAIL_ENABLED=false, or when the sync succeed
   const ok = setup({ members: [], users: [] });
   await ok.sync.fullSync();
   assert.ok(!ok.methods().includes("sendMail"));
+});
+
+test("history: each full sync is recorded, with who changed and which fields", async () => {
+  const history = new SyncHistory(
+    join(await mkdtemp(join(tmpdir(), "sync-history-")), "history.json"),
+  );
+  await history.load();
+  const { sync } = setup({
+    members: [jwMember("a", { job_title: "CTO" }), jwMember("n")],
+    users: [googleUser("ann.a@example.com", "a")],
+    history,
+  });
+  await sync.fullSync();
+  const [run] = history.recent();
+  assert.equal(run.dryRun, false);
+  assert.deepEqual(
+    run.changes.map((c) => [c.type, c.email, c.fields]),
+    [
+      ["UPDATE", "ann.a@example.com", ["jobTitle"]],
+      ["CREATE", "ann.n@example.com", undefined],
+    ],
+  );
+});
+
+test("manager: set to the manager's Google address; other relations kept", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a", { manager_id: "b" }), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        relations: [{ type: "assistant", value: "pa@example.com" }],
+      }),
+      googleUser("ann.b@example.com", "b"),
+    ],
+  });
+  await sync.fullSync();
+  const update = calls.find(
+    (c) => c.method === "updateUser" && c.args[0] === "ann.a@example.com",
+  );
+  assert.deepEqual(
+    (update?.args[1] as { relations?: unknown } | undefined)?.relations,
+    [
+      { type: "assistant", value: "pa@example.com" },
+      { type: "manager", value: "ann.b@example.com" },
+    ],
+  );
+  // A person without a manager, or whose manager is outside the sync, is left alone.
+  assert.ok(
+    !calls.some(
+      (c) => c.method === "updateUser" && c.args[0] === "ann.b@example.com",
+    ),
+  );
+});
+
+test("manager: SYNC_MANAGER=if-empty keeps a manager Google already has", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("a", { manager_id: "b" }), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        relations: [{ type: "manager", value: "someone@example.com" }],
+      }),
+      googleUser("ann.b@example.com", "b"),
+    ],
+    config: { syncManager: "if-empty" },
+  });
+  await sync.fullSync();
+  assert.ok(!methods().includes("updateUser"));
+});
+
+test("all-staff group: adds new people, removes linked leavers, keeps everyone else", async () => {
+  const everyone = "everyone@example.com";
+  const { sync, calls } = setup({
+    members: [jwMember("a"), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.b@example.com", "b"),
+      googleUser("gone@example.com", "x", { suspended: true }),
+      googleUser("svc@example.com"),
+    ],
+    groups: {
+      [ENG_GROUP]: ["ann.a@example.com", "ann.b@example.com"],
+      [everyone]: [
+        "ann.a@example.com",
+        "gone@example.com",
+        "svc@example.com",
+        "admin@example.com",
+      ],
+    },
+    config: { allStaffGroup: everyone },
+  });
+  await sync.fullSync();
+  const changes = calls
+    .filter((c) => c.args[0] === everyone)
+    .map((c) => [c.method, c.args[1]]);
+  assert.deepEqual(changes, [
+    ["addGroupMember", "ann.b@example.com"],
+    ["removeGroupMember", "gone@example.com"],
+  ]);
+});
+
+test("contractors group: contractors only, created on first use", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a"), jwMember("c", { is_contractor: true })],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.c@example.com", "c"),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com", "ann.c@example.com"] },
+    config: { contractorsGroup: "contractors@example.com" },
+  });
+  await sync.fullSync();
+  assert.deepEqual(
+    calls
+      .filter((c) => JSON.stringify(c.args).includes("contractors@"))
+      .map((c) => c.method),
+    ["createGroup", "addGroupMember"],
+  );
+  assert.deepEqual(calls.find((c) => c.method === "addGroupMember")?.args, [
+    "contractors@example.com",
+    "ann.c@example.com",
+  ]);
+});
+
+test("change email: a sync's changes go to the sender and admins, once until they change", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a", { job_title: "CTO" }), jwMember("n")],
+    users: [googleUser("ann.a@example.com", "a")],
+    config: { dryRun: true, adminEmails: new Set(["changes"]) },
+  });
+  const sent = () =>
+    calls.filter(
+      (c) => c.method === "sendMail" && /change/i.test(String(c.args[2])),
+    );
+
+  await sync.fullSync();
+  assert.equal(sent().length, 1);
+  const [from, to, subject, text] = sent()[0].args as string[];
+  assert.equal(from, "admin@example.com");
+  assert.equal(to, "admin@example.com");
+  assert.match(subject, /2 changes/);
+  assert.match(text, /dry run/);
+  assert.match(text, /UPDATE ann\.a@example\.com: jobTitle/);
+  assert.match(text, /CREATE ann\.n@example\.com/);
+
+  await sync.fullSync(); // the same plan: no second email
+  assert.equal(sent().length, 1);
+});
+
+test("change email: none unless ADMIN_EMAILS has changes, or when nothing changes", async () => {
+  const off = setup({
+    members: [jwMember("n")],
+    users: [],
+    config: { adminEmails: new Set(["errors"]) },
+  });
+  await off.sync.fullSync();
+  assert.ok(!off.methods().includes("sendMail"));
+
+  const same = setup({
+    members: [jwMember("a")],
+    users: [googleUser("ann.a@example.com", "a")],
+    config: { adminEmails: new Set(["changes"]) },
+  });
+  await same.sync.fullSync();
+  assert.ok(!same.methods().includes("sendMail"));
+});
+
+test("change email: one change is singular", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("n")],
+    users: [],
+    config: { adminEmails: new Set(["changes"]) },
+  });
+  await sync.fullSync();
+  assert.equal(
+    calls.find((c) => c.method === "sendMail")?.args[2],
+    "jw-gws-sync: 1 change",
+  );
+});
+
+test("history and change email list only what was applied", async () => {
+  const history = new SyncHistory(
+    join(await mkdtemp(join(tmpdir(), "sync-history-")), "history.json"),
+  );
+  await history.load();
+  const { sync } = setup({
+    members: [jwMember("a", { job_title: "CTO" }), jwMember("n")],
+    users: [googleUser("ann.a@example.com", "a")],
+    fail: (method) => method === "createUser",
+    history,
+  });
+  await sync.fullSync();
+  const [run] = history.recent();
+  assert.deepEqual(
+    run.changes.map((c) => c.email),
+    ["ann.a@example.com"],
+  );
+  assert.match(run.errors[0], /CREATE ann\.n@example\.com/);
+});
+
+test("history: a tripped circuit breaker lists no changes", async () => {
+  const history = new SyncHistory(
+    join(await mkdtemp(join(tmpdir(), "sync-history-")), "history.json"),
+  );
+  await history.load();
+  const { sync } = setup({
+    members: [],
+    users: [googleUser("x@example.com", "x"), googleUser("y@example.com", "y")],
+    config: { maxDeletesPerSync: 1 },
+    history,
+  });
+  await sync.fullSync();
+  assert.deepEqual(history.recent()[0].changes, []);
+});
+
+test("admin emails: a restart doesn't resend what the last sync already emailed", async () => {
+  const path = join(
+    await mkdtemp(join(tmpdir(), "sync-history-")),
+    "history.json",
+  );
+  const run = async () => {
+    const history = new SyncHistory(path);
+    await history.load();
+    const { sync, methods } = setup({
+      members: [jwMember("n")],
+      users: [],
+      config: { dryRun: true, adminEmails: new Set(["changes"]) },
+      history,
+    });
+    await sync.fullSync();
+    return methods().filter((m) => m === "sendMail").length;
+  };
+  assert.equal(await run(), 1);
+  assert.equal(await run(), 0); // same plan after a restart
+});
+
+test("all-staff group: protected people and people outside SYNC_DEPARTMENTS stay", async () => {
+  const everyone = "everyone@example.com";
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a"),
+      jwMember("s", { department: { id: "d2", name: "Sales" } }),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.s@example.com", "s"),
+      googleUser("boss@example.com", "b"),
+    ],
+    groups: {
+      [ENG_GROUP]: ["ann.a@example.com"],
+      [everyone]: [
+        "ann.a@example.com",
+        "ann.s@example.com",
+        "boss@example.com",
+      ],
+      "admins@example.com": ["boss@example.com"],
+    },
+    config: {
+      allStaffGroup: everyone,
+      protectedGroup: "admins@example.com",
+      syncDepartments: new Set(["engineering"]),
+      syncIncludeNoDepartment: false,
+    },
+  });
+  await sync.fullSync();
+  assert.ok(!calls.some((c) => c.method === "removeGroupMember"));
+});
+
+test("contractors group: left alone in partner mode, which has no contractors", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a")],
+    users: [googleUser("ann.a@example.com", "a")],
+    groups: {
+      [ENG_GROUP]: ["ann.a@example.com"],
+      "contractors@example.com": ["ann.a@example.com"],
+    },
+    config: {
+      jwClientMode: "partner",
+      contractorsGroup: "contractors@example.com",
+    },
+  });
+  await sync.fullSync();
+  assert.ok(
+    !calls.some((c) => JSON.stringify(c.args).includes("contractors@")),
+  );
+});
+
+test("contractors group: limited access (international) employees go in too", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a"), jwMember("i", { limited_access: true })],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.i@example.com", "i"),
+    ],
+    groups: {
+      [ENG_GROUP]: ["ann.a@example.com", "ann.i@example.com"],
+      "contractors@example.com": [],
+    },
+    config: { contractorsGroup: "contractors@example.com" },
+  });
+  await sync.fullSync();
+  assert.deepEqual(
+    calls
+      .filter((c) => c.args[0] === "contractors@example.com")
+      .map((c) => [c.method, c.args[1]]),
+    [["addGroupMember", "ann.i@example.com"]],
+  );
 });

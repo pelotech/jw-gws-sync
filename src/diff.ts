@@ -55,6 +55,7 @@ export function toCanonical(
     department: member.department?.name,
     orgUnitPath: defaultOrgUnit,
     isActive: member.employment_status === "ACTIVE",
+    inContractorsGroup: member.is_contractor || member.limited_access,
   };
 }
 
@@ -106,6 +107,14 @@ export function computeFieldDiff(
     mayUpdate(modes.syncRecoveryEmail, googleUser.recoveryEmail)
   ) {
     changes.recoveryEmail = member.recoveryEmail;
+  }
+  const manager = googleUser.relations?.find((r) => r.type === "manager");
+  if (
+    member.manager &&
+    member.manager !== manager?.value.toLowerCase() &&
+    mayUpdate(modes.syncManager, manager?.value)
+  ) {
+    changes.manager = member.manager;
   }
   if (
     member.orgUnitPath !== googleUser.orgUnitPath &&

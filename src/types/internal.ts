@@ -12,6 +12,10 @@ export interface CanonicalMember {
   recoveryEmail?: string;
   jobTitle?: string;
   department?: string;
+  /** The manager's Google address; unset when unknown, which leaves Google's as it is. */
+  manager?: string;
+  /** A contractor or a limited access employee: goes in CONTRACTORS_GROUP. */
+  inContractorsGroup?: boolean;
   orgUnitPath: string;
   /** ACTIVE in Justworks; on-leave members are synced but not unsuspended. */
   isActive: boolean;
@@ -28,6 +32,7 @@ export type UserChanges = Partial<
     | "workPhone"
     | "recoveryEmail"
     | "orgUnitPath"
+    | "manager"
   >
 > & { suspended?: false; externalId?: string };
 
@@ -46,6 +51,7 @@ export type FieldModes = Pick<
   | "syncWorkPhone"
   | "syncRecoveryEmail"
   | "syncOrgUnit"
+  | "syncManager"
 >;
 
 export type SyncAction =
@@ -73,6 +79,7 @@ export interface SyncError {
 }
 
 export interface SyncResult {
+  /** Applied (planned, in a dry run); failed ones are in `errors`. */
   actions: SyncAction[];
   errors: SyncError[];
   summary: {

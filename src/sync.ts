@@ -6,12 +6,14 @@ import type { JustworksReadClient } from "./clients/types.ts";
 import type { Config } from "./config.ts";
 import {
   computeSyncActions,
+  justworksIdOf,
   linkedUsers,
   suspendOrSkip,
   toCanonical,
 } from "./diff.ts";
 import { type EmailGenerator, workEmailOn } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
+import { changeLine, historyEntry, type SyncHistory } from "./history.ts";
 import type { Logger } from "./logger.ts";
 import type { GoogleUser } from "./types/google.ts";
 import type {
@@ -60,6 +62,10 @@ function googleFields(
       ...(existing?.phones?.filter((p) => p.type !== "work") ?? []),
       ...(m.workPhone ? [{ value: m.workPhone, type: "work" }] : []),
     ],
+    relations: [
+      ...(existing?.relations?.filter((r) => r.type !== "manager") ?? []),
+      ...(m.manager ? [{ type: "manager", value: m.manager }] : []),
+    ],
     orgUnitPath: m.orgUnitPath,
     recoveryEmail: m.recoveryEmail,
     externalIds: [
@@ -84,10 +90,11 @@ export class SyncOrchestrator {
   private groupManager: GroupManager;
   private config: Config;
   private logger: Logger;
+  private readonly history?: SyncHistory;
   /** Serializes full and webhook syncs so they never write Google concurrently. */
   private queue: Promise<unknown> = Promise.resolve();
-  /** The errors last emailed, so a failure that repeats every sync is sent once. */
-  private emailedErrors = "";
+  /** What each admin email last said, so a repeat every sync is sent once, across restarts too. */
+  private emailed: Record<"errors" | "changes", string>;
   /** The last full sync, for the admin page. */
   lastRun?: { finishedAt: string; durationMs: number; result: SyncResult };
   /** Linked, active Google accounts with a recovery email in Google, as of the last full sync. */
@@ -100,7 +107,14 @@ export class SyncOrchestrator {
     groupManager: GroupManager,
     config: Config,
     logger: Logger,
+    history?: SyncHistory,
   ) {
+    this.history = history;
+    const last = history?.recent()[0];
+    this.emailed = {
+      errors: last?.errors.join("\n") ?? "",
+      changes: last?.changes.map(changeLine).join("\n") ?? "",
+    };
     this.jw = jw;
     this.gws = gws;
     this.emailGenerator = emailGenerator;
@@ -125,7 +139,28 @@ export class SyncOrchestrator {
         durationMs: Date.now() - started,
         result,
       };
-      await this.emailErrors(result);
+      const entry = historyEntry(result, this.lastRun.finishedAt);
+      await this.history?.record(entry).catch((err: unknown) =>
+        this.logger.error("Saving sync history failed", {
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+      const { dryRun } = this.config;
+      const n = entry.changes.length;
+      await this.emailAdmins(
+        "errors",
+        entry.errors,
+        "jw-gws-sync: sync failed",
+        `The last Justworks → Google sync${dryRun ? " (dry run)" : ""} had errors:`,
+      );
+      await this.emailAdmins(
+        "changes",
+        entry.changes.map(changeLine),
+        `jw-gws-sync: ${n} change${n === 1 ? "" : "s"}`,
+        dryRun
+          ? "The last Justworks → Google sync (dry run) would make these changes:"
+          : "The last Justworks → Google sync made these changes:",
+      );
       return result;
     });
   }
@@ -162,6 +197,13 @@ export class SyncOrchestrator {
       for (const member of members) {
         canonical.push(await this.toCanonical(member, linked));
       }
+      // A manager is found among this run's people, by their Justworks ID.
+      const emailById = new Map(
+        canonical.map((c) => [c.justworksId, c.primaryEmail]),
+      );
+      members.forEach((member, i) => {
+        canonical[i].manager = emailById.get(member.manager_id ?? "");
+      });
       // In-scope employees' accounts, stamped or matched by address (a dry run
       // never stamps). Google's recovery email is where the reset code goes.
       const employees = new Set(canonical.map((m) => m.primaryEmail));
@@ -178,25 +220,24 @@ export class SyncOrchestrator {
           primaryEmail: u.primaryEmail,
           recoveryEmail: u.recoveryEmail,
         }));
-      result.actions = computeSyncActions(
+      const planned = computeSyncActions(
         canonical,
         googleUsers,
         protectedEmails,
         this.config,
       );
 
-      const suspendCount = result.actions.filter(
-        (a) => a.type === "SUSPEND",
-      ).length;
+      const suspendCount = planned.filter((a) => a.type === "SUSPEND").length;
       if (suspendCount > this.config.maxDeletesPerSync) {
         const error = `Circuit breaker: ${suspendCount} suspensions exceed max of ${this.config.maxDeletesPerSync}`;
         this.logger.error("Circuit breaker triggered", { suspendCount });
         result.errors.push({ error });
       } else {
-        for (const action of result.actions) {
+        for (const action of planned) {
           try {
             await this.apply(action);
-            // Counted only once applied: a failure or a tripped breaker isn't done.
+            // Kept only once applied: a failure or a tripped breaker isn't done.
+            result.actions.push(action);
             result.summary[SUMMARY_KEY[action.type]]++;
           } catch (err) {
             const error = err instanceof Error ? err.message : String(err);
@@ -204,7 +245,21 @@ export class SyncOrchestrator {
             this.logger.error("Action failed", { type: action.type, error });
           }
         }
-        const groups = await this.groupManager.syncGroups(canonical);
+        // The extra groups may drop linked people who left Justworks, or who
+        // are in scope but don't belong; never protected or out-of-scope people.
+        const outOfScope = new Set(
+          all.filter((m) => !this.inScope(m)).map((m) => m.id),
+        );
+        const removable = new Set(
+          googleUsers
+            .filter((u) => {
+              const id = justworksIdOf(u);
+              return id && !outOfScope.has(id);
+            })
+            .map((u) => u.primaryEmail.toLowerCase())
+            .filter((e) => !protectedEmails.has(e)),
+        );
+        const groups = await this.groupManager.syncGroups(canonical, removable);
         result.errors.push(...groups.errors.map((error) => ({ error })));
         result.counts = {
           justworksFetched: all.length,
@@ -334,28 +389,31 @@ export class SyncOrchestrator {
   }
 
   /** Emails new or changed sync errors to the sender and admins; a failed send is only logged. */
-  private async emailErrors(result: SyncResult): Promise<void> {
-    const text = result.errors
-      .map(({ action, error }) =>
-        action
-          ? `${action.type} ${"email" in action ? action.email : action.member.primaryEmail}: ${error}`
-          : error,
-      )
-      .join("\n");
-    if (text === this.emailedErrors) return;
-    this.emailedErrors = text;
-    if (!text || !this.config.errorEmailEnabled) return;
+  /**
+   * Email the sender and every admin, also in a dry run (to see problems and
+   * plans before going live), and again only when the lines change.
+   */
+  private async emailAdmins(
+    kind: keyof SyncOrchestrator["emailed"],
+    lines: string[],
+    subject: string,
+    intro: string,
+  ): Promise<void> {
+    const text = lines.join("\n");
+    if (text === this.emailed[kind]) return;
+    this.emailed[kind] = text;
+    if (!text || !this.config.adminEmails.has(kind)) return;
     const to = [...new Set([this.sender, ...this.config.googleAdminEmail])];
     try {
       await this.gws.sendMail(
         this.sender,
         to.join(", "),
-        "jw-gws-sync: sync failed",
-        `The last Justworks → Google sync${this.config.dryRun ? " (dry run)" : ""} had errors:\n\n${text}\n\nThe admin page has the full log. You get this again only when the errors change.\n`,
+        subject,
+        `${intro}\n\n${text}\n\nThe admin page has the full log and history. You get this again only when it changes.\n`,
         true,
       );
     } catch (err) {
-      this.logger.error("Error email failed", {
+      this.logger.error(`Admin email (${kind}) failed`, {
         error: err instanceof Error ? err.message : String(err),
       });
     }
@@ -417,6 +475,7 @@ export class SyncOrchestrator {
           // Google clears the field on an empty string; undefined would be dropped.
           ...(has("recoveryEmail") && { recoveryEmail: f.recoveryEmail ?? "" }),
           ...(has("orgUnitPath") && { orgUnitPath: f.orgUnitPath }),
+          ...(has("manager") && { relations: f.relations }),
           ...(has("externalId") && { externalIds: f.externalIds }),
           ...(has("suspended") && { suspended: false }),
         });

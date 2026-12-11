@@ -125,6 +125,9 @@ export function adminPage(o: AdminPageOptions): Response {
     .log li.error { border-left-color: var(--red); }
     .log time { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
     .log .data { color: #6b6b6b; }
+    .history > li { border-bottom: 1px solid var(--line); }
+    .details .history summary { font: 500 0.875rem/1.45 var(--body); color: var(--ink); padding: 0; }
+    .history ul { margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.8125rem; overflow-wrap: anywhere; }
     @media (max-width: 34rem) {
       .bridge { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
       .link { flex: none; width: 0; height: 1.75rem; min-width: 0; border-top: 0; border-left: 3px dashed var(--line); margin-left: 0.5rem; }
@@ -137,7 +140,12 @@ export function adminPage(o: AdminPageOptions): Response {
   <main class="${o.connected ? "connected" : ""}">
     <div class="brand"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><rect x="6" y="0" width="16" height="3" rx="1.5" fill="#00588b"/><rect x="3" y="5.5" width="16" height="3" rx="1.5" fill="#2f2f2f"/><rect x="0" y="11" width="16" height="3" rx="1.5" fill="#2f2f2f"/></svg>pelotech</div>
     <h1 class="bridge"><span>Justworks</span><span class="link" aria-hidden="true"></span><span>Google Workspace</span></h1>
-    <div class="facts"><span class="fact">${mode}</span><span class="fact${o.dryRun ? "" : " live"}">${run}</span></div>
+    <div class="facts"><span class="fact">${mode}</span><span class="fact${o.dryRun ? "" : " live"}">${run}</span></div>${
+      o.dryRun
+        ? `
+    <p class="note">To go live, set <code>DRY_RUN: "false"</code> in the Helm values and redeploy. <a href="https://github.com/pelotech/jw-gws-sync/blob/main/docs/operations.md#dry-run">About dry runs</a>.</p>`
+        : ""
+    }
     ${banner}
     <section class="panel" aria-label="Justworks connection">
       <p class="status">${o.status}</p>

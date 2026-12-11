@@ -108,6 +108,8 @@ test("getMember: maps admin-details payload to JustworksMember shape", async (t)
   assert.deepStrictEqual(member.department?.id, "dept_eng");
   assert.deepStrictEqual(member.department?.name, "Engineering");
   assert.deepStrictEqual(member.employment_status, "ACTIVE");
+  assert.deepStrictEqual(member.manager_id, "member_01mgr");
+  assert.equal(member.is_contractor, undefined);
   assert.deepStrictEqual(
     member.emails.find((e) => e.type === "WORK")?.address,
     "example.employee@example.com",
@@ -308,7 +310,12 @@ test("listCurrentMembers: reads employees and contractors from the directory, ne
     departments: [
       {
         name: "Eng",
-        members: ids.map((member_id) => ({ member_id, status: "" })),
+        members: ids.map((member_id) => ({
+          member_id,
+          status: "",
+          member_type:
+            member_id === "m2" ? "INTERNATIONAL_EMPLOYEE" : "employee",
+        })),
       },
       { name: "Empty", members: null },
     ],
@@ -340,8 +347,11 @@ test("listCurrentMembers: reads employees and contractors from the directory, ne
   const members = await client.listCurrentMembers();
 
   assert.deepStrictEqual(
-    members.map((m) => m.id),
-    ["m1", "m2"],
+    members.map((m) => [m.id, m.limited_access]),
+    [
+      ["m1", undefined],
+      ["m2", true], // an international employee: "limited access"
+    ],
   );
   assert.deepStrictEqual(capturedUrls.slice(1), [
     "https://api.payroll.justworks.com/data/members/m1/admin-details",
@@ -574,8 +584,11 @@ test("listCurrentMembers: a contractor's work email comes from their work-email 
   const members = await client.listCurrentMembers();
 
   assert.deepStrictEqual(
-    members.map((m) => m.id),
-    ["m1", "c1"],
+    members.map((m) => [m.id, m.is_contractor]),
+    [
+      ["m1", undefined],
+      ["c1", true],
+    ],
   );
   assert.deepStrictEqual(
     members[1].emails.find((e) => e.type === "WORK")?.address,
