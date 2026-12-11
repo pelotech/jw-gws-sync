@@ -352,6 +352,81 @@ test("create: stamps the justworks_id and forces a password change", async () =>
   ]);
 });
 
+test("update: entries the sync doesn't own survive an update", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        job_title: "SRE",
+        phones: [{ type: "WORK", number: "555-0002" }],
+      } as Partial<JustworksMember>),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        phones: [
+          { value: "555-0001", type: "work" },
+          { value: "555-9999", type: "mobile" },
+        ],
+        organizations: [
+          { title: "Board member", primary: false },
+          { title: "Engineer", department: "Engineering", primary: true },
+        ],
+      }),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await sync.fullSync();
+  assert.deepEqual(calls, [
+    {
+      method: "updateUser",
+      args: [
+        "ann.a@example.com",
+        {
+          organizations: [
+            { title: "Board member", primary: false },
+            { title: "SRE", department: "Engineering", primary: true },
+          ],
+          phones: [
+            { value: "555-9999", type: "mobile" },
+            { value: "555-0002", type: "work" },
+          ],
+        },
+      ],
+    },
+  ]);
+});
+
+test("update: linking by email keeps the user's other external IDs", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        emails: [{ type: "WORK", address: "ann.a@example.com" }],
+      }),
+    ],
+    users: [
+      googleUser("ann.a@example.com", undefined, {
+        name: { givenName: "Ann", familyName: "a" },
+        externalIds: [{ type: "organization", value: "EMP-7" }],
+      }),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await sync.fullSync();
+  assert.deepEqual(calls, [
+    {
+      method: "updateUser",
+      args: [
+        "ann.a@example.com",
+        {
+          externalIds: [
+            { type: "organization", value: "EMP-7" },
+            { type: "custom", customType: "justworks_id", value: "a" },
+          ],
+        },
+      ],
+    },
+  ]);
+});
+
 test("update: an active member suspended in Google is unsuspended", async () => {
   const { sync, calls } = setup({
     members: [jwMember("a")],

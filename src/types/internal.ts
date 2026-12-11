@@ -1,3 +1,4 @@
+import type { GoogleUser } from "./google.ts";
 /** Internal canonical types for sync operations */
 
 export interface CanonicalMember {
@@ -33,6 +34,8 @@ export type SyncAction =
       email: string;
       changes: UserChanges;
       member: CanonicalMember;
+      /** The Google user as it is now: entries the sync doesn't own are kept from it. */
+      user: GoogleUser;
     }
   | { type: "SUSPEND"; email: string; justworksId: string }
   | {

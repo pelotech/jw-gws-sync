@@ -67,6 +67,9 @@ Justworks are still kept in sync.
 - **On-leave members** keep their accounts: they are neither suspended nor, if
   already suspended in Google, unsuspended. Only `ACTIVE` members are
   unsuspended.
+- **Profile fields**: name, the work phone, the primary organization's title
+  and department, and the `justworks_id` external ID. Other phones,
+  organizations and external IDs are left as they are.
 - **Org unit**: every linked user is moved back to `DEFAULT_ORG_UNIT_PATH` on
   each sync, so don't place them in other OUs by hand.
 - **Department groups** (`<GROUP_PREFIX>-<department>@`, marked "Managed by
