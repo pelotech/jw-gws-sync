@@ -103,49 +103,66 @@ sync.
 
 When Partner API credentials are not available, the service can run against the
 same internal API that justworks.com itself uses. Set `JW_CLIENT_MODE=webapp`
-and `JW_WEB_BASE_URL=https://api.payroll.justworks.com`. The session cookie,
-CSRF token, and company ID are provided separately (see below).
+and `JW_WEB_BASE_URL=https://api.payroll.justworks.com`. The service signs in
+with a Justworks username and password, or uses a session pasted from a
+browser (see below).
+
+Only the **employees** group of the Justworks directory is synced. Contractors
+are not synced yet (they have no work email in Justworks), and third-party
+admins never are.
 
 **Known limitation:** Justworks webhooks are **Partner-API-only**. In webapp
 mode the webhook and OAuth routes are not served and `WEBHOOK_SECRET` is not
 needed, so the scheduler is the sole sync trigger. Set `SYNC_INTERVAL_MINUTES=15` (the service
 logs a warning at startup if the interval is greater than 30).
 
-### Capturing the session (admin UI — recommended)
+> **Keep `/webapp-session` off the public ingress.** The admin pages have no
+> login of their own yet. Anyone who can reach the page can start a sign-in or
+> paste a session, and repeated wrong codes can lock the Justworks account.
+> Reach it through `kubectl port-forward` or an internal-only route.
 
-1. Sign in to `justworks.com` as a payroll admin in a fresh browser session.
-2. Open DevTools → **Network** tab, check **Preserve log**.
-3. Navigate to the admin **People** page so the app makes a request to
-   `api.payroll.justworks.com/data/*`.
-4. Pick any `data/members/...` request and copy three header values:
-   - `Cookie` header value
-   - `X-CSRF-Token` header value
-   - `X-Active-Company-Id` header value
-5. Open `https://<host>/webapp-session` on the deployed service, paste the three
-   values into the form, and click **Save session**. The values are written to
-   the PVC (`/data/jw-webapp-session.json`, mode `0600`).
-6. The next scheduled sync picks up the new session — **no pod restart
-   required.** The page's status line flips to "Session present".
+### Signing in (recommended)
 
-### Capturing the session (env-var seeds — alternative)
+Set `JW_WEB_USERNAME` and `JW_WEB_PASSWORD` in the Secret. The account signs in
+through Okta and needs **Google Authenticator** as its MFA factor; phone and
+push factors aren't supported.
 
-For a first-boot bootstrap without opening the admin UI, set the three values as
-env vars (`JW_WEB_COOKIE`, `JW_WEB_CSRF_TOKEN`, `JW_WEB_COMPANY_ID`) in the
-Secret and redeploy. If an admin-UI-saved session exists on the PVC, it wins.
+- **With `JW_WEB_TOTP_SECRET`** (a dedicated account): the service generates
+  the authenticator code itself. It signs in on its own whenever there is no
+  session or Justworks rejects the current one, so no one has to step in. The
+  secret is the text key Okta shows under "Can't scan?" when Google
+  Authenticator is enrolled; enroll a separate account for the service rather
+  than reusing a person's.
+- **Without it** (a person's account): open `/webapp-session`, click **Sign in
+  to Justworks**, and type the current Google Authenticator code into the form
+  that appears (it stays open for 5 minutes). A wrong code shows Okta's message
+  and can be retried. When the session later expires, syncs fail with
+  `JustworksSessionExpiredError` until someone signs in again.
 
-### Session expiry runbook
+Either way the session is stored on the PVC (`/data/jw-webapp-session.json`,
+mode `0600`) and the next scheduled sync uses it with no restart. Justworks
+refreshes the session cookies on every response; the service saves them, so a
+session lasts as long as Justworks allows.
 
-When a sync errors with `JustworksSessionExpiredError`, the captured session has
-expired (typically within hours, not days — Justworks does not expose a stable
-API token for webapp sessions).
+If sign-in fails with "Justworks sign-in page refused (bot check?)", Cloudflare
+challenged the service. It doesn't try to get around that; paste a session
+instead.
 
-1. Repeat the capture steps from a fresh browser sign-in.
-2. Open `https://<host>/webapp-session` and paste in the new values.
-3. That's it — the next scheduled sync picks them up on its own.
+### Pasting a session (fallback)
 
-If the service instead throws `JustworksBotCheckError`, Cloudflare returned an
-interstitial HTML page. Refresh the `cf_clearance` cookie along with the session
-cookie, paste into `/webapp-session`, and wait for the next sync.
+1. Sign in to `justworks.com` in a browser, open DevTools → **Network**, and
+   open the **People** page.
+2. From any `api.payroll.justworks.com/data/...` request, copy the `Cookie` and
+   `X-Active-Company-Id` header values (`X-CSRF-Token` is optional; reads
+   don't need it).
+3. Paste them into the form at `/webapp-session` and click **Save session**.
+
+For a first boot without the page, the same values can be set as
+`JW_WEB_COOKIE` and `JW_WEB_COMPANY_ID` (and optionally `JW_WEB_CSRF_TOKEN`) in
+the Secret. A session stored by the page or by sign-in wins over them.
+
+If a sync fails with `JustworksBotCheckError`, Cloudflare returned an HTML
+challenge to a data request; sign in again or paste a fresh session.
 
 ### Switching back to Partner mode
 
@@ -160,7 +177,8 @@ Once Partner API credentials are issued:
 ### Removing the bridge
 
 The webapp client is temporary. Once Partner mode is live and webhooks are
-validated end to end, delete `src/clients/justworks_webapp.ts`, `src/webapp/`,
+validated end to end, delete `src/clients/justworks_webapp.ts`, `src/webapp/`
+(sign-in, TOTP, cookies, session store and page),
 the `jwWeb*` config entries and their docs, the webapp branch in `main.ts`, and
 this section.
 

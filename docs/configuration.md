@@ -41,25 +41,30 @@ All Google/email vars above remain required. The JW OAuth vars and
 | ----------------- | ---------------------------------------------------------- |
 | `JW_WEB_BASE_URL` | Webapp API base (e.g. `https://api.payroll.justworks.com`) |
 
-## Session bootstrap (webapp mode)
+## Sign-in (webapp mode)
 
-The session cookie, CSRF token, and company ID are captured from an admin's
-justworks.com browser session. You have two ways to supply them:
+The service signs in to Justworks itself; see `operations.md` → "Signing in".
+All three are secrets.
 
-1. **Admin UI (recommended):** browse to `/webapp-session` on the deployed
-   service and paste the three values into the form. They are stored on the PVC
-   with file-mode `0600` and picked up on the next sync without a restart.
-2. **Env var seeds (bootstrap only):** set the three variables below so the
-   service can serve the first sync before you open the admin UI. The admin-UI
-   value wins if both are present.
+| Variable             | Purpose                                                                                                                           |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `JW_WEB_USERNAME`    | Justworks username of the account the service signs in as                                                                         |
+| `JW_WEB_PASSWORD`    | Its password                                                                                                                      |
+| `JW_WEB_TOTP_SECRET` | Optional: its Google Authenticator setup key. Makes sign-in unattended; without it, an admin enters the code on `/webapp-session` |
 
-| Variable            | Purpose                                                                 |
-| ------------------- | ----------------------------------------------------------------------- |
-| `JW_WEB_COOKIE`     | Full `Cookie` header value captured from DevTools                       |
-| `JW_WEB_CSRF_TOKEN` | Value of the `X-CSRF-Token` header used by the webapp                   |
-| `JW_WEB_COMPANY_ID` | Active company ID (`X-Active-Company-Id`) — found in admin-details URLs |
+## Session seeds (webapp mode)
 
-See `operations.md` for the cookie-capture runbook.
+Instead of signing in, a session captured from a browser can be pasted on
+`/webapp-session` or, for a first boot, set here. A stored session wins over
+these.
+
+| Variable            | Purpose                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `JW_WEB_COOKIE`     | Full `Cookie` header value captured from DevTools                                                            |
+| `JW_WEB_CSRF_TOKEN` | Optional: the `X-CSRF-Token` header value (reads don't need it)                                              |
+| `JW_WEB_COMPANY_ID` | Active company ID (`X-Active-Company-Id`); with sign-in, needed only when the account sees several companies |
+
+See `operations.md` → "Bridge mode" for both runbooks.
 
 ## Optional (with defaults)
 
