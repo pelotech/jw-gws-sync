@@ -131,8 +131,12 @@ To set it up:
 3. Add the `gmail.send` scope and enable the Gmail API (see
    [deployment](deployment.md#google-service-account)).
 
-Nothing is sent in a dry run, for accounts that already exist, or to members
-without a personal email. Set `WELCOME_EMAIL_ENABLED: "false"` to turn welcome
+**On the start date** (webapp mode), the same steps go once more, to the
+recovery email Google has, with "Welcome: it's your first day" as the subject,
+unless the account was created that day. Dates are in UTC.
+
+Nothing is sent in a dry run, for accounts that already exist (apart from the
+start-date email), or to members without a personal email. Set `WELCOME_EMAIL_ENABLED: "false"` to turn welcome
 emails off, including the resend list.
 
 **Sending it again:** the admin page's **Welcome emails** list shows each
@@ -143,6 +147,33 @@ recovery email Google has, so the email never points at an address the reset
 code wouldn't reach. A personal email added in Justworks appears once the sync
 has copied it to Google (`SYNC_RECOVERY_EMAIL`, by default while Google's is
 blank).
+
+## Last-day notices
+
+When someone's last day is scheduled in Justworks (webapp mode), their manager
+gets an email `LAST_DAY_NOTICE_DAYS` (default 5) days before it, or at once if
+it's set later than that. It's deliberately generic, with no name and no date,
+so one that reaches the wrong person tells them nothing:
+
+> Someone on your team has an upcoming last day. Please check with HR about
+> handing over their work.
+
+It's sent once per person and last day (a changed last day sends a new one),
+and the record in `/data/notices.json` keeps a restart from repeating it. Checks
+against a mistake in the data or the setup:
+
+- The last day must be a real date from today to `LAST_DAY_NOTICE_DAYS` ahead.
+- The manager must be in the sync with an active Google account, and not the
+  person themselves; otherwise it's skipped and logged (`Last-day notice
+  skipped: no active manager`).
+- More notices in one sync than `MAX_DELETES_PER_SYNC` sends none and reports
+  an error, since that many at once more likely means bad data.
+- A dry run sends nothing; the admins' change email and the history list each
+  notice as `LAST_DAY_NOTICE <person>`.
+
+A scheduled leaver stays active, and in Google, until Justworks marks them
+terminated; the sync then suspends the account. `LAST_DAY_NOTICE_DAYS: "0"`
+turns notices off.
 
 ## Error and change emails
 

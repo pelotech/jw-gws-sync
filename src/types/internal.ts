@@ -20,6 +20,8 @@ export interface CanonicalMember {
   /** YYYY-MM-DD */
   startDate?: string;
   photoUrl?: string;
+  /** YYYY-MM-DD, once a termination is scheduled. */
+  lastDay?: string;
   /** A contractor or a limited access employee: goes in CONTRACTORS_GROUP. */
   inContractorsGroup?: boolean;
   orgUnitPath: string;
@@ -93,6 +95,8 @@ export interface SyncError {
 export interface SyncResult {
   /** Applied (planned, in a dry run); failed ones are in `errors`. */
   actions: SyncAction[];
+  /** First-day and last-day emails sent (planned, in a dry run), by whom they're about. */
+  notices?: { type: "FIRST_DAY_EMAIL" | "LAST_DAY_NOTICE"; email: string }[];
   errors: SyncError[];
   summary: {
     created: number;

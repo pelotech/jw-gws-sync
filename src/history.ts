@@ -33,15 +33,23 @@ export function historyEntry(
     finishedAt,
     dryRun: result.dryRun,
     summary: result.summary,
-    changes: result.actions.flatMap((a): HistoryEntry["changes"] =>
-      a.type === "NO_CHANGE"
-        ? []
-        : a.type === "CREATE"
-          ? [{ type: a.type, email: a.member.primaryEmail }]
-          : a.type === "UPDATE"
-            ? [{ type: a.type, email: a.email, fields: Object.keys(a.changes) }]
-            : [{ type: a.type, email: a.email }],
-    ),
+    changes: result.actions
+      .flatMap((a): HistoryEntry["changes"] =>
+        a.type === "NO_CHANGE"
+          ? []
+          : a.type === "CREATE"
+            ? [{ type: a.type, email: a.member.primaryEmail }]
+            : a.type === "UPDATE"
+              ? [
+                  {
+                    type: a.type,
+                    email: a.email,
+                    fields: Object.keys(a.changes),
+                  },
+                ]
+              : [{ type: a.type, email: a.email }],
+      )
+      .concat(result.notices ?? []),
     errors: errorLines(result),
   };
 }
