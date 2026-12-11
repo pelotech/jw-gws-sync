@@ -37,9 +37,6 @@ export interface AdminPageOptions {
   details?: string;
 }
 
-const FONTS =
-  "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Red+Hat+Display:wght@500;700&display=swap";
-
 /** The admin page: the Justworks to Google link, its status and the actions for this mode. */
 export function adminPage(o: AdminPageOptions): Response {
   const banner = (["success", "error"] as const)
@@ -61,20 +58,19 @@ export function adminPage(o: AdminPageOptions): Response {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Justworks to Google Workspace sync</title>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="${FONTS}">
   <style>
     :root {
       --sand: #f4f2ef; --cream: #faf8f5; --ink: #2f2f2f; --text: #434343;
       --line: #d9d9d9; --blue: #00588b; --red: #a12a1f;
-      --display: "Red Hat Display", "Inter", system-ui, sans-serif;
-      --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      /* Installed fonts only: the page makes no outside requests. */
+      --display: "Avenir Next", Avenir, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+      --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
     * { box-sizing: border-box; margin: 0; }
     body { background: var(--sand); color: var(--text); font: 400 1rem/1.55 var(--body); padding: 2.5rem 1.25rem 4rem; }
     main { max-width: 48rem; margin: 0 auto; }
-    .brand { display: flex; align-items: center; gap: 0.5rem; font: 700 1.25rem/1 var(--display); color: var(--ink); letter-spacing: -0.01em; }
-    .bridge { display: flex; align-items: center; gap: 1rem; margin: 3.5rem 0 1rem; font: 700 clamp(1.5rem, 5vw, 2.25rem)/1.1 var(--display); color: var(--ink); letter-spacing: -0.02em; }
+    .brand { display: flex; align-items: center; gap: 0.5rem; font: 600 1.25rem/1 var(--display); color: var(--ink); letter-spacing: -0.01em; }
+    .bridge { display: flex; align-items: center; gap: 1rem; margin: 3.5rem 0 1rem; font: 600 clamp(1.5rem, 5vw, 2.25rem)/1.1 var(--display); color: var(--ink); letter-spacing: -0.02em; }
     .link { flex: 1; min-width: 2rem; height: 0; border-top: 3px dashed var(--line); }
     .connected .link { border-top: 3px solid var(--blue); }
     .facts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 2rem; }
@@ -113,13 +109,13 @@ export function adminPage(o: AdminPageOptions): Response {
     .busy .btn { pointer-events: none; color: var(--blue); border-color: var(--blue); }
     .wait::before { content: ""; width: 0.8em; height: 0.8em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    h2 { font: 700 1.25rem/1.2 var(--display); color: var(--ink); margin-bottom: 0.75rem; }
+    h2 { font: 600 1.25rem/1.2 var(--display); color: var(--ink); margin-bottom: 0.75rem; }
     .details .note { margin: -0.25rem 0 0.75rem; }
     .stats { display: flex; flex-wrap: wrap; background: var(--cream); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
     .stat { flex: 1 1 7.5rem; padding: 0.875rem 1rem; margin-left: -1px; border-left: 1px solid var(--line); font-size: 0.8125rem; }
-    .stat .n { display: block; font: 700 1.75rem/1.1 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+    .stat .n { display: block; font: 600 1.75rem/1.1 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
     .details details { border-top: 1px solid var(--line); }
-    .details summary { font: 700 1.25rem/1.2 var(--display); padding: 0.25rem 0; }
+    .details summary { font: 600 1.25rem/1.2 var(--display); padding: 0.25rem 0; }
     table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.875rem; }
     td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
     td:first-child { font-weight: 500; color: var(--ink); width: 45%; }

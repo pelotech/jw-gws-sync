@@ -285,3 +285,14 @@ test("webapp routes: the page has the authenticator code helper", async () => {
   )?.text();
   assert.match(body ?? "", /Get an authenticator code/);
 });
+
+test("webapp routes: the page loads nothing from other sites", async () => {
+  const body =
+    (await (
+      await createWebappSessionRoutes(
+        await newStore(),
+        anyLogin,
+      )(new Request("http://localhost/"))
+    )?.text()) ?? "";
+  assert.doesNotMatch(body, /(href|src)="https?:|url\(\s*["']?https?:|@import/);
+});
