@@ -19,6 +19,7 @@ import { SentNotices } from "./notices.ts";
 import type { GoogleUser } from "./types/google.ts";
 import type {
   CanonicalMember,
+  NoticeType,
   SyncAction,
   SyncResult,
 } from "./types/internal.ts";
@@ -281,7 +282,7 @@ export class SyncOrchestrator {
             .filter((e) => !protectedEmails.has(e)),
         );
         await this.syncPhotos(canonical, googleUsers, result);
-        await this.firstDayEmails(canonical, googleUsers, result);
+        await this.firstDayEmails(canonical, result);
         await this.lastDayNotices(canonical, googleUsers, result);
         const groups = await this.groupManager.syncGroups(canonical, removable);
         result.errors.push(...groups.errors.map((error) => ({ error })));
@@ -393,7 +394,6 @@ export class SyncOrchestrator {
   /** The welcome email again on the start date, once; not for an account made today. */
   private async firstDayEmails(
     members: CanonicalMember[],
-    googleUsers: GoogleUser[],
     result: SyncResult,
   ): Promise<void> {
     if (!this.config.welcomeEmailEnabled) return;
@@ -404,26 +404,22 @@ export class SyncOrchestrator {
         a.type === "CREATE" ? [a.member.justworksId] : [],
       ),
     );
-    const byEmail = usersByEmail(googleUsers);
     for (const m of members) {
       const key = `first-day:${m.justworksId}:${m.startDate}`;
       if (m.startDate !== today || this.notices.has(key)) continue;
-      const user = byEmail.get(m.primaryEmail.toLowerCase());
       if (created.has(m.justworksId)) {
         if (!this.config.dryRun) await this.notices.add(key);
         continue;
       }
-      if (!user?.recoveryEmail || user.suspended) continue;
-      const entry = {
-        givenName: user.name?.givenName ?? m.givenName,
-        familyName: user.name?.familyName ?? m.familyName,
-        primaryEmail: user.primaryEmail,
-        recoveryEmail: user.recoveryEmail,
-      };
+      // Active accounts with a recovery email in Google, as for resending.
+      const entry = this.welcomeList.find(
+        (w) => w.primaryEmail.toLowerCase() === m.primaryEmail,
+      );
+      if (!entry) continue;
       await this.notify(result, key, "FIRST_DAY_EMAIL", m.primaryEmail, () =>
         this.gws.sendMail(
           this.sender,
-          entry.recoveryEmail,
+          entry.recoveryEmail ?? "",
           "Welcome: it's your first day",
           welcomeText(entry, true),
         ),
@@ -434,8 +430,9 @@ export class SyncOrchestrator {
   /**
    * A generic heads-up to the manager before someone's last day: no name or
    * date, so a misdirected one tells nothing. Guarded against bad data: a
-   * real date in the window, an active manager who isn't the person, and no
-   * more than MAX_DELETES_PER_SYNC at once (more means something's wrong).
+   * date in the window (the client drops malformed ones), an active manager
+   * who isn't the person, and no more than MAX_DELETES_PER_SYNC at once (more
+   * means something's wrong). One that can't go is reported to the admins once.
    */
   private async lastDayNotices(
     members: CanonicalMember[],
@@ -449,24 +446,24 @@ export class SyncOrchestrator {
     const due = members.filter(
       (m) =>
         m.lastDay &&
-        /^\d{4}-\d{2}-\d{2}$/.test(m.lastDay) &&
         m.lastDay >= today &&
         m.lastDay <= until &&
         !this.notices.has(`last-day:${m.justworksId}:${m.lastDay}`),
     );
-    const sendable = due.filter((m) => {
+    const sendable: CanonicalMember[] = [];
+    for (const m of due) {
       const manager = m.manager && byEmail.get(m.manager);
-      const ok =
-        manager &&
-        !manager.suspended &&
-        m.manager !== m.primaryEmail.toLowerCase();
-      if (!ok) {
-        this.logger.warn("Last-day notice skipped: no active manager", {
-          justworksId: m.justworksId,
-        });
+      if (manager && !manager.suspended && m.manager !== m.primaryEmail) {
+        sendable.push(m);
+        continue;
       }
-      return ok;
-    });
+      const key = `last-day-unsent:${m.justworksId}:${m.lastDay}`;
+      if (this.notices.has(key)) continue;
+      result.errors.push({
+        error: `Last-day notice for ${m.primaryEmail} not sent: no active manager in Google`,
+      });
+      if (!this.config.dryRun) await this.notices.add(key);
+    }
     if (sendable.length > this.config.maxDeletesPerSync) {
       const error = `${sendable.length} last-day notices exceed MAX_DELETES_PER_SYNC (${this.config.maxDeletesPerSync}); none sent. Check the last days in Justworks.`;
       result.errors.push({ error });
@@ -497,7 +494,7 @@ export class SyncOrchestrator {
   private async notify(
     result: SyncResult,
     key: string,
-    type: "FIRST_DAY_EMAIL" | "LAST_DAY_NOTICE",
+    type: NoticeType,
     about: string,
     send: () => Promise<void>,
   ): Promise<void> {

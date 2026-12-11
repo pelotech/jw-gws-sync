@@ -254,12 +254,19 @@ export class JustworksWebappClient implements JustworksReadClient {
         ? { id: raw.department_id, name: raw.department_name }
         : undefined;
 
-    // A scheduled termination has a last day and keeps the member active until it passes.
+    // A scheduled termination keeps the member active through their last day.
+    // Dates are UTC, so wait for the day after it to be over in UTC: still the
+    // last day's evening in the Americas otherwise.
     const ending = raw.termination_status;
-    const lastDay = text((ending as { last_day?: unknown } | null)?.last_day);
-    const today = new Date().toISOString().slice(0, 10);
+    const lastDay = isoDate(
+      (ending as { last_day?: unknown } | null)?.last_day,
+    );
+    const yesterday = new Date(Date.now() - 86_400_000)
+      .toISOString()
+      .slice(0, 10);
     const status =
-      raw.is_terminated === true || (ending && (!lastDay || lastDay < today))
+      raw.is_terminated === true ||
+      (ending && (!lastDay || lastDay < yesterday))
         ? "TERMINATED"
         : raw.member_status === "active"
           ? "ACTIVE"
@@ -286,7 +293,7 @@ export class JustworksWebappClient implements JustworksReadClient {
       employee_id: text(raw.company_assigned_id),
       start_date: isoDate(raw.start_date),
       photo_url: text(raw.profile_picture_url),
-      last_day: lastDay?.slice(0, 10),
+      last_day: lastDay,
     };
   }
 }
