@@ -16,6 +16,7 @@ import { EmailGenerator } from "./src/email.ts";
 import { GroupManager } from "./src/groups.ts";
 import { SyncHistory } from "./src/history.ts";
 import { logger, recentLogs } from "./src/logger.ts";
+import { SentNotices } from "./src/notices.ts";
 import { createOAuthRoutes } from "./src/oauth/routes.ts";
 import { TokenStore } from "./src/oauth/store.ts";
 import { startScheduler } from "./src/scheduler.ts";
@@ -53,6 +54,8 @@ async function main(): Promise<void> {
   const gws = new GoogleWorkspaceClient(config, logger);
   const history = new SyncHistory(join(config.dataDir, "history.json"));
   await history.load();
+  const notices = new SentNotices(join(config.dataDir, "notices.json"));
+  await notices.load();
   let jw: JustworksReadClient;
   let modeRoutes: (sync: SyncOrchestrator) => RouteHandler[];
   const details = (sync: SyncOrchestrator) => () =>
@@ -117,6 +120,7 @@ async function main(): Promise<void> {
     config,
     logger,
     history,
+    notices,
   );
 
   const server = startServer({

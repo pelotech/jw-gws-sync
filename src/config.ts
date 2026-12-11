@@ -120,7 +120,7 @@ export const configShape = z.object({
     .positive()
     .default(10)
     .describe(
-      "Circuit breaker: more planned suspensions than this aborts the sync",
+      "Circuit breaker: more planned suspensions than this aborts the sync; more last-day notices due at once than this sends none",
     ),
   syncDepartments: z
     .string()
@@ -188,11 +188,19 @@ export const configShape = z.object({
     .describe(
       "What a sync emails the sender (WELCOME_EMAIL_FROM or the first admin) and every GOOGLE_ADMIN_EMAIL, also in a dry run: `errors`, `changes` (who changed, which fields), both, or `none`. Each is sent again only when it changes",
     ),
+  lastDayNoticeDays: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(5)
+    .describe(
+      "Days before someone's last day that their manager gets a generic notice (webapp mode); sent at once if the last day is set later than that; 0 turns it off",
+    ),
   welcomeEmailEnabled: z
     .stringbool()
     .default(true)
     .describe(
-      "Email new accounts their sign-in steps, and offer resending on the admin page",
+      "Email new accounts their sign-in steps, again on their start date, and offer resending on the admin page",
     ),
   welcomeEmailFrom: z
     .string()
@@ -247,7 +255,7 @@ export const configShape = z.object({
     .string()
     .default("/data")
     .describe(
-      "Directory for stored OAuth tokens, the Justworks session and the sync history",
+      "Directory for stored OAuth tokens, the Justworks session, the sync history and the notices sent",
     ),
   adminUsername: z
     .string()
