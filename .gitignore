@@ -1,7 +1,6 @@
 # Secrets / env
 .env
 .env.*
-!.env.example
 # Local debug storage (tokens / webapp session)
 .local/
 *.pem
@@ -14,7 +13,6 @@ gcp-*.json
 
 # IDE / editor
 .idea/
-!.idea/runConfigurations
 .vscode/
 *.swp
 *.swo
@@ -24,22 +22,12 @@ gcp-*.json
 .DS_Store
 Thumbs.db
 
-# Node (defensive)
+# Node
 node_modules/
-
-# Logs / tmp
-*.log
-logs/
-tmp/
-.tmp/
 
 # Helm
 charts/**/charts/
 charts/**/*.tgz
-
-# Build output
-dist/
-build/
 
 # direnv / nix
 .direnv

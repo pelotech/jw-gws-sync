@@ -58,11 +58,9 @@ webhook using HMAC-SHA256. Mismatches return `401`.
 ### 4. Persistent storage
 
 The service persists the Justworks OAuth refresh token at `/data/jw-tokens.json`
-so the connection survives pod restarts. The Helm chart provisions a `1Gi`
-`ReadWriteOnce` PVC by default (`persistence.enabled: true` in `values.yaml`).
-
-If you disable persistence, you will have to redo the OAuth bootstrap every time
-the pod restarts.
+so the connection survives pod restarts. The Helm chart always provisions a
+`ReadWriteOnce` PVC (`persistence.size`, default `1Gi`) mounted at `/data`; the
+pod's `fsGroup` makes it writable by the service's uid 1993.
 
 ## Kubernetes Secret
 
@@ -102,38 +100,25 @@ same secret or be set via `values.yaml` → `env:`. See
 
 ## Install the chart
 
+<!-- x-release-please-start-version -->
+
 ```sh
 helm install jw-gws-sync \
   oci://ghcr.io/pelotech/charts/jw-gws-sync \
-  --version 0.1.0 \
+  --version 0.2.0 \
   --namespace jw-gws-sync --create-namespace \
   -f values.yaml
 ```
 
-Minimal `values.yaml`:
+<!-- x-release-please-end -->
+
+Minimal `values.yaml` (every value is listed in the
+[chart README](../charts/jw-gws-sync/README.md)):
 
 ```yaml
 env:
   DRY_RUN: "true" # recommended for first deploy
-  SYNC_INTERVAL_MINUTES: "60"
-
-persistence:
-  enabled: true
-  size: 1Gi
-  storageClass: "" # cluster default
-
-resources:
-  requests: { cpu: 100m, memory: 128Mi }
-  limits: { cpu: 500m, memory: 256Mi }
 ```
-
-What the chart installs:
-
-- **Deployment** (1 replica) running the Node service on port 8080 as uid
-  1993.
-- **Service** (ClusterIP) on port 8080.
-- **PersistentVolumeClaim** (1Gi, RWO) mounted at `/data`.
-- Liveness (`GET /healthz`, 30 s) and readiness (`GET /readyz`, 10 s) probes.
 
 ## Ingress / external URL
 
@@ -149,8 +134,7 @@ OAuth pages must be reachable from the internet; nothing else must be.
 
 ## Post-deploy
 
-The pod will come up but readiness will return `503` until the OAuth bootstrap
-is complete. Follow
+Syncs fail until the OAuth bootstrap is complete. Follow
 [`operations.md → First-run OAuth bootstrap`](operations.md#first-run-oauth-bootstrap).
 
 It is strongly recommended to run the first sync cycle with `DRY_RUN=true` and
