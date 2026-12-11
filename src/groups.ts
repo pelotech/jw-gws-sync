@@ -52,14 +52,10 @@ export class GroupManager {
    * including people added to a managed group by hand. Groups of departments
    * that no longer exist are left as they are.
    */
-  async syncGroups(
-    members: CanonicalMember[],
-    dryRun: boolean,
-  ): Promise<GroupSyncResult> {
+  async syncGroups(members: CanonicalMember[]): Promise<GroupSyncResult> {
+    const { dryRun } = this.config;
     // Admins stay in any group they were put in.
-    const admins = new Set(
-      this.config.googleAdminEmail.map((e) => e.toLowerCase()),
-    );
+    const admins = new Set(this.config.googleAdminEmail);
     const result: GroupSyncResult = {
       groupsCreated: [],
       membersAdded: 0,
@@ -127,7 +123,7 @@ export class GroupManager {
         for (const email of expectedEmails) {
           if (
             !currentMembers.has(email) &&
-            (await this.change(result, dryRun, "add", groupEmail, email))
+            (await this.change(result, "add", groupEmail, email))
           ) {
             result.membersAdded++;
           }
@@ -136,7 +132,7 @@ export class GroupManager {
           if (
             !expectedEmails.has(email) &&
             !admins.has(email) &&
-            (await this.change(result, dryRun, "remove", groupEmail, email))
+            (await this.change(result, "remove", groupEmail, email))
           ) {
             result.membersRemoved++;
           }
@@ -160,13 +156,12 @@ export class GroupManager {
    */
   private async change(
     result: GroupSyncResult,
-    dryRun: boolean,
     kind: "add" | "remove",
     groupEmail: string,
     email: string,
   ): Promise<boolean> {
     const what = kind === "add" ? "member to group" : "member from group";
-    if (dryRun) {
+    if (this.config.dryRun) {
       this.logger.info(`[DRY RUN] Would ${kind} ${what}`, {
         groupEmail,
         email,

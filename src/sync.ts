@@ -204,7 +204,7 @@ export class SyncOrchestrator {
             this.logger.error("Action failed", { type: action.type, error });
           }
         }
-        const groups = await this.groupManager.syncGroups(canonical, dryRun);
+        const groups = await this.groupManager.syncGroups(canonical);
         result.errors.push(...groups.errors.map((error) => ({ error })));
         result.counts = {
           justworksFetched: all.length,
@@ -451,9 +451,7 @@ export class SyncOrchestrator {
 
   /** Emails in the protected group; throws if the configured group doesn't exist. */
   private async fetchProtectedEmails(): Promise<Set<string>> {
-    const emails = new Set(
-      this.config.googleAdminEmail.map((e) => e.toLowerCase()),
-    );
+    const emails = new Set(this.config.googleAdminEmail);
     if (this.config.protectedGroup) {
       const members = await this.gws.listGroupMembers(
         this.config.protectedGroup,

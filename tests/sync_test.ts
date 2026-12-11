@@ -759,7 +759,8 @@ test("an admin account is never suspended, even when its member left", async () 
   const { sync, calls } = setup({
     members: [jwMember("t", { employment_status: "TERMINATED" })],
     users: [googleUser("ann.t@example.com", "t")],
-    config: { googleAdminEmail: ["admin@example.com", "Ann.T@example.com"] },
+    // loadConfig lowercases these (see config_test).
+    config: { googleAdminEmail: ["admin@example.com", "ann.t@example.com"] },
   });
   const action = await sync.syncMember("t");
   assert.equal(action.type, "SKIP_PROTECTED");
