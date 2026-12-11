@@ -1,6 +1,7 @@
 /** Load and validate environment variables into a typed Config object using Zod */
 
 import { z } from "zod";
+import type { FieldMode } from "./types/internal.ts";
 
 // Keep zod 3's "Required" wording for unset vars in the startup error.
 const nonEmptyString = z
@@ -8,6 +9,9 @@ const nonEmptyString = z
     error: (iss) => (iss.input === undefined ? "Required" : undefined),
   })
   .min(1, "must not be empty");
+
+const fieldMode = (fallback: FieldMode) =>
+  z.enum(["always", "if-empty", "create"]).default(fallback);
 
 const shape = z.object({
   // Justworks client mode — selects which read client the orchestrator uses.
@@ -35,6 +39,13 @@ const shape = z.object({
 
   // Sync
   emailDomain: nonEmptyString,
+  // How existing accounts follow Justworks, per field (see FieldMode).
+  syncName: fieldMode("always"),
+  syncJobTitle: fieldMode("always"),
+  syncDepartment: fieldMode("always"),
+  syncWorkPhone: fieldMode("if-empty"),
+  syncRecoveryEmail: fieldMode("if-empty"),
+  syncOrgUnit: fieldMode("create"),
   syncIntervalMinutes: z.coerce.number().int().positive().default(60),
   // On unless explicitly "false": nothing is written to Google by accident.
   dryRun: z

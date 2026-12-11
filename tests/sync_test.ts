@@ -8,6 +8,7 @@ import type { JustworksReadClient } from "../src/clients/types.ts";
 import type { Config } from "../src/config.ts";
 import { EmailGenerator } from "../src/email.ts";
 import { GroupManager } from "../src/groups.ts";
+import type { Logger } from "../src/logger.ts";
 import { SyncOrchestrator } from "../src/sync.ts";
 import type { GoogleUser } from "../src/types/google.ts";
 import type { JustworksMember } from "../src/types/justworks.ts";
@@ -25,6 +26,12 @@ const baseConfig = {
   protectedGroup: "",
   groupPrefix: "justworks",
   googleDomain: "example.com",
+  syncName: "always",
+  syncJobTitle: "always",
+  syncDepartment: "always",
+  syncWorkPhone: "if-empty",
+  syncRecoveryEmail: "if-empty",
+  syncOrgUnit: "create",
 } as Config;
 
 function jwMember(
@@ -77,6 +84,7 @@ function setup(opts: {
   listUsers?: () => Promise<GoogleUser[]>;
   onGetMember?: () => void;
   fail?: (method: string, args: unknown[]) => boolean;
+  logger?: Logger;
 }) {
   const config = { ...baseConfig, ...opts.config } as Config;
   const groups = opts.groups ?? {};
@@ -125,7 +133,7 @@ function setup(opts: {
     new EmailGenerator("example.com", gws, silent),
     new GroupManager(gws, config, silent),
     config,
-    silent,
+    opts.logger ?? silent,
   );
   const methods = () => calls.map((c) => c.method);
   return { sync, calls, methods };
@@ -354,6 +362,7 @@ test("create: stamps the justworks_id and forces a password change", async () =>
 
 test("update: entries the sync doesn't own survive an update", async () => {
   const { sync, calls } = setup({
+    config: { syncWorkPhone: "always" },
     members: [
       jwMember("a", {
         job_title: "SRE",
@@ -550,8 +559,28 @@ test("recovery email: a new user gets the Justworks personal email", async () =>
   assert.deepEqual(recovery, ["ann@home.example"]);
 });
 
-test("recovery email: a changed personal email is updated, a removed one cleared", async () => {
+test("recovery email: by default one the person set is kept", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        emails: [{ type: "PERSONAL", address: "ann@new.example" }],
+      }),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        recoveryEmail: "ann@own.example",
+      }),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await sync.fullSync();
+  assert.deepEqual(calls, []);
+});
+
+test("recovery email: with SYNC_RECOVERY_EMAIL=always a changed one is updated, a removed one cleared", async () => {
+  const always = { syncRecoveryEmail: "always" } as const;
   const changed = setup({
+    config: always,
     members: [
       jwMember("a", {
         emails: [{ type: "PERSONAL", address: "ann@new.example" }],
@@ -573,6 +602,7 @@ test("recovery email: a changed personal email is updated, a removed one cleared
   ]);
 
   const removed = setup({
+    config: always,
     members: [jwMember("a")],
     users: [
       googleUser("ann.a@example.com", "a", {
@@ -620,4 +650,72 @@ test("recovery email: an address on the company domain is not used", async () =>
   });
   await sync.fullSync();
   assert.deepEqual(calls, []);
+});
+
+test("field settings: a department change keeps the title Google has when titles aren't synced", async () => {
+  const { sync, calls } = setup({
+    config: { syncJobTitle: "create" },
+    members: [
+      jwMember("a", {
+        job_title: "Engineer",
+        department: { id: "d2", name: "Ops" },
+      }),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        organizations: [
+          { title: "Lead", department: "Engineering", primary: true },
+        ],
+      }),
+    ],
+  });
+  await sync.fullSync();
+  const update = calls.find((c) => c.method === "updateUser");
+  assert.deepEqual(update?.args[1], {
+    organizations: [{ title: "Lead", department: "Ops", primary: true }],
+  });
+});
+
+test("field settings: by default the org unit of an existing account is left alone", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a")],
+    users: [
+      googleUser("ann.a@example.com", "a", { orgUnitPath: "/Contractors" }),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await sync.fullSync();
+  assert.deepEqual(calls, []);
+});
+
+test("dry run: logs each change without the person's Google profile", async () => {
+  const lines: unknown[] = [];
+  const { sync } = setup({
+    config: { dryRun: true },
+    logger: {
+      info: (_m: string, d?: unknown) => lines.push(d),
+      warn() {},
+      error() {},
+    },
+    members: [jwMember("a", { job_title: "Engineer" })],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        recoveryPhone: "+15550100",
+      } as Partial<GoogleUser>),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await sync.fullSync();
+  assert.ok(
+    lines.some(
+      (d) =>
+        JSON.stringify(d) ===
+        JSON.stringify({
+          email: "ann.a@example.com",
+          changes: { jobTitle: "Engineer" },
+        }),
+    ),
+    JSON.stringify(lines),
+  );
+  assert.doesNotMatch(JSON.stringify(lines), /recoveryPhone|\+15550100/);
 });

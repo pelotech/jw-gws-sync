@@ -30,6 +30,21 @@ export type UserChanges = Partial<
   >
 > & { suspended?: false; externalId?: string };
 
+/**
+ * How an existing Google account's field follows Justworks: always, only
+ * while blank in Google, or only when the sync creates the account.
+ */
+export type FieldMode = "always" | "if-empty" | "create";
+
+export interface FieldModes {
+  name: FieldMode;
+  jobTitle: FieldMode;
+  department: FieldMode;
+  workPhone: FieldMode;
+  recoveryEmail: FieldMode;
+  orgUnit: FieldMode;
+}
+
 export type SyncAction =
   | { type: "CREATE"; member: CanonicalMember }
   | {

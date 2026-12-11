@@ -73,10 +73,27 @@ A session can also be pasted on `/webapp-session`; see `operations.md` → "Brid
 | `GROUP_PREFIX`                | `justworks`                           | Prefix for auto-managed department Google Groups (e.g. `justworks-engineering`) |
 | `SYNC_DEPARTMENTS`            | `*`                                   | Comma-separated, case-insensitive allowlist of departments to sync; `*` = all   |
 | `SYNC_INCLUDE_NO_DEPARTMENT`  | `true`                                | When a department allowlist is set, also include members who have no department |
+| `SYNC_NAME`                   | `always`                              | First and last name of existing accounts (see "Field settings" below)           |
+| `SYNC_JOB_TITLE`              | `always`                              | Job title of existing accounts                                                  |
+| `SYNC_DEPARTMENT`             | `always`                              | Department of existing accounts (department groups follow Justworks regardless) |
+| `SYNC_WORK_PHONE`             | `if-empty`                            | Work phone of existing accounts                                                 |
+| `SYNC_RECOVERY_EMAIL`         | `if-empty`                            | Recovery email of existing accounts                                             |
+| `SYNC_ORG_UNIT`               | `create`                              | Org unit of existing accounts                                                   |
 | `PROTECTED_GROUP`             | _(empty)_                             | Email of a Google Group whose members are exempt from suspension                |
 | `PORT`                        | `8080`                                | HTTP listen port                                                                |
 | `TOKEN_STORAGE_PATH`          | `/data/jw-tokens.json`                | File path where Justworks OAuth tokens are persisted                            |
 | `WEBAPP_SESSION_STORAGE_PATH` | `/data/jw-webapp-session.json`        | File path where the admin-UI-managed webapp session is persisted (webapp mode)  |
+
+## Field settings
+
+New accounts always get every field from Justworks. The `SYNC_<FIELD>`
+variables decide what happens to accounts that already exist:
+
+| Value      | Existing account's field                                              |
+| ---------- | --------------------------------------------------------------------- |
+| `always`   | Follows Justworks: updated whenever the two differ                    |
+| `if-empty` | Filled from Justworks only while it's blank in Google; never replaced |
+| `create`   | Left alone: set only when the sync creates the account                |
 
 ## Informational
 

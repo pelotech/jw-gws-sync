@@ -186,9 +186,15 @@ test("env var names: every config key maps to its documented name", () => {
     "PORT",
     "PROTECTED_GROUP",
     "RATE_LIMIT_DELAY_MS",
+    "SYNC_DEPARTMENT",
     "SYNC_DEPARTMENTS",
     "SYNC_INCLUDE_NO_DEPARTMENT",
     "SYNC_INTERVAL_MINUTES",
+    "SYNC_JOB_TITLE",
+    "SYNC_NAME",
+    "SYNC_ORG_UNIT",
+    "SYNC_RECOVERY_EMAIL",
+    "SYNC_WORK_PHONE",
     "TOKEN_STORAGE_PATH",
     "WEBAPP_SESSION_STORAGE_PATH",
     "WEBHOOK_SECRET",
@@ -228,4 +234,38 @@ test("SYNC_DEPARTMENTS is parsed once into a lowercase set", () => {
     );
   });
   withEnv(partner, () => assert.equal(loadConfig().syncDepartments, "*"));
+});
+
+test("field settings default to Justworks owning names, titles and departments only", () => {
+  withEnv(
+    {
+      JW_CLIENT_MODE: "webapp",
+      JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
+      SYNC_WORK_PHONE: "always",
+    },
+    () => {
+      const c = loadConfig();
+      assert.deepStrictEqual(
+        [
+          c.syncName,
+          c.syncJobTitle,
+          c.syncDepartment,
+          c.syncWorkPhone,
+          c.syncRecoveryEmail,
+          c.syncOrgUnit,
+        ],
+        ["always", "always", "always", "always", "if-empty", "create"],
+      );
+    },
+  );
+  withEnv(
+    {
+      JW_CLIENT_MODE: "webapp",
+      JW_WEB_BASE_URL: "x",
+      SYNC_ORG_UNIT: "sometimes",
+    },
+    () => {
+      assert.throws(() => loadConfig(), /SYNC_ORG_UNIT/);
+    },
+  );
 });

@@ -71,13 +71,14 @@ Justworks are still kept in sync.
 - **On-leave members** keep their accounts: they are neither suspended nor, if
   already suspended in Google, unsuspended. Only `ACTIVE` members are
   unsuspended.
-- **Profile fields**: name, the work phone, the primary organization's title
-  and department, the recovery email (the Justworks personal email, unless it's
-  on the company domain; cleared when removed in Justworks), and the
-  `justworks_id` external ID. Other phones,
-  organizations and external IDs are left as they are.
-- **Org unit**: every linked user is moved back to `DEFAULT_ORG_UNIT_PATH` on
-  each sync, so don't place them in other OUs by hand.
+- **Profile fields**, each per its `SYNC_<FIELD>` setting (see
+  configuration.md → "Field settings"). By default name, title and
+  department follow Justworks; the work phone and recovery email (the
+  Justworks personal email, unless it's on the company domain) are only
+  filled while blank, so values people set themselves stay; and the org unit
+  is set only on new accounts, so OUs placed by hand stay. The
+  `justworks_id` external ID is always stamped. Other phones, organizations
+  and external IDs are left as they are.
 - **Department groups** (`<GROUP_PREFIX>-<department>@`, marked "Managed by
   jw-gws-sync"): membership is made to match the department exactly, so anyone
   added by hand is removed on the next full sync.
