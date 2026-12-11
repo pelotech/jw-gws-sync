@@ -28,7 +28,9 @@ test("totp tool: a key that isn't base32 is rejected", async () => {
 
 test("totp tool: the key box is never submitted to the server", () => {
   assert.match(TOTP_TOOL, /id="totp-key"/);
-  assert.match(TOTP_TOOL, /type="password"/);
+  // Not a password field: password managers would save the key or fill one in.
+  assert.doesNotMatch(TOTP_TOOL, /type="password"/);
+  assert.match(TOTP_TOOL, /autocomplete="off"/);
   assert.doesNotMatch(TOTP_TOOL, /<form[^>]*(action|method)=/);
   assert.doesNotMatch(TOTP_TOOL, /name="/);
 });

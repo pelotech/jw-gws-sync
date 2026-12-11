@@ -97,6 +97,8 @@ export function adminPage(o: AdminPageOptions): Response {
     input:focus, textarea:focus { border-color: var(--blue); outline: none; box-shadow: 0 0 0 3px rgb(0 88 139 / 0.15); }
     .code { font: 500 1.5rem/1 var(--display); letter-spacing: 0.3em; width: 10ch; text-align: center; }
     textarea { min-height: 6rem; resize: vertical; }
+    /* Masked without being a password field, which password managers would grab. */
+    #totp-key { -webkit-text-security: disc; }
     .totp-out { margin-top: 0.75rem; display: flex; align-items: baseline; gap: 0.75rem; min-height: 2rem; }
     .totp-out .code { width: auto; font-size: 1.75rem; }
     details { margin-top: 1.5rem; border-top: 1px solid var(--line); padding-top: 1rem; }
