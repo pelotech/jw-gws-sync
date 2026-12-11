@@ -49,7 +49,10 @@ and on each Justworks webhook in partner mode, it:
 7. **Emails** each new account its sign-in steps at the recovery email (the
    Justworks personal email), from the admin account (see
    [Welcome emails](docs/operations.md#welcome-emails)). Accounts are created
-   as soon as someone appears in Justworks, before their start date.
+   as soon as someone appears in Justworks, before their start date, and the
+   email goes again on the start date.
+8. **Tells** a leaver's manager, with a generic email, a few days before their
+   last day (see [Last-day notices](docs/operations.md#last-day-notices)).
 
 The admin page at `https://<host>/` shows the connection, the last sync's
 numbers, the sync history, who can be sent a welcome email again, every

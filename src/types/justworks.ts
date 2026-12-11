@@ -35,6 +35,8 @@ export interface JustworksMember {
   /** YYYY-MM-DD */
   start_date?: string;
   photo_url?: string;
+  /** YYYY-MM-DD, once a termination is scheduled. */
+  last_day?: string;
 }
 
 export interface JustworksTokenResponse {

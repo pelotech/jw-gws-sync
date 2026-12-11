@@ -141,9 +141,10 @@ everything except `/healthz` and the Justworks webhook (checked by its signature
 ### Storage
 
 A 1Gi `ReadWriteOnce` volume (`persistence.size`) is mounted at `/data`. It
-holds the Justworks session (webapp) or OAuth tokens (partner) and the sync
-history, so they survive restarts. `helm uninstall` deletes it; after a
-reinstall, sign in or connect again, and the history starts over.
+holds the Justworks session (webapp) or OAuth tokens (partner), the sync
+history and the record of first-day and last-day emails sent, so they survive
+restarts. `helm uninstall` deletes it; after a reinstall, sign in or connect
+again, and the history starts over.
 
 ## After deploying
 
