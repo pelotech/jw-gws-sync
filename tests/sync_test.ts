@@ -921,3 +921,29 @@ test("a linked account keeps its address when the Justworks work email changes, 
     "Work email in Justworks differs from the linked Google account; not renamed",
   ]);
 });
+
+test("welcome email: the list includes accounts matched by email but not yet stamped (e.g. in a dry run)", async () => {
+  const { sync } = setup({
+    members: [
+      jwMember("a", {
+        emails: [{ type: "WORK", address: "ann.a@example.com" }],
+      }),
+    ],
+    // No justworks_id yet: the sync links it by its work email.
+    users: [
+      googleUser("ann.a@example.com", undefined, {
+        recoveryEmail: "ann@home.example",
+      }),
+      // Not a Justworks employee: never listed.
+      googleUser("someone@example.com", undefined, {
+        recoveryEmail: "x@home.example",
+      }),
+    ],
+    config: { dryRun: true },
+  });
+  await sync.fullSync();
+  assert.deepEqual(
+    sync.welcomeList.map((m) => m.primaryEmail),
+    ["ann.a@example.com"],
+  );
+});
