@@ -71,8 +71,9 @@ synced to Google itself.
 3. Accept the invite and set a long random password. Signing up also requires
    MFA: choose **Google Authenticator**, click **Can't scan?** and copy the
    setup key. To finish, Okta asks for a code: add the key to the Google
-   Authenticator app (**+ → Enter a setup key**), or generate one from the
-   repo without a phone:
+   Authenticator app (**+ → Enter a setup key**), paste it into **Get an
+   authenticator code** on the admin page (it stays in your browser), or
+   generate one from the repo:
 
    ```sh
    printf 'Setup key: ' && read -rs KEY && echo && KEY="$KEY" node -e \
