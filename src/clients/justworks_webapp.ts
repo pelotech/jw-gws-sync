@@ -40,6 +40,8 @@ export interface JustworksWebappClientOptions {
   sessionProvider: WebappSessionProvider;
   /** Persists the session cookie after Justworks rotates it (every response does). */
   saveCookie?: (cookie: string) => Promise<void>;
+  /** Signs in again and stores the new session; false when that isn't possible. */
+  reauthenticate?: () => Promise<boolean>;
   logger: Logger;
 }
 
@@ -65,12 +67,16 @@ export class JustworksWebappClient implements JustworksReadClient {
   private readonly baseUrl: string;
   private readonly sessionProvider: WebappSessionProvider;
   private readonly saveCookie?: (cookie: string) => Promise<void>;
+  private readonly reauthenticate?: () => Promise<boolean>;
+  /** The sign-in in progress, shared by every request that needs it. */
+  private signingIn?: Promise<boolean>;
   private readonly logger: Logger;
 
   constructor(opts: JustworksWebappClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
     this.sessionProvider = opts.sessionProvider;
     this.saveCookie = opts.saveCookie;
+    this.reauthenticate = opts.reauthenticate;
     this.logger = opts.logger;
   }
 
@@ -105,9 +111,12 @@ export class JustworksWebappClient implements JustworksReadClient {
   }
 
   /** GET with session headers; surfaces session-expired and bot-check responses as typed errors. */
-  private async apiRequest<T>(path: string): Promise<T> {
+  private async apiRequest<T>(path: string, retried = false): Promise<T> {
     const session = await this.sessionProvider();
     if (session === null) {
+      if (!retried && (await this.signInAgain())) {
+        return this.apiRequest(path, true);
+      }
       throw new JustworksSessionExpiredError(
         "No webapp session available — bootstrap via /webapp-session",
       );
@@ -124,6 +133,9 @@ export class JustworksWebappClient implements JustworksReadClient {
     }
     if (response.status === 401 || response.status === 403) {
       await response.body?.cancel();
+      if (!retried && (await this.signInAgain())) {
+        return this.apiRequest(path, true);
+      }
       throw new JustworksSessionExpiredError(
         `Justworks ${response.status} on ${path} — refresh cookie + CSRF`,
       );
@@ -136,6 +148,14 @@ export class JustworksWebappClient implements JustworksReadClient {
       );
     }
     return (await response.json()) as T;
+  }
+
+  private signInAgain(): Promise<boolean> {
+    if (!this.reauthenticate) return Promise.resolve(false);
+    this.signingIn ??= this.reauthenticate().finally(() => {
+      this.signingIn = undefined;
+    });
+    return this.signingIn;
   }
 
   private authHeaders(session: WebappSessionValues): Record<string, string> {

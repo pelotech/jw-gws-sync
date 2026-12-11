@@ -24,6 +24,10 @@ const shape = z.object({
   jwWebCookie: z.string().default(""),
   jwWebCsrfToken: z.string().default(""),
   jwWebCompanyId: z.string().default(""),
+  // Automatic sign-in (webapp mode). The TOTP secret makes it unattended.
+  jwWebUsername: z.string().default(""),
+  jwWebPassword: z.string().default(""),
+  jwWebTotpSecret: z.string().default(""),
 
   // Google
   googleServiceAccountJson: nonEmptyString,

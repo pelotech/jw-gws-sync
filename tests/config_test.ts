@@ -71,6 +71,9 @@ test("webapp mode requires only JW_WEB_BASE_URL; session vars are optional seeds
       assert.deepStrictEqual(config.jwWebCookie, "");
       assert.deepStrictEqual(config.jwWebCsrfToken, "");
       assert.deepStrictEqual(config.jwWebCompanyId, "");
+      assert.deepStrictEqual(config.jwWebUsername, "");
+      assert.deepStrictEqual(config.jwWebPassword, "");
+      assert.deepStrictEqual(config.jwWebTotpSecret, "");
     },
   );
 });
@@ -184,6 +187,9 @@ test("env var names: every config key maps to its documented name", () => {
     "JW_WEB_COMPANY_ID",
     "JW_WEB_COOKIE",
     "JW_WEB_CSRF_TOKEN",
+    "JW_WEB_PASSWORD",
+    "JW_WEB_TOTP_SECRET",
+    "JW_WEB_USERNAME",
     "MAX_DELETES_PER_SYNC",
     "PORT",
     "PROTECTED_GROUP",

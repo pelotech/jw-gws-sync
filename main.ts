@@ -13,6 +13,7 @@ import { TokenStore } from "./src/oauth/store.ts";
 import { startScheduler } from "./src/scheduler.ts";
 import { type RouteHandler, startServer } from "./src/server.ts";
 import { SyncOrchestrator } from "./src/sync.ts";
+import { WebappLogin } from "./src/webapp/login.ts";
 import { createWebappSessionRoutes } from "./src/webapp/routes.ts";
 import { WebappSessionStore } from "./src/webapp/store.ts";
 import { createWebhookHandler } from "./src/webhooks/handler.ts";
@@ -61,6 +62,17 @@ async function main(): Promise<void> {
             ...(config.jwWebCsrfToken && { csrfToken: config.jwWebCsrfToken }),
           }
         : null;
+    const login =
+      config.jwWebUsername && config.jwWebPassword
+        ? new WebappLogin({
+            apiBaseUrl: config.jwWebBaseUrl,
+            username: config.jwWebUsername,
+            password: config.jwWebPassword,
+            totpSecret: config.jwWebTotpSecret || undefined,
+            companyId: config.jwWebCompanyId || undefined,
+            logger,
+          })
+        : undefined;
     jw = new JustworksWebappClient({
       baseUrl: config.jwWebBaseUrl,
       sessionProvider: async () => (await store.load()) ?? envSeed,
@@ -69,6 +81,23 @@ async function main(): Promise<void> {
         const current = (await store.load()) ?? envSeed;
         if (current) await store.save({ ...current, cookie });
       },
+      // Unattended re-sign-in needs the TOTP secret; otherwise an admin signs in from the page.
+      reauthenticate:
+        login && config.jwWebTotpSecret
+          ? async () => {
+              try {
+                const result = await login.start();
+                if (result.status !== "signed-in") return false;
+                await store.save(result.session);
+                return true;
+              } catch (error) {
+                logger.error("Justworks sign-in failed", {
+                  error: error instanceof Error ? error.message : String(error),
+                });
+                return false;
+              }
+            }
+          : undefined,
       logger,
     });
     modeRoutes = () => [createWebappSessionRoutes(store)];
