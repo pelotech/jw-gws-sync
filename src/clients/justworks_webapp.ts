@@ -41,20 +41,12 @@ export interface JustworksWebappClientOptions {
 
 /** Thrown when the session cookie is no longer valid (401/403). */
 export class JustworksSessionExpiredError extends Error {
-  constructor(message = "Justworks session expired — sign in again") {
-    super(message);
-    this.name = "JustworksSessionExpiredError";
-  }
+  override name = "JustworksSessionExpiredError";
 }
 
 /** Thrown when the webapp returns HTML (bot-check / CAPTCHA) instead of JSON. */
 export class JustworksBotCheckError extends Error {
-  constructor(
-    message = "Justworks bot-check encountered; refresh cf_clearance",
-  ) {
-    super(message);
-    this.name = "JustworksBotCheckError";
-  }
+  override name = "JustworksBotCheckError";
 }
 
 export class JustworksWebappClient implements JustworksReadClient {
@@ -195,18 +187,6 @@ export class JustworksWebappClient implements JustworksReadClient {
         ? { id: raw.department_id, name: raw.department_name }
         : undefined;
 
-    const manager =
-      typeof raw.manager_member_id === "string" && raw.manager_member_id
-        ? { id: raw.manager_member_id }
-        : undefined;
-
-    const office =
-      raw.office &&
-      typeof raw.office === "object" &&
-      typeof (raw.office as { name?: unknown }).name === "string"
-        ? (raw.office as { name: string }).name
-        : undefined;
-
     const status = raw.termination_status
       ? "TERMINATED"
       : raw.member_status === "active"
@@ -226,9 +206,6 @@ export class JustworksWebappClient implements JustworksReadClient {
       job_title:
         typeof raw.desk_title === "string" ? raw.desk_title : undefined,
       department,
-      manager,
-      office,
-      employment_start_date: String(raw.start_date ?? ""),
       employment_status: status,
     };
   }

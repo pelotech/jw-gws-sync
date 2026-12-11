@@ -103,9 +103,6 @@ test("getMember: maps admin-details payload to JustworksMember shape", async (t)
   assert.deepStrictEqual(member.job_title, "Sr. SWE I");
   assert.deepStrictEqual(member.department?.id, "dept_eng");
   assert.deepStrictEqual(member.department?.name, "Engineering");
-  assert.deepStrictEqual(member.manager?.id, "member_01mgr");
-  assert.deepStrictEqual(member.office, "Seattle, WA");
-  assert.deepStrictEqual(member.employment_start_date, "2026-02-02");
   assert.deepStrictEqual(member.employment_status, "ACTIVE");
   assert.deepStrictEqual(
     member.emails.find((e) => e.type === "WORK")?.address,

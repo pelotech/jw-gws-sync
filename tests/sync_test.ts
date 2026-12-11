@@ -39,7 +39,6 @@ function jwMember(
     emails: [],
     phones: [],
     department: { id: "d1", name: "Engineering" },
-    employment_start_date: "2024-01-01",
     employment_status: "ACTIVE",
     ...over,
   } as JustworksMember;

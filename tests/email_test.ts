@@ -13,7 +13,6 @@ function makeMember(overrides: Partial<JustworksMember> = {}): JustworksMember {
     family_name: "Doe",
     emails: [],
     phones: [],
-    employment_start_date: "2024-01-01",
     employment_status: "ACTIVE",
     ...overrides,
   };
