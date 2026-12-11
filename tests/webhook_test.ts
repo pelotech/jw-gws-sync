@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Config } from "../src/config.ts";
+import { type Config, loadConfig } from "../src/config.ts";
 import type { SyncOrchestrator } from "../src/sync.ts";
 import { createWebhookHandler } from "../src/webhooks/handler.ts";
 import { verifyWebhookSignature } from "../src/webhooks/verify.ts";
@@ -39,40 +39,20 @@ const noopLogger = {
 
 function makeConfig(overrides: Partial<Config> = {}): Config {
   return {
-    jwClientMode: "partner",
-    jwClientId: "test",
-    jwClientSecret: "test",
-    jwRedirectUri: "http://localhost/callback",
-    jwBaseUrl: "https://api.test.com/v1",
-    jwWebBaseUrl: "",
-    jwWebCompanyId: "",
-    jwWebUsername: "",
-    jwWebPassword: "",
-    jwWebTotpSecret: "",
-    syncName: "always",
-    syncJobTitle: "always",
-    syncDepartment: "always",
-    syncWorkPhone: "if-empty",
-    syncRecoveryEmail: "if-empty",
-    syncOrgUnit: "create",
-    googleServiceAccountJson: "{}",
-    googleAdminEmail: "admin@test.com",
-    googleDomain: "test.com",
-    googleCustomerId: "C123",
-    emailDomain: "test.com",
-    syncIntervalMinutes: 60,
-    dryRun: false,
-    maxDeletesPerSync: 10,
-    rateLimitDelayMs: 0,
-    defaultOrgUnitPath: "/",
-    groupPrefix: "justworks",
-    syncDepartments: "*" as const,
-    syncIncludeNoDepartment: true,
-    protectedGroup: "",
-    webhookSecret: "test-secret-123",
-    port: 8080,
-    tokenStoragePath: "/tmp/tokens.json",
-    webappSessionStoragePath: "/tmp/jw-webapp-session.json",
+    ...loadConfig({
+      JW_CLIENT_ID: "test",
+      JW_CLIENT_SECRET: "test",
+      JW_REDIRECT_URI: "http://localhost/callback",
+      JW_BASE_URL: "https://api.test.com/v1",
+      WEBHOOK_SECRET: "test-secret-123",
+      GOOGLE_SERVICE_ACCOUNT_JSON: "{}",
+      GOOGLE_ADMIN_EMAIL: "admin@test.com",
+      GOOGLE_DOMAIN: "test.com",
+      GOOGLE_CUSTOMER_ID: "C123",
+      EMAIL_DOMAIN: "test.com",
+      DRY_RUN: "false",
+      RATE_LIMIT_DELAY_MS: "0",
+    }),
     ...overrides,
   };
 }

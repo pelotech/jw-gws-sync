@@ -15,7 +15,7 @@ been completed".
 3. Click **Connect to Justworks**. You are redirected to Justworks, sign in with
    an admin account, and approve.
 4. Justworks redirects back to `/oauth/callback`; the service exchanges the code
-   and persists tokens to `TOKEN_STORAGE_PATH` (default `/data/jw-tokens.json`).
+   and persists tokens to `jw-tokens.json` in `DATA_DIR` (default `/data`).
 5. Verify: `curl https://<host>/oauth/status` →
    `{"connected": true, "accessTokenExpiresAt": "..."}`. The access token is
    refreshed automatically when it expires.
@@ -23,7 +23,7 @@ been completed".
    (the scheduler syncs once at startup).
 
 To revoke and re-bootstrap, `POST /oauth/disconnect` (from the admin UI) or
-delete `TOKEN_STORAGE_PATH` and restart the pod.
+delete `jw-tokens.json` in `DATA_DIR` and restart the pod.
 
 ## Dry-run workflow
 
@@ -103,8 +103,8 @@ sync.
 ## Bridge mode: webapp client
 
 When Partner API credentials are not available, the service can run against the
-same internal API that justworks.com itself uses. Set `JW_CLIENT_MODE=webapp`
-and `JW_WEB_BASE_URL=https://api.payroll.justworks.com`. The service signs in
+same internal API that justworks.com itself uses. Set `JW_CLIENT_MODE=webapp`.
+The service signs in
 with a Justworks username and password, or uses a session pasted from a
 browser (see below).
 

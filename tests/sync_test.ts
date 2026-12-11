@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { GoogleWorkspaceClient } from "../src/clients/google.ts";
 import { HttpError } from "../src/clients/http.ts";
 import type { JustworksReadClient } from "../src/clients/types.ts";
-import type { Config } from "../src/config.ts";
+import { type Config, loadConfig } from "../src/config.ts";
 import { EmailGenerator } from "../src/email.ts";
 import { GroupManager } from "../src/groups.ts";
 import type { Logger } from "../src/logger.ts";
@@ -16,23 +16,16 @@ import type { JustworksMember } from "../src/types/justworks.ts";
 const silent = { info() {}, warn() {}, error() {} };
 const ENG_GROUP = "justworks-engineering@example.com";
 
-const baseConfig = {
-  dryRun: false,
-  maxDeletesPerSync: 10,
-  rateLimitDelayMs: 0,
-  defaultOrgUnitPath: "/",
-  syncDepartments: "*",
-  syncIncludeNoDepartment: true,
-  protectedGroup: "",
-  groupPrefix: "justworks",
-  googleDomain: "example.com",
-  syncName: "always",
-  syncJobTitle: "always",
-  syncDepartment: "always",
-  syncWorkPhone: "if-empty",
-  syncRecoveryEmail: "if-empty",
-  syncOrgUnit: "create",
-} as Config;
+const baseConfig = loadConfig({
+  JW_CLIENT_MODE: "webapp",
+  GOOGLE_SERVICE_ACCOUNT_JSON: "{}",
+  GOOGLE_ADMIN_EMAIL: "admin@example.com",
+  GOOGLE_DOMAIN: "example.com",
+  GOOGLE_CUSTOMER_ID: "C123",
+  EMAIL_DOMAIN: "example.com",
+  DRY_RUN: "false",
+  RATE_LIMIT_DELAY_MS: "0",
+});
 
 function jwMember(
   id: string,

@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node --watch main.ts",
     "start": "node main.ts",
+    "docs:config": "node scripts/config-docs.ts",
     "test": "node --test --test-timeout=30000"
   },
   "dependencies": {

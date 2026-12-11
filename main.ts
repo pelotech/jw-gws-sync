@@ -1,5 +1,6 @@
 /** Entrypoint: Justworks -> Google Workspace sync service */
 
+import { join } from "node:path";
 import { GoogleWorkspaceClient } from "./src/clients/google.ts";
 import { JustworksPartnerClient } from "./src/clients/justworks.ts";
 import { JustworksWebappClient } from "./src/clients/justworks_webapp.ts";
@@ -52,7 +53,9 @@ async function main(): Promise<void> {
         { syncIntervalMinutes: config.syncIntervalMinutes },
       );
     }
-    const store = new WebappSessionStore(config.webappSessionStoragePath);
+    const store = new WebappSessionStore(
+      join(config.dataDir, "jw-webapp-session.json"),
+    );
     const login =
       config.jwWebUsername && config.jwWebPassword
         ? new WebappLogin({
@@ -93,7 +96,7 @@ async function main(): Promise<void> {
     });
     modeRoutes = () => [createWebappSessionRoutes(store, login)];
   } else {
-    const tokenStore = new TokenStore(config.tokenStoragePath);
+    const tokenStore = new TokenStore(join(config.dataDir, "jw-tokens.json"));
     jw = new JustworksPartnerClient(config, tokenStore, logger);
     modeRoutes = (sync) => [
       createWebhookHandler(sync, config, logger),

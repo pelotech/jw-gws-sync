@@ -54,7 +54,7 @@ test("partner mode fails when JW_CLIENT_ID missing", () => {
   });
 });
 
-test("webapp mode requires only JW_WEB_BASE_URL", () => {
+test("webapp mode needs nothing beyond the Google settings", () => {
   withEnv(
     {
       JW_CLIENT_MODE: "webapp",
@@ -90,16 +90,35 @@ test("webapp mode accepts a company ID", () => {
   );
 });
 
-test("webapp mode fails when JW_WEB_BASE_URL is missing", () => {
-  withEnv(
-    {
-      JW_CLIENT_MODE: "webapp",
-      // No JW_WEB_BASE_URL
-    },
-    () => {
-      assert.throws(() => loadConfig(), { message: /JW_WEB_BASE_URL/ });
-    },
+test("webapp mode defaults the API to api.payroll.justworks.com", () => {
+  const cfg = loadConfig({ ...baseEnv, JW_CLIENT_MODE: "webapp" });
+  assert.equal(cfg.jwWebBaseUrl, "https://api.payroll.justworks.com");
+});
+
+test("loadConfig reads the env it is given, not the process's", () => {
+  const cfg = loadConfig({
+    ...baseEnv,
+    JW_CLIENT_MODE: "webapp",
+    DATA_DIR: "./.local",
+  });
+  assert.equal(cfg.dataDir, "./.local");
+  assert.equal(
+    loadConfig({ ...baseEnv, JW_CLIENT_MODE: "webapp" }).dataDir,
+    "/data",
   );
+});
+
+test("booleans accept true/false, 1/0 and yes/no", () => {
+  const env = { ...baseEnv, JW_CLIENT_MODE: "webapp" };
+  assert.equal(loadConfig({ ...env, DRY_RUN: "no" }).dryRun, false);
+  assert.equal(loadConfig({ ...env, DRY_RUN: "0" }).dryRun, false);
+  assert.equal(loadConfig({ ...env, DRY_RUN: "yes" }).dryRun, true);
+  assert.equal(
+    loadConfig({ ...env, SYNC_INCLUDE_NO_DEPARTMENT: "1" })
+      .syncIncludeNoDepartment,
+    true,
+  );
+  assert.throws(() => loadConfig({ ...env, DRY_RUN: "maybe" }), /DRY_RUN/);
 });
 
 test("missing required var is reported as Required with its env name", () => {
@@ -164,6 +183,7 @@ test("invalid number is reported with its env name", () => {
 
 test("env var names: every config key maps to its documented name", () => {
   assert.deepStrictEqual([...CONFIG_ENV_VARS].sort(), [
+    "DATA_DIR",
     "DEFAULT_ORG_UNIT_PATH",
     "DRY_RUN",
     "EMAIL_DOMAIN",
@@ -195,8 +215,6 @@ test("env var names: every config key maps to its documented name", () => {
     "SYNC_ORG_UNIT",
     "SYNC_RECOVERY_EMAIL",
     "SYNC_WORK_PHONE",
-    "TOKEN_STORAGE_PATH",
-    "WEBAPP_SESSION_STORAGE_PATH",
     "WEBHOOK_SECRET",
   ]);
 });
