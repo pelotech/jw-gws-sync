@@ -41,7 +41,9 @@ and on each Justworks webhook in partner mode, it:
 5. **Applies** the changes one at a time. It stops before writing anything if
    more than `MAX_DELETES_PER_SYNC` (default 10) accounts would be suspended.
    With `DRY_RUN` on (the default) it only logs what it would do.
-6. **Updates** the department groups (`<GROUP_PREFIX>-<department>@<domain>`).
+6. **Updates** the department groups (`<GROUP_PREFIX>-<department>@<domain>`),
+   and adds people to the everyone and contractors groups (`ALL_STAFF_GROUP`,
+   `CONTRACTORS_GROUP`). It also sets each person's manager in Google.
 7. **Emails** each new account its sign-in steps at the recovery email (the
    Justworks personal email), from the admin account (see
    [Welcome emails](docs/operations.md#welcome-emails)). Accounts are created

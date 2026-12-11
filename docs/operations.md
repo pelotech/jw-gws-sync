@@ -19,12 +19,16 @@ It shows:
   suspended and skipped
 - Justworks and Google counts: employees in scope, Google users, accounts
   linked to Justworks, and group changes
+- **History**: the last 100 syncs, newest first, each opening to who changed,
+  which fields, and its errors (no field values). A run that repeats the one
+  before it isn't listed again, so a dry run every few minutes doesn't fill it.
 - every setting, with secrets shown only as set or not set
 - the last 200 log lines
 
-**Sync now** runs a full sync straight away (dry run still applies). The
-numbers and log are kept in memory, so they're empty after a restart until the
-first sync, which runs at startup.
+**Sync now** runs a full sync straight away (dry run still applies). History is
+kept in `/data/history.json` and survives restarts; the last sync's numbers and
+the log are in memory, so they're empty after a restart until the first sync,
+which runs at startup.
 
 ## Signing in to Justworks (webapp mode)
 
@@ -139,15 +143,19 @@ code wouldn't reach. A personal email added in Justworks appears once the sync
 has copied it to Google (`SYNC_RECOVERY_EMAIL`, by default while Google's is
 blank).
 
-## Error emails
+## Error and change emails
 
 When a sync has errors, they're emailed from the sender (`WELCOME_EMAIL_FROM`,
 or the first `GOOGLE_ADMIN_EMAIL`) to the sender and every `GOOGLE_ADMIN_EMAIL`.
-This happens in a dry run too, so problems show up before going live. A
-failure that repeats every sync is sent once; you hear again only when the
-errors change. The email lists each error; the admin page has the full log.
-It uses the same Gmail setup as welcome emails, and a failed send logs `Error
-email failed`. Set `ERROR_EMAIL_ENABLED: "false"` to turn it off.
+When it creates, updates or suspends accounts, the same people get a summary:
+one line per account, with the fields that changed (no values). Both happen in
+a dry run too, so problems and plans show up before going live. Each is sent
+again only when it changes, so a failure or a dry-run plan that repeats every
+sync is sent once. Group membership changes aren't in the summary; the admin
+page has the full log. They use the same Gmail setup as welcome emails, and a
+failed send logs `Admin email (errors) failed` or `Admin email (changes)
+failed`. Set `ERROR_EMAIL_ENABLED: "false"` or `CHANGE_EMAIL_ENABLED: "false"`
+to turn one off.
 
 ## Fields people can change
 
@@ -175,7 +183,11 @@ fails loudly instead of writing.
   title and department follow Justworks; the work phone and recovery email (the
   Justworks personal email, unless it's on the company domain) are only filled
   while blank; the org unit is set only on new accounts. Other phones,
-  organizations and external IDs are left alone.
+  organizations, relations and external IDs are left alone.
+- **Manager** (webapp mode): Google's manager relation is set to the Justworks
+  manager's Google address, which fills the directory and Gmail's org chart. A
+  manager outside the sync leaves it as it is. `SYNC_MANAGER` (default
+  `always`) works like the other field settings.
 - **Suspension**: a member who leaves Justworks is suspended. On-leave members
   keep their accounts, and a suspended account is only reactivated for an
   active member.
@@ -183,6 +195,14 @@ fails loudly instead of writing.
   by jw-gws-sync"): membership is made to match Justworks, so people added by
   hand are removed on the next full sync, except the `GOOGLE_ADMIN_EMAIL`
   addresses.
+- **Everyone and contractors groups**: `ALL_STAFF_GROUP` (off unless set, e.g.
+  `everyone`) gets every synced person; `CONTRACTORS_GROUP` (default
+  `contractors`, webapp mode) gets synced contractors. A name without `@` is on
+  `GOOGLE_DOMAIN`, and a missing group is created. These groups only add: the
+  sync removes only accounts linked to Justworks that no longer belong (people
+  who left, or an employee in the contractors group). Anyone else you add, such
+  as a service account or someone outside Justworks, stays, and so do the
+  `GOOGLE_ADMIN_EMAIL` addresses. Set either to `""` to turn it off.
 
 ## Safety limits
 
