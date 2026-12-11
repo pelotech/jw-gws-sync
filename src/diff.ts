@@ -60,6 +60,7 @@ export function toCanonical(
     employeeId: member.employee_id,
     startDate: member.start_date,
     photoUrl: member.photo_url,
+    lastDay: member.last_day,
   };
 }
 

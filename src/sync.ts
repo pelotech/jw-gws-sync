@@ -15,9 +15,11 @@ import { type EmailGenerator, workEmailOn } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
 import { changeLine, historyEntry, type SyncHistory } from "./history.ts";
 import type { Logger } from "./logger.ts";
+import { SentNotices } from "./notices.ts";
 import type { GoogleUser } from "./types/google.ts";
 import type {
   CanonicalMember,
+  NoticeType,
   SyncAction,
   SyncResult,
 } from "./types/internal.ts";
@@ -104,6 +106,7 @@ export class SyncOrchestrator {
   private schemaReady = false;
   private schemaWarned = false;
   private readonly photoFailed = new Set<string>();
+  private readonly notices: SentNotices;
   /** Serializes full and webhook syncs so they never write Google concurrently. */
   private queue: Promise<unknown> = Promise.resolve();
   /** What each admin email last said, so a repeat every sync is sent once, across restarts too. */
@@ -121,8 +124,10 @@ export class SyncOrchestrator {
     config: Config,
     logger: Logger,
     history?: SyncHistory,
+    notices = new SentNotices(),
   ) {
     this.history = history;
+    this.notices = notices;
     const last = history?.recent()[0];
     this.emailed = {
       errors: last?.errors.join("\n") ?? "",
@@ -277,6 +282,8 @@ export class SyncOrchestrator {
             .filter((e) => !protectedEmails.has(e)),
         );
         await this.syncPhotos(canonical, googleUsers, result);
+        await this.firstDayEmails(canonical, result);
+        await this.lastDayNotices(canonical, googleUsers, result);
         const groups = await this.groupManager.syncGroups(canonical, removable);
         result.errors.push(...groups.errors.map((error) => ({ error })));
         result.counts = {
@@ -384,6 +391,130 @@ export class SyncOrchestrator {
     return false;
   }
 
+  /** The welcome email again on the start date, once; not for an account made today. */
+  private async firstDayEmails(
+    members: CanonicalMember[],
+    result: SyncResult,
+  ): Promise<void> {
+    if (!this.config.welcomeEmailEnabled) return;
+    // shortcut: dates are UTC, so "today" turns over at 00:00 UTC; fine for a whole-day email.
+    const today = isoDay(0);
+    const created = new Set(
+      result.actions.flatMap((a) =>
+        a.type === "CREATE" ? [a.member.justworksId] : [],
+      ),
+    );
+    for (const m of members) {
+      const key = `first-day:${m.justworksId}:${m.startDate}`;
+      if (m.startDate !== today || this.notices.has(key)) continue;
+      if (created.has(m.justworksId)) {
+        if (!this.config.dryRun) await this.notices.add(key);
+        continue;
+      }
+      // Active accounts with a recovery email in Google, as for resending.
+      const entry = this.welcomeList.find(
+        (w) => w.primaryEmail.toLowerCase() === m.primaryEmail,
+      );
+      if (!entry) continue;
+      await this.notify(result, key, "FIRST_DAY_EMAIL", m.primaryEmail, () =>
+        this.gws.sendMail(
+          this.sender,
+          entry.recoveryEmail ?? "",
+          "Welcome: it's your first day",
+          welcomeText(entry, true),
+        ),
+      );
+    }
+  }
+
+  /**
+   * A generic heads-up to the manager before someone's last day: no name or
+   * date, so a misdirected one tells nothing. Guarded against bad data: a
+   * date in the window (the client drops malformed ones), an active manager
+   * who isn't the person, and no more than MAX_DELETES_PER_SYNC at once (more
+   * means something's wrong). One that can't go is reported to the admins once.
+   */
+  private async lastDayNotices(
+    members: CanonicalMember[],
+    googleUsers: GoogleUser[],
+    result: SyncResult,
+  ): Promise<void> {
+    const days = this.config.lastDayNoticeDays;
+    if (!days) return;
+    const [today, until] = [isoDay(0), isoDay(days)];
+    const byEmail = usersByEmail(googleUsers);
+    const due = members.filter(
+      (m) =>
+        m.lastDay &&
+        m.lastDay >= today &&
+        m.lastDay <= until &&
+        !this.notices.has(`last-day:${m.justworksId}:${m.lastDay}`),
+    );
+    const sendable: CanonicalMember[] = [];
+    for (const m of due) {
+      const manager = m.manager && byEmail.get(m.manager);
+      if (manager && !manager.suspended && m.manager !== m.primaryEmail) {
+        sendable.push(m);
+        continue;
+      }
+      const key = `last-day-unsent:${m.justworksId}:${m.lastDay}`;
+      if (this.notices.has(key)) continue;
+      result.errors.push({
+        error: `Last-day notice for ${m.primaryEmail} not sent: no active manager in Google`,
+      });
+      if (!this.config.dryRun) await this.notices.add(key);
+    }
+    if (sendable.length > this.config.maxDeletesPerSync) {
+      const error = `${sendable.length} last-day notices exceed MAX_DELETES_PER_SYNC (${this.config.maxDeletesPerSync}); none sent. Check the last days in Justworks.`;
+      result.errors.push({ error });
+      this.logger.error("Last-day notices held back", {
+        count: sendable.length,
+      });
+      return;
+    }
+    for (const m of sendable) {
+      const manager = m.manager ?? "";
+      await this.notify(
+        result,
+        `last-day:${m.justworksId}:${m.lastDay}`,
+        "LAST_DAY_NOTICE",
+        m.primaryEmail,
+        () =>
+          this.gws.sendMail(
+            this.sender,
+            manager,
+            "Upcoming last day on your team",
+            LAST_DAY_TEXT,
+          ),
+      );
+    }
+  }
+
+  /** Send one notice once: only logged in a dry run; a failure is an error and is tried again next sync. */
+  private async notify(
+    result: SyncResult,
+    key: string,
+    type: NoticeType,
+    about: string,
+    send: () => Promise<void>,
+  ): Promise<void> {
+    if (this.config.dryRun) {
+      this.logger.info(`[DRY RUN] Would send ${type}`, { email: about });
+    } else {
+      try {
+        await send();
+        await this.notices.add(key);
+        this.logger.info(`Sent ${type}`, { email: about });
+      } catch (err) {
+        const error = `${type} ${about}: ${err instanceof Error ? err.message : String(err)}`;
+        result.errors.push({ error });
+        this.logger.error("Notice failed", { error });
+        return;
+      }
+    }
+    result.notices = [...(result.notices ?? []), { type, email: about }];
+  }
+
   /** Justworks photos for accounts with no Google photo yet; never replaces one. */
   private async syncPhotos(
     members: CanonicalMember[],
@@ -391,9 +522,7 @@ export class SyncOrchestrator {
     result: SyncResult,
   ): Promise<void> {
     if (!this.config.syncPhoto) return;
-    const byEmail = new Map(
-      googleUsers.map((u) => [u.primaryEmail.toLowerCase(), u]),
-    );
+    const byEmail = usersByEmail(googleUsers);
     const created = new Set(
       result.actions.flatMap((a) =>
         a.type === "CREATE" ? [a.member.justworksId] : [],
@@ -615,8 +744,22 @@ export class SyncOrchestrator {
   }
 }
 
+const LAST_DAY_TEXT = `Hi,
+
+Someone on your team has an upcoming last day. Please check with HR about handing over their work.
+
+This email was sent automatically.
+`;
+
+/** YYYY-MM-DD (UTC), `days` from today. */
+const isoDay = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+const usersByEmail = (users: GoogleUser[]) =>
+  new Map(users.map((u) => [u.primaryEmail.toLowerCase(), u]));
+
 /** No password in it: the person sets one through Google's recovery, using this address. */
-const welcomeText = (m: WelcomeEntry) => `Hi ${m.givenName},
+const welcomeText = (m: WelcomeEntry, firstDay = false) => `Hi ${m.givenName},
 
 Your work Google account is ready: ${m.primaryEmail}
 
@@ -625,5 +768,9 @@ To set your password:
 2. Choose "Forgot password?".
 3. Google sends a code to this email address. Enter it, then choose a password.
 
-This email was sent automatically when your account was created.
+${
+  firstDay
+    ? "Welcome on your first day! If you've already signed in, you can ignore the steps.\n\nThis email was sent automatically on your start date."
+    : "This email was sent automatically when your account was created."
+}
 `;

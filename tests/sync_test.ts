@@ -13,6 +13,7 @@ import { EmailGenerator } from "../src/email.ts";
 import { GroupManager } from "../src/groups.ts";
 import { SyncHistory } from "../src/history.ts";
 import type { Logger } from "../src/logger.ts";
+import { SentNotices } from "../src/notices.ts";
 import { SyncOrchestrator } from "../src/sync.ts";
 import type { GoogleUser } from "../src/types/google.ts";
 import type { JustworksMember } from "../src/types/justworks.ts";
@@ -87,6 +88,7 @@ function setup(opts: {
   history?: SyncHistory;
   /** Whether Google already has the Justworks custom schema (default yes). */
   schema?: boolean;
+  notices?: SentNotices;
 }) {
   const config = { ...baseConfig, ...opts.config } as Config;
   const groups = opts.groups ?? {};
@@ -149,6 +151,7 @@ function setup(opts: {
     config,
     opts.logger ?? silent,
     opts.history,
+    opts.notices,
   );
   const methods = () => calls.map((c) => c.method);
   return { sync, calls, methods, schemaChecks: () => schemaChecks };
@@ -1496,4 +1499,223 @@ test("photo: none for an account whose creation failed", async () => {
   const result = await sync.fullSync();
   assert.ok(!methods().includes("copyPhoto"));
   assert.equal(result.errors.length, 1);
+});
+
+/** YYYY-MM-DD, `days` from today (UTC). */
+const day = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const mails = (calls: Call[]) =>
+  calls
+    .filter((c) => c.method === "sendMail")
+    .map((c) => ({ to: c.args[1], subject: c.args[2], text: c.args[3] }));
+const recovery = { recoveryEmail: "ann.home@personal.example" };
+const personal = (address: string) => ({
+  emails: [{ type: "PERSONAL" as const, address }],
+});
+
+test("first day: the welcome email goes again on the start date, once", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        start_date: day(0),
+        ...personal("ann.home@personal.example"),
+      }),
+      jwMember("b", { start_date: day(1), ...personal("bo@personal.example") }),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a", recovery),
+      googleUser("ann.b@example.com", "b", {
+        recoveryEmail: "bo@personal.example",
+      }),
+    ],
+    config: { syncStartDate: "create", syncRecoveryEmail: "create" },
+  });
+  await sync.fullSync();
+  await sync.fullSync();
+  const sent = mails(calls);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, "ann.home@personal.example");
+  assert.match(String(sent[0].subject), /first day/i);
+  assert.match(String(sent[0].text), /ann\.a@example\.com/);
+});
+
+test("first day: not again for an account created today, nor in a dry run or with welcome emails off", async () => {
+  const users: GoogleUser[] = [];
+  const created = setup({
+    members: [
+      jwMember("n", { start_date: day(0), ...personal("n@personal.example") }),
+    ],
+    users,
+  });
+  await created.sync.fullSync();
+  // The next sync finds the account it just made.
+  users.push(
+    googleUser("ann.n@example.com", "n", {
+      recoveryEmail: "n@personal.example",
+    }),
+  );
+  await created.sync.fullSync();
+  assert.equal(mails(created.calls).length, 1); // the new-account email only
+
+  for (const config of [{ dryRun: true }, { welcomeEmailEnabled: false }]) {
+    const off = setup({
+      members: [jwMember("a", { start_date: day(0) })],
+      users: [googleUser("ann.a@example.com", "a", recovery)],
+      config: { ...config, syncStartDate: "create" },
+    });
+    await off.sync.fullSync();
+    assert.deepEqual(mails(off.calls), []);
+  }
+});
+
+const boss = googleUser("ann.m@example.com", "m");
+const leaver = (lastDay: string) =>
+  jwMember("a", { manager_id: "m", last_day: lastDay });
+
+test("last day: the manager gets a generic notice 5 days ahead, once per last day", async () => {
+  const notices = new SentNotices(
+    join(await mkdtemp(join(tmpdir(), "notices-")), "notices.json"),
+  );
+  await notices.load();
+  const lastDay = day(5);
+  // Read on each sync, so the last day can change between runs.
+  const members = [leaver(lastDay), jwMember("m")];
+  const { sync, calls } = setup({
+    members,
+    users: [googleUser("ann.a@example.com", "a"), boss],
+    notices,
+  });
+  await sync.fullSync();
+  await sync.fullSync();
+  let sent = mails(calls);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, "ann.m@example.com");
+  assert.match(String(sent[0].text), /someone on your team/i);
+  // Generic: nothing that names the person or the day.
+  assert.doesNotMatch(
+    String(sent[0].subject) + String(sent[0].text),
+    new RegExp(`Ann|ann\\.a|${lastDay}`),
+  );
+  members[0] = leaver(day(2)); // moved: a new notice
+  await sync.fullSync();
+  sent = mails(calls);
+  assert.equal(sent.length, 2);
+});
+
+test("last day: none further out than 5 days, or already past", async () => {
+  for (const lastDay of [day(6), day(-1)]) {
+    const { sync, calls } = setup({
+      members: [leaver(lastDay), jwMember("m")],
+      users: [googleUser("ann.a@example.com", "a"), boss],
+    });
+    await sync.fullSync();
+    assert.deepEqual(mails(calls), [], lastDay);
+  }
+});
+
+test("last day: a notice that can't go is reported to the admins once", async () => {
+  const { sync, calls } = setup({
+    members: [leaver(day(1))],
+    users: [googleUser("ann.a@example.com", "a")],
+  });
+  const first = await sync.fullSync();
+  // Only the admins' error email, which names the problem.
+  assert.deepEqual(
+    mails(calls).map((m) => m.to),
+    ["admin@example.com"],
+  );
+  assert.match(String(mails(calls)[0].text), /Last-day notice for ann\.a/);
+  assert.deepEqual(
+    first.errors.map((e) => e.error),
+    [
+      "Last-day notice for ann.a@example.com not sent: no active manager in Google",
+    ],
+  );
+  assert.deepEqual((await sync.fullSync()).errors, []);
+});
+
+test("last day: no notice without an active manager in the sync, or to the person themselves", async () => {
+  const cases = [
+    {
+      members: [leaver(day(1))],
+      users: [googleUser("ann.a@example.com", "a")],
+    },
+    {
+      members: [leaver(day(1)), jwMember("m")],
+      users: [
+        googleUser("ann.a@example.com", "a"),
+        googleUser("ann.m@example.com", "m", { suspended: true }),
+      ],
+    },
+    {
+      members: [jwMember("a", { manager_id: "a", last_day: day(1) })],
+      users: [googleUser("ann.a@example.com", "a")],
+    },
+  ];
+  for (const c of cases) {
+    const { sync, calls } = setup(c);
+    await sync.fullSync();
+    assert.deepEqual(
+      mails(calls).filter((m) => m.to !== "admin@example.com"),
+      [],
+    );
+  }
+});
+
+test("last day: more notices than MAX_DELETES_PER_SYNC sends none and reports it", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", { manager_id: "m", last_day: day(1) }),
+      jwMember("b", { manager_id: "m", last_day: day(1) }),
+      jwMember("m"),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.b@example.com", "b"),
+      boss,
+    ],
+    config: { maxDeletesPerSync: 1 },
+  });
+  const result = await sync.fullSync();
+  assert.deepEqual(
+    mails(calls).filter((m) => m.to === "ann.m@example.com"),
+    [],
+  );
+  assert.ok(result.errors.some((e) => /last-day notices/i.test(e.error)));
+});
+
+test("last day: a dry run sends nothing but lists the notice for the admins", async () => {
+  const history = new SyncHistory(
+    join(await mkdtemp(join(tmpdir(), "sync-history-")), "history.json"),
+  );
+  await history.load();
+  const { sync, calls } = setup({
+    members: [leaver(day(1)), jwMember("m")],
+    users: [googleUser("ann.a@example.com", "a"), boss],
+    config: { dryRun: true },
+    history,
+  });
+  await sync.fullSync();
+  assert.deepEqual(mails(calls), []);
+  assert.deepEqual(
+    history.recent()[0].changes.filter((c) => c.type === "LAST_DAY_NOTICE"),
+    [{ type: "LAST_DAY_NOTICE", email: "ann.a@example.com" }],
+  );
+});
+
+test("last day: a restart doesn't send the same notice again", async () => {
+  const path = join(await mkdtemp(join(tmpdir(), "notices-")), "notices.json");
+  const run = async () => {
+    const notices = new SentNotices(path);
+    await notices.load();
+    const { sync, calls } = setup({
+      members: [leaver(day(1)), jwMember("m")],
+      users: [googleUser("ann.a@example.com", "a"), boss],
+      notices,
+    });
+    await sync.fullSync();
+    return mails(calls).length;
+  };
+  assert.equal(await run(), 1);
+  assert.equal(await run(), 0);
 });

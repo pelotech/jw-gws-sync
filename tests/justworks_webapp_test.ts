@@ -646,3 +646,35 @@ test("getMember: a start date that isn't YYYY-MM-DD is dropped", async (t) => {
   });
   assert.equal((await client.getMember("m1")).start_date, undefined);
 });
+
+/** YYYY-MM-DD (UTC), `days` from today. */
+const day = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+test("getMember: a scheduled leaver stays active through their last day", async (t) => {
+  let details: Record<string, unknown> = {};
+  t.mock.method(globalThis, "fetch", () =>
+    Promise.resolve(jsonResponse(stubAdminDetails(details))),
+  );
+  const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
+    logger: silentLogger,
+  });
+  const status = async (lastDay: unknown, isTerminated = false) => {
+    details = {
+      is_terminated: isTerminated,
+      termination_status: { primary_email: "x@example.com", last_day: lastDay },
+    };
+    return (await client.getMember("m1")).employment_status;
+  };
+  assert.equal(await status(day(3)), "ACTIVE");
+  assert.equal((await client.getMember("m1")).last_day, day(3));
+  assert.equal(await status(day(0)), "ACTIVE"); // their last day itself
+  assert.equal(await status(day(-1)), "ACTIVE"); // still the last day west of UTC
+  assert.equal(await status(day(-2)), "TERMINATED");
+  assert.equal(await status(undefined), "TERMINATED"); // ending, with no date
+  assert.equal(await status(day(3), true), "TERMINATED");
+});
