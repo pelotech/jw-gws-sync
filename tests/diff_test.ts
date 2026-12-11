@@ -367,3 +367,19 @@ test("computeSyncActions: already suspended Google user is not re-suspended", ()
   // Already suspended, should not produce a SUSPEND action
   assert.deepStrictEqual(actions.length, 0);
 });
+
+test("toCanonical: a work phone with a country code but no + gets one", () => {
+  const phone = (number: string) =>
+    toCanonical(
+      makeMember({ phones: [{ type: "WORK", number }] }),
+      "a@example.com",
+      "/",
+    ).workPhone;
+  assert.equal(phone("50377378743"), "+50377378743"); // El Salvador, 11 digits
+  assert.equal(phone("44 20 7946 0958"), "+442079460958");
+  assert.equal(phone("0049 30 1234567"), "+49301234567"); // 00 dialling prefix
+  assert.equal(phone("+1 231 670 3764"), "+1 231 670 3764"); // already has one
+  assert.equal(phone("2316703764"), "2316703764"); // US, 10 digits
+  assert.equal(phone("(231) 670-3764"), "(231) 670-3764");
+  assert.equal(phone("ext. 123456789012"), "ext. 123456789012"); // not just a number
+});

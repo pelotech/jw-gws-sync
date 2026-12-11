@@ -31,6 +31,17 @@ export function linkedUsers(
   return byId;
 }
 
+/**
+ * A plain number of 11–15 digits carries a country code (a US number without
+ * one is 10), so it gets the + Google needs to dial it; 00 is the dialling
+ * prefix for +. Anything else (already +, 10 digits, text) is left as is.
+ */
+function withCountryPlus(number?: string): string | undefined {
+  if (!number || !/^[\d\s().-]+$/.test(number)) return number;
+  const digits = number.replace(/\D/g, "").replace(/^00/, "");
+  return digits.length >= 11 && digits.length <= 15 ? `+${digits}` : number;
+}
+
 /** Normalize a JustworksMember; preferred_name, if set, is the given name. */
 export function toCanonical(
   member: JustworksMember,
@@ -46,7 +57,9 @@ export function toCanonical(
     givenName: member.preferred_name?.trim() || member.given_name,
     familyName: member.family_name,
     primaryEmail: email,
-    workPhone: member.phones.find((p) => p.type === "WORK")?.number,
+    workPhone: withCountryPlus(
+      member.phones.find((p) => p.type === "WORK")?.number,
+    ),
     // An address on the account's own domain can't recover it.
     recoveryEmail: personal?.toLowerCase().endsWith(domain)
       ? undefined

@@ -225,7 +225,9 @@ fails loudly instead of writing.
   [Field settings](configuration.md#field-settings)). By default the name, job
   title and department follow Justworks; the work phone and recovery email (the
   Justworks personal email, unless it's on the company domain) are only filled
-  while blank; the org unit is set only on new accounts. Other phones,
+  while blank; the org unit is set only on new accounts. A work phone of 11 to
+  15 plain digits already has a country code, so it gets a `+` (`50377378743`
+  becomes `+50377378743`); 10-digit US numbers stay as they are. Other phones,
   organizations, relations and external IDs are left alone.
 - **Manager** (webapp mode): Google's manager relation is set to the Justworks
   manager's Google address, which fills the directory and Gmail's org chart. A
