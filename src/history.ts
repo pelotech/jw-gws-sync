@@ -1,14 +1,14 @@
 /** Past syncs, kept on disk so a restart doesn't lose them. No field values: only who and what. */
 
 import { JsonFileStore } from "./json_file.ts";
+import { logger } from "./logger.ts";
 import type { SyncResult } from "./types/internal.ts";
 
 export interface HistoryEntry {
   finishedAt: string;
-  durationMs: number;
   dryRun: boolean;
   summary: SyncResult["summary"];
-  /** Planned in a dry run, attempted otherwise. */
+  /** Planned in a dry run, applied otherwise. */
   changes: { type: string; email: string; fields?: string[] }[];
   errors: string[];
 }
@@ -21,14 +21,16 @@ export const errorLines = (result: SyncResult): string[] =>
       : error,
   );
 
+/** `UPDATE ann@example.com: jobTitle, manager` */
+export const changeLine = (c: HistoryEntry["changes"][number]) =>
+  `${c.type} ${c.email}${c.fields ? `: ${c.fields.join(", ")}` : ""}`;
+
 export function historyEntry(
   result: SyncResult,
   finishedAt: string,
-  durationMs: number,
 ): HistoryEntry {
   return {
     finishedAt,
-    durationMs,
     dryRun: result.dryRun,
     summary: result.summary,
     changes: result.actions.flatMap((a): HistoryEntry["changes"] =>
@@ -44,39 +46,43 @@ export function historyEntry(
   };
 }
 
-/** What makes two runs the same, ignoring when and how long. */
+/** What makes two runs the same, ignoring when. */
 const sameRun = (a: HistoryEntry, b: HistoryEntry) =>
-  JSON.stringify([a.dryRun, a.summary, a.changes, a.errors]) ===
-  JSON.stringify([b.dryRun, b.summary, b.changes, b.errors]);
+  JSON.stringify({ ...a, finishedAt: "" }) ===
+  JSON.stringify({ ...b, finishedAt: "" });
 
 export class SyncHistory {
   private readonly store: JsonFileStore<{ entries: HistoryEntry[] }>;
   private readonly limit: number;
-  private entries?: HistoryEntry[];
+  private entries: HistoryEntry[] = [];
 
   constructor(path: string, limit = 100) {
     this.store = new JsonFileStore(path, ["entries"]);
     this.limit = limit;
   }
 
-  /** Newest first, as loaded so far (call list() once at startup). */
-  recent(): HistoryEntry[] {
-    return [...(this.entries ?? [])].reverse();
+  /** Call once at startup. A file that can't be read starts a new history. */
+  async load(): Promise<void> {
+    try {
+      this.entries = (await this.store.load())?.entries ?? [];
+    } catch (err) {
+      logger.warn("Sync history unreadable; starting a new one", {
+        path: this.store.path,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   /** Newest first. */
-  async list(): Promise<HistoryEntry[]> {
-    this.entries ??= (await this.store.load())?.entries ?? [];
+  recent(): HistoryEntry[] {
     return [...this.entries].reverse();
   }
 
   /** Appends the run, unless it repeats the last one (a dry run every few minutes would). */
   async record(entry: HistoryEntry): Promise<void> {
-    await this.list();
-    const entries = this.entries ?? [];
-    const last = entries.at(-1);
+    const last = this.entries.at(-1);
     if (last && sameRun(last, entry)) return;
-    this.entries = [...entries, entry].slice(-this.limit);
+    this.entries = [...this.entries, entry].slice(-this.limit);
     await this.store.save({ entries: this.entries });
   }
 }

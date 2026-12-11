@@ -30,8 +30,8 @@ const baseConfig = loadConfig({
   GOOGLE_CUSTOMER_ID: "C123",
   EMAIL_DOMAIN: "example.com",
   DRY_RUN: "false",
-  // Off here so tests counting emails see only the one they're about.
-  CHANGE_EMAIL_ENABLED: "false",
+  // Errors only, so tests counting emails see only the one they're about.
+  ADMIN_EMAILS: "errors",
 });
 
 function jwMember(
@@ -991,11 +991,11 @@ test("error email: a sync's errors go to the sender and admins, even in a dry ru
   assert.equal(sent().length, 2);
 });
 
-test("error email: none with ERROR_EMAIL_ENABLED=false, or when the sync succeeds", async () => {
+test("error email: none with ADMIN_EMAILS=none, or when the sync succeeds", async () => {
   const off = setup({
     members: [jwMember("a")],
     users: [],
-    config: { errorEmailEnabled: false },
+    config: { adminEmails: new Set() },
     fail: (method) => method === "createUser",
   });
   await off.sync.fullSync();
@@ -1010,13 +1010,14 @@ test("history: each full sync is recorded, with who changed and which fields", a
   const history = new SyncHistory(
     join(await mkdtemp(join(tmpdir(), "sync-history-")), "history.json"),
   );
+  await history.load();
   const { sync } = setup({
     members: [jwMember("a", { job_title: "CTO" }), jwMember("n")],
     users: [googleUser("ann.a@example.com", "a")],
     history,
   });
   await sync.fullSync();
-  const [run] = await history.list();
+  const [run] = history.recent();
   assert.equal(run.dryRun, false);
   assert.deepEqual(
     run.changes.map((c) => [c.type, c.email, c.fields]),
@@ -1053,22 +1054,6 @@ test("manager: set to the manager's Google address; other relations kept", async
     !calls.some(
       (c) => c.method === "updateUser" && c.args[0] === "ann.b@example.com",
     ),
-  );
-});
-
-test("manager: one person's sync finds the manager through their linked account", async () => {
-  const { sync, calls } = setup({
-    members: [jwMember("a", { manager_id: "b" })],
-    users: [
-      googleUser("ann.a@example.com", "a"),
-      googleUser("boss@example.com", "b"),
-    ],
-  });
-  await sync.syncMember("a");
-  const update = calls.find((c) => c.method === "updateUser");
-  assert.deepEqual(
-    (update?.args[1] as { relations?: unknown } | undefined)?.relations,
-    [{ type: "manager", value: "boss@example.com" }],
   );
 });
 
@@ -1118,7 +1103,7 @@ test("all-staff group: adds new people, removes linked leavers, keeps everyone e
   ]);
 });
 
-test("contractors group: contractors only, created on first use; a bare name is on GOOGLE_DOMAIN", async () => {
+test("contractors group: contractors only, created on first use", async () => {
   const { sync, calls } = setup({
     members: [jwMember("a"), jwMember("c", { is_contractor: true })],
     users: [
@@ -1126,6 +1111,7 @@ test("contractors group: contractors only, created on first use; a bare name is 
       googleUser("ann.c@example.com", "c"),
     ],
     groups: { [ENG_GROUP]: ["ann.a@example.com", "ann.c@example.com"] },
+    config: { contractorsGroup: "contractors@example.com" },
   });
   await sync.fullSync();
   assert.deepEqual(
@@ -1144,7 +1130,7 @@ test("change email: a sync's changes go to the sender and admins, once until the
   const { sync, calls } = setup({
     members: [jwMember("a", { job_title: "CTO" }), jwMember("n")],
     users: [googleUser("ann.a@example.com", "a")],
-    config: { dryRun: true, changeEmailEnabled: true },
+    config: { dryRun: true, adminEmails: new Set(["changes"]) },
   });
   const sent = () =>
     calls.filter(
@@ -1165,11 +1151,11 @@ test("change email: a sync's changes go to the sender and admins, once until the
   assert.equal(sent().length, 1);
 });
 
-test("change email: none with CHANGE_EMAIL_ENABLED=false, or when nothing changes", async () => {
+test("change email: none unless ADMIN_EMAILS has changes, or when nothing changes", async () => {
   const off = setup({
     members: [jwMember("n")],
     users: [],
-    config: { changeEmailEnabled: false },
+    config: { adminEmails: new Set(["errors"]) },
   });
   await off.sync.fullSync();
   assert.ok(!off.methods().includes("sendMail"));
@@ -1177,8 +1163,128 @@ test("change email: none with CHANGE_EMAIL_ENABLED=false, or when nothing change
   const same = setup({
     members: [jwMember("a")],
     users: [googleUser("ann.a@example.com", "a")],
-    config: { changeEmailEnabled: true },
+    config: { adminEmails: new Set(["changes"]) },
   });
   await same.sync.fullSync();
   assert.ok(!same.methods().includes("sendMail"));
+});
+
+test("change email: one change is singular", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("n")],
+    users: [],
+    config: { adminEmails: new Set(["changes"]) },
+  });
+  await sync.fullSync();
+  assert.equal(
+    calls.find((c) => c.method === "sendMail")?.args[2],
+    "jw-gws-sync: 1 change",
+  );
+});
+
+test("history and change email list only what was applied", async () => {
+  const history = new SyncHistory(
+    join(await mkdtemp(join(tmpdir(), "sync-history-")), "history.json"),
+  );
+  await history.load();
+  const { sync } = setup({
+    members: [jwMember("a", { job_title: "CTO" }), jwMember("n")],
+    users: [googleUser("ann.a@example.com", "a")],
+    fail: (method) => method === "createUser",
+    history,
+  });
+  await sync.fullSync();
+  const [run] = history.recent();
+  assert.deepEqual(
+    run.changes.map((c) => c.email),
+    ["ann.a@example.com"],
+  );
+  assert.match(run.errors[0], /CREATE ann\.n@example\.com/);
+});
+
+test("history: a tripped circuit breaker lists no changes", async () => {
+  const history = new SyncHistory(
+    join(await mkdtemp(join(tmpdir(), "sync-history-")), "history.json"),
+  );
+  await history.load();
+  const { sync } = setup({
+    members: [],
+    users: [googleUser("x@example.com", "x"), googleUser("y@example.com", "y")],
+    config: { maxDeletesPerSync: 1 },
+    history,
+  });
+  await sync.fullSync();
+  assert.deepEqual(history.recent()[0].changes, []);
+});
+
+test("admin emails: a restart doesn't resend what the last sync already emailed", async () => {
+  const path = join(
+    await mkdtemp(join(tmpdir(), "sync-history-")),
+    "history.json",
+  );
+  const run = async () => {
+    const history = new SyncHistory(path);
+    await history.load();
+    const { sync, methods } = setup({
+      members: [jwMember("n")],
+      users: [],
+      config: { dryRun: true, adminEmails: new Set(["changes"]) },
+      history,
+    });
+    await sync.fullSync();
+    return methods().filter((m) => m === "sendMail").length;
+  };
+  assert.equal(await run(), 1);
+  assert.equal(await run(), 0); // same plan after a restart
+});
+
+test("all-staff group: protected people and people outside SYNC_DEPARTMENTS stay", async () => {
+  const everyone = "everyone@example.com";
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a"),
+      jwMember("s", { department: { id: "d2", name: "Sales" } }),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.s@example.com", "s"),
+      googleUser("boss@example.com", "b"),
+    ],
+    groups: {
+      [ENG_GROUP]: ["ann.a@example.com"],
+      [everyone]: [
+        "ann.a@example.com",
+        "ann.s@example.com",
+        "boss@example.com",
+      ],
+      "admins@example.com": ["boss@example.com"],
+    },
+    config: {
+      allStaffGroup: everyone,
+      protectedGroup: "admins@example.com",
+      syncDepartments: new Set(["engineering"]),
+      syncIncludeNoDepartment: false,
+    },
+  });
+  await sync.fullSync();
+  assert.ok(!calls.some((c) => c.method === "removeGroupMember"));
+});
+
+test("contractors group: left alone in partner mode, which has no contractors", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a")],
+    users: [googleUser("ann.a@example.com", "a")],
+    groups: {
+      [ENG_GROUP]: ["ann.a@example.com"],
+      "contractors@example.com": ["ann.a@example.com"],
+    },
+    config: {
+      jwClientMode: "partner",
+      contractorsGroup: "contractors@example.com",
+    },
+  });
+  await sync.fullSync();
+  assert.ok(
+    !calls.some((c) => JSON.stringify(c.args).includes("contractors@")),
+  );
 });

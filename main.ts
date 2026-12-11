@@ -52,11 +52,7 @@ async function main(): Promise<void> {
 
   const gws = new GoogleWorkspaceClient(config, logger);
   const history = new SyncHistory(join(config.dataDir, "history.json"));
-  await history
-    .list()
-    .catch((err: unknown) =>
-      logger.error("Reading sync history failed", { error: String(err) }),
-    );
+  await history.load();
   let jw: JustworksReadClient;
   let modeRoutes: (sync: SyncOrchestrator) => RouteHandler[];
   const details = (sync: SyncOrchestrator) => () =>

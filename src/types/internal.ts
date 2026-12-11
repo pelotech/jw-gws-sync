@@ -78,6 +78,7 @@ export interface SyncError {
 }
 
 export interface SyncResult {
+  /** Applied (planned, in a dry run); failed ones are in `errors`. */
   actions: SyncAction[];
   errors: SyncError[];
   summary: {

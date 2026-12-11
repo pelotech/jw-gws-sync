@@ -51,12 +51,12 @@ export class GroupManager {
    * members. Pass every in-scope member: anyone not passed is removed,
    * including people added to a managed group by hand. Groups of departments
    * that no longer exist are left as they are. The all-staff and contractors
-   * groups only add, and remove only accounts in `linkedEmails`.
+   * groups only add, and remove only accounts in `removable`.
    */
   async syncGroups(
     members: CanonicalMember[],
-    /** Google accounts stamped with a Justworks ID: the only ones the extra groups may remove. */
-    linkedEmails: ReadonlySet<string> = new Set(),
+    /** Linked accounts the all-staff and contractors groups may remove. */
+    removable: ReadonlySet<string> = new Set(),
   ): Promise<GroupSyncResult> {
     // Admins stay in any group they were put in.
     const admins = new Set(this.config.googleAdminEmail);
@@ -106,20 +106,20 @@ export class GroupManager {
     }
 
     // Add only: members not linked to Justworks (service accounts, people
-    // outside it) stay, and so do admins.
+    // outside it), protected people and admins stay.
     const extra = [
       [this.config.allStaffGroup, "Everyone synced from Justworks", members],
+      // Only the webapp client knows who's a contractor.
       [
-        this.config.contractorsGroup,
+        this.config.jwClientMode === "webapp"
+          ? this.config.contractorsGroup
+          : "",
         "Contractors synced from Justworks",
         members.filter((m) => m.isContractor),
       ],
     ] as const;
-    for (const [setting, description, people] of extra) {
-      if (!setting) continue;
-      const email = setting.includes("@")
-        ? setting
-        : `${setting}@${this.config.googleDomain}`;
+    for (const [email, description, people] of extra) {
+      if (!email) continue;
       const expected = new Set(people.map((m) => m.primaryEmail.toLowerCase()));
       const exists = allGroups.some((g) => g.email.toLowerCase() === email);
       if (!exists && expected.size === 0) continue;
@@ -129,7 +129,7 @@ export class GroupManager {
         description: `${description}. ${MANAGED_TAG}.`,
         exists,
         expected,
-        mayRemove: (m) => linkedEmails.has(m) && !admins.has(m),
+        mayRemove: (m) => removable.has(m) && !admins.has(m),
       });
     }
 

@@ -24,8 +24,8 @@ test("details: settings show every variable, secrets only as set or not", () => 
   const html = adminDetails(config, undefined, []);
   assert.match(html, /GOOGLE_DOMAIN/);
   assert.match(html, /example\.com/);
-  assert.match(html, /JW_WEB_PASSWORD<\/td>\s*<td>set</);
-  assert.match(html, /JW_WEB_TOTP_SECRET<\/td>\s*<td>not set</);
+  assert.match(html, /JW_WEB_PASSWORD<br>.*?<\/td>\s*<td>set</s);
+  assert.match(html, /JW_WEB_TOTP_SECRET<br>.*?<\/td>\s*<td>not set</s);
   assert.doesNotMatch(html, /hunter2|KEY/);
 });
 
@@ -35,7 +35,7 @@ test("details: a department list is shown as the names", () => {
     undefined,
     [],
   );
-  assert.match(html, /SYNC_DEPARTMENTS<\/td>\s*<td>eng,ops</);
+  assert.match(html, /SYNC_DEPARTMENTS<br>.*?<\/td>\s*<td>eng,ops</s);
 });
 
 test("details: before the first sync it says so", () => {
@@ -198,14 +198,13 @@ test("details: History lists past syncs, newest first, each with its changes", (
     [
       {
         finishedAt: "2026-12-11T11:00:00.000Z",
-        durationMs: 2000,
         dryRun: true,
         summary: {
           created: 0,
           updated: 1,
           suspended: 0,
-          skipped: 0,
-          unchanged: 0,
+          skipped: 2,
+          unchanged: 7,
           errored: 1,
         },
         changes: [
@@ -224,5 +223,56 @@ test("details: History lists past syncs, newest first, each with its changes", (
   assert.match(html, /dry run/);
   assert.match(html, /UPDATE ann@example\.com: jobTitle, manager/);
   assert.match(html, /Justworks 401 on \/x/);
+  // Only changes and errors count; unchanged and skipped people aren't news.
+  assert.match(html, /1 updated, 1 errored</);
+  assert.match(html, /what would have changed/);
   assert.match(adminDetails(config, undefined, []), /No syncs recorded yet/);
+});
+
+const failedRun = (dryRun: boolean) => ({
+  finishedAt: "2026-12-11T17:02:28.140Z",
+  durationMs: 1000,
+  result: {
+    actions: [],
+    errors: [
+      {
+        action: {
+          type: "SUSPEND" as const,
+          email: "ann@example.com",
+          justworksId: "a",
+        },
+        error: "403 Forbidden",
+      },
+    ],
+    dryRun,
+    summary: {
+      created: 0,
+      updated: 0,
+      suspended: 0,
+      skipped: 0,
+      unchanged: 0,
+      errored: 1,
+    },
+  },
+});
+
+test("details: a last-sync error names the person and links to the fixes", () => {
+  const html = adminDetails(config, failedRun(false), []);
+  assert.match(html, /SUSPEND ann@example\.com: 403 Forbidden/);
+  assert.match(html, /href="[^"]*operations\.md#common-issues"/);
+});
+
+test("details: help for a first run, the dry-run button, settings and welcome emails", () => {
+  const html = adminDetails(
+    loadConfig({ ...env, ALL_STAFF_GROUP: "everyone" }),
+    undefined,
+    [],
+  );
+  assert.match(html, /once Justworks is connected/);
+  assert.match(html, /Sync now \(dry run\)/);
+  assert.match(html, /set in the Helm values/);
+  // Each setting's description from the schema.
+  assert.match(html, /Google Group whose members are never suspended/);
+  assert.match(html, /gmail\.send/);
+  assert.match(html, /everyone@example\.com/);
 });
