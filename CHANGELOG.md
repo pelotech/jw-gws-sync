@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.5.0](https://github.com/pelotech/jw-gws-sync/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+
+### Features
+
+* sync history, managers, everyone and contractors groups, change emails ([#28](https://github.com/pelotech/jw-gws-sync/issues/28)) ([41af401](https://github.com/pelotech/jw-gws-sync/commit/41af4013e3d13e9038e1ddd94e3e9deb5f62fcfb))
+* **sync:** email a sync's errors to the sender and admins ([#26](https://github.com/pelotech/jw-gws-sync/issues/26)) ([a489e7b](https://github.com/pelotech/jw-gws-sync/commit/a489e7b636af97b89966dc86becfd23189d4c0f5))
+* **sync:** first-day welcome email and last-day notice to the manager ([#31](https://github.com/pelotech/jw-gws-sync/issues/31)) ([f3642ea](https://github.com/pelotech/jw-gws-sync/commit/f3642ea7317f50ba488edca6d28527ea4d3a97b6))
+* **sync:** location, employee ID, start date and photo from Justworks ([#29](https://github.com/pelotech/jw-gws-sync/issues/29)) ([ba5e8a8](https://github.com/pelotech/jw-gws-sync/commit/ba5e8a893d899f6d579a20740b9b9552383a8061))
+* **webapp:** sync contractors, with the work email from their notes ([#25](https://github.com/pelotech/jw-gws-sync/issues/25)) ([fa1ab8b](https://github.com/pelotech/jw-gws-sync/commit/fa1ab8bbd5cf93d3f98f1a08b89ca73e690e1b76))
+
+
+### Bug Fixes
+
+* **admin:** list accounts matched by address for welcome emails ([#24](https://github.com/pelotech/jw-gws-sync/issues/24)) ([6476ccc](https://github.com/pelotech/jw-gws-sync/commit/6476cccd0589f674c28b5ac43422e3711c3bd75f))
+* **chart:** no cert-manager issuer by default on the Ingress ([#22](https://github.com/pelotech/jw-gws-sync/issues/22)) ([c1c2d9a](https://github.com/pelotech/jw-gws-sync/commit/c1c2d9aca1b2572b721ae0268943cb24e22be37b))
+
+
+### Refactors
+
+* review cleanup — less duplication, derived types, secrets marked on settings ([#27](https://github.com/pelotech/jw-gws-sync/issues/27)) ([0ed45e9](https://github.com/pelotech/jw-gws-sync/commit/0ed45e9da4a06ec931f3b582eded66712ecc7047))
+
 ## [0.4.0](https://github.com/pelotech/jw-gws-sync/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 

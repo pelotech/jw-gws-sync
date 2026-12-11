@@ -114,7 +114,7 @@ ingress:
 ```sh
 helm install jw-gws-sync \
   oci://ghcr.io/pelotech/charts/jw-gws-sync \
-  --version 0.4.0 \
+  --version 0.5.0 \
   --namespace jw-gws-sync --create-namespace \
   -f values.yaml
 ```
