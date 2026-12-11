@@ -125,43 +125,20 @@ export class GroupManager {
         );
 
         for (const email of expectedEmails) {
-          if (!currentMembers.has(email)) {
-            if (dryRun) {
-              this.logger.info("[DRY RUN] Would add member to group", {
-                groupEmail,
-                email,
-              });
-              result.membersAdded++;
-            } else if (
-              await this.attempt(result, groupEmail, email, () =>
-                this.gws.addGroupMember(groupEmail, email),
-              )
-            ) {
-              this.logger.info("Added member to group", { groupEmail, email });
-              result.membersAdded++;
-            }
+          if (
+            !currentMembers.has(email) &&
+            (await this.change(result, dryRun, "add", groupEmail, email))
+          ) {
+            result.membersAdded++;
           }
         }
-
         for (const email of currentMembers) {
-          if (!expectedEmails.has(email) && !admins.has(email.toLowerCase())) {
-            if (dryRun) {
-              this.logger.info("[DRY RUN] Would remove member from group", {
-                groupEmail,
-                email,
-              });
-              result.membersRemoved++;
-            } else if (
-              await this.attempt(result, groupEmail, email, () =>
-                this.gws.removeGroupMember(groupEmail, email),
-              )
-            ) {
-              this.logger.info("Removed member from group", {
-                groupEmail,
-                email,
-              });
-              result.membersRemoved++;
-            }
+          if (
+            !expectedEmails.has(email) &&
+            !admins.has(email) &&
+            (await this.change(result, dryRun, "remove", groupEmail, email))
+          ) {
+            result.membersRemoved++;
           }
         }
       } catch (err) {
@@ -177,15 +154,33 @@ export class GroupManager {
     return result;
   }
 
-  /** One membership change; a failure is recorded and the department's other changes go on. */
-  private async attempt(
+  /**
+   * One membership change, only logged in a dry run. A failure is recorded and
+   * the department's other changes go on.
+   */
+  private async change(
     result: GroupSyncResult,
+    dryRun: boolean,
+    kind: "add" | "remove",
     groupEmail: string,
     email: string,
-    change: () => Promise<void>,
   ): Promise<boolean> {
+    const what = kind === "add" ? "member to group" : "member from group";
+    if (dryRun) {
+      this.logger.info(`[DRY RUN] Would ${kind} ${what}`, {
+        groupEmail,
+        email,
+      });
+      return true;
+    }
     try {
-      await change();
+      await (kind === "add"
+        ? this.gws.addGroupMember(groupEmail, email)
+        : this.gws.removeGroupMember(groupEmail, email));
+      this.logger.info(`${kind === "add" ? "Added" : "Removed"} ${what}`, {
+        groupEmail,
+        email,
+      });
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
