@@ -6,7 +6,14 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!CHANGELOG.md", "!charts", "!.github"]
+    "includes": [
+      "**",
+      "!CHANGELOG.md",
+      "!charts",
+      "!.github",
+      "!apm.yml",
+      "!apm.lock.yaml"
+    ]
   },
   "formatter": {
     "enabled": true,

@@ -81,6 +81,7 @@ Tools come from the Nix flake. With [Nix](https://nixos.org/download) and
 ```sh
 direnv allow    # loads the dev shell (and .env, if present)
 prek install --hook-type pre-commit --hook-type commit-msg
+apm install     # agent skills for this repo (apm.yml), deployed to .claude/skills/
 ```
 
 ```sh

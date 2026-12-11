@@ -56,8 +56,8 @@ repos:
         name: biome
         entry: npx biome ci .
         language: system
-        types_or: [ts, javascript, json]
         pass_filenames: false
+        always_run: true # checks the whole tree, as in CI
 
       - id: tsc
         name: tsc

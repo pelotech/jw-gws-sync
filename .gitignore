@@ -53,3 +53,8 @@ docs/superpowers/
 
 # Per-machine Claude Code settings
 .claude/settings.local.json
+
+# APM dependencies
+apm_modules/
+# Deployed by `apm install` from apm.lock.yaml
+.claude/skills/
