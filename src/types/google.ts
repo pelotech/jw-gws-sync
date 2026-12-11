@@ -62,7 +62,8 @@ export interface GoogleGroup {
 }
 
 export interface GoogleGroupMember {
-  email: string;
+  /** Missing for the "all users in the organization" (CUSTOMER) member. */
+  email?: string;
   role: "MEMBER" | "OWNER" | "MANAGER";
-  type: "USER";
+  type: "USER" | "GROUP" | "CUSTOMER" | "EXTERNAL";
 }
