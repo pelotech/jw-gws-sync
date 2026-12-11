@@ -27,6 +27,8 @@ export interface JustworksMember {
   manager_id?: string;
   /** In the directory's contractors group (webapp mode). */
   is_contractor?: boolean;
+  /** An international employee, "limited access" in Justworks (webapp mode). */
+  limited_access?: boolean;
 }
 
 export interface JustworksTokenResponse {

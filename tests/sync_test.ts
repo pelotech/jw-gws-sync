@@ -1288,3 +1288,25 @@ test("contractors group: left alone in partner mode, which has no contractors", 
     !calls.some((c) => JSON.stringify(c.args).includes("contractors@")),
   );
 });
+
+test("contractors group: limited access (international) employees go in too", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a"), jwMember("i", { limited_access: true })],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.i@example.com", "i"),
+    ],
+    groups: {
+      [ENG_GROUP]: ["ann.a@example.com", "ann.i@example.com"],
+      "contractors@example.com": [],
+    },
+    config: { contractorsGroup: "contractors@example.com" },
+  });
+  await sync.fullSync();
+  assert.deepEqual(
+    calls
+      .filter((c) => c.args[0] === "contractors@example.com")
+      .map((c) => [c.method, c.args[1]]),
+    [["addGroupMember", "ann.i@example.com"]],
+  );
+});

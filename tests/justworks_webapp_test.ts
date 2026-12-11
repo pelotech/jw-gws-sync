@@ -310,7 +310,12 @@ test("listCurrentMembers: reads employees and contractors from the directory, ne
     departments: [
       {
         name: "Eng",
-        members: ids.map((member_id) => ({ member_id, status: "" })),
+        members: ids.map((member_id) => ({
+          member_id,
+          status: "",
+          member_type:
+            member_id === "m2" ? "INTERNATIONAL_EMPLOYEE" : "employee",
+        })),
       },
       { name: "Empty", members: null },
     ],
@@ -342,8 +347,11 @@ test("listCurrentMembers: reads employees and contractors from the directory, ne
   const members = await client.listCurrentMembers();
 
   assert.deepStrictEqual(
-    members.map((m) => m.id),
-    ["m1", "m2"],
+    members.map((m) => [m.id, m.limited_access]),
+    [
+      ["m1", undefined],
+      ["m2", true], // an international employee: "limited access"
+    ],
   );
   assert.deepStrictEqual(capturedUrls.slice(1), [
     "https://api.payroll.justworks.com/data/members/m1/admin-details",

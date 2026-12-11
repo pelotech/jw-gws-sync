@@ -201,7 +201,8 @@ fails loudly instead of writing.
   addresses.
 - **Everyone and contractors groups**: `ALL_STAFF_GROUP` (e.g. `everyone`) gets
   every synced person; `CONTRACTORS_GROUP` (e.g. `contractors`, webapp mode
-  only) gets synced contractors. Both are off unless set. A name without `@` is
+  only) gets synced contractors and limited access employees (Justworks'
+  international employees). Both are off unless set. A name without `@` is
   on `GOOGLE_DOMAIN`, and a missing group is created. **An existing group is
   used as it is**, so these groups only add: the sync removes only accounts
   linked to Justworks that no longer belong (people who left, or an employee

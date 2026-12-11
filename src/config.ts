@@ -155,7 +155,7 @@ export const configShape = z.object({
     .toLowerCase()
     .default("")
     .describe(
-      "Group synced contractors are added to (webapp mode), e.g. `contractors`; a name without @ is on GOOGLE_DOMAIN; unset for none. Only adds, like ALL_STAFF_GROUP",
+      "Group synced contractors and limited access (international) employees are added to (webapp mode), e.g. `contractors`; a name without @ is on GOOGLE_DOMAIN; unset for none. Only adds, like ALL_STAFF_GROUP",
     ),
   groupPrefix: z
     .string()

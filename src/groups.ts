@@ -115,7 +115,7 @@ export class GroupManager {
           ? this.config.contractorsGroup
           : "",
         "Contractors synced from Justworks",
-        members.filter((m) => m.isContractor),
+        members.filter((m) => m.inContractorsGroup),
       ],
     ] as const;
     for (const [email, description, people] of extra) {

@@ -14,7 +14,8 @@ export interface CanonicalMember {
   department?: string;
   /** The manager's Google address; unset when unknown, which leaves Google's as it is. */
   manager?: string;
-  isContractor?: boolean;
+  /** A contractor or a limited access employee: goes in CONTRACTORS_GROUP. */
+  inContractorsGroup?: boolean;
   orgUnitPath: string;
   /** ACTIVE in Justworks; on-leave members are synced but not unsuspended. */
   isActive: boolean;

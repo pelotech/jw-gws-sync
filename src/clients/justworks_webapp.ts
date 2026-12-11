@@ -20,7 +20,9 @@ import type { JustworksReadClient } from "./types.ts";
 
 /** One group of the directory (employees, contractors, …), split by department. */
 interface DirectoryGroup {
-  departments?: { members?: { member_id: string }[] | null }[] | null;
+  departments?:
+    | { members?: { member_id: string; member_type?: string }[] | null }[]
+    | null;
 }
 
 /**
@@ -85,12 +87,21 @@ export class JustworksWebappClient implements JustworksReadClient {
       (session) =>
         `/data/companies/${encodeURIComponent(session.companyId)}/manage-people`,
     );
-    const ids = (group?: DirectoryGroup) =>
-      (group?.departments ?? []).flatMap((d) =>
-        (d.members ?? []).map((m) => m.member_id),
-      );
-    const employeeIds = ids(directory.employees);
-    const contractorIds = ids(directory.contractors);
+    const entries = (group?: DirectoryGroup) =>
+      (group?.departments ?? []).flatMap((d) => d.members ?? []);
+    const employees = entries(directory.employees);
+    const employeeIds = employees.map((m) => m.member_id);
+    const contractorIds = entries(directory.contractors).map(
+      (m) => m.member_id,
+    );
+    // Justworks shows international employees as "limited access".
+    const limited = new Set(
+      employees
+        .filter(
+          (m) => m.member_type?.toLowerCase() === "international_employee",
+        )
+        .map((m) => m.member_id),
+    );
 
     this.logger.info("Fetched webapp member directory", {
       employees: employeeIds.length,
@@ -99,7 +110,10 @@ export class JustworksWebappClient implements JustworksReadClient {
 
     const members: JustworksMember[] = [];
     for (const id of employeeIds) {
-      members.push(await this.getMember(id));
+      const member = await this.getMember(id);
+      members.push(
+        limited.has(id) ? { ...member, limited_access: true } : member,
+      );
     }
     for (const id of contractorIds) {
       const contractor = await this.getContractor(id);
