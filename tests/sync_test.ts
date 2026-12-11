@@ -79,7 +79,8 @@ interface Call {
 function setup(opts: {
   members: JustworksMember[];
   users: GoogleUser[];
-  groups?: Record<string, string[]>;
+  /** Member emails, or a raw member (one without an email, like "everyone in the organization"). */
+  groups?: Record<string, (string | Record<string, string>)[]>;
   config?: Partial<Config>;
   listUsers?: () => Promise<GoogleUser[]>;
   onGetMember?: () => void;
@@ -118,7 +119,9 @@ function setup(opts: {
       if (!(group in groups)) {
         throw new HttpError("Google API", 404, "Not Found", "");
       }
-      return groups[group].map((email) => ({ email, role: "MEMBER" }));
+      return groups[group].map((m) =>
+        typeof m === "string" ? { email: m, role: "MEMBER" } : m,
+      );
     },
     createGroup: record("createGroup"),
     addGroupMember: record("addGroupMember"),
@@ -1105,11 +1108,14 @@ test("all-staff group: adds new people, removes linked leavers, keeps everyone e
         "gone@example.com",
         "svc@example.com",
         "admin@example.com",
+        // "All users in the organization": a member with no email.
+        { id: "C01abc", role: "MEMBER", type: "CUSTOMER" },
       ],
     },
     config: { allStaffGroup: everyone },
   });
-  await sync.fullSync();
+  const result = await sync.fullSync();
+  assert.deepEqual(result.errors, []);
   const changes = calls
     .filter((c) => c.args[0] === everyone)
     .map((c) => [c.method, c.args[1]]);

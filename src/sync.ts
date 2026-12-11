@@ -738,7 +738,7 @@ export class SyncOrchestrator {
       const members = await this.gws.listGroupMembers(
         this.config.protectedGroup,
       );
-      for (const m of members) emails.add(m.email.toLowerCase());
+      for (const m of members) if (m.email) emails.add(m.email.toLowerCase());
     }
     return emails;
   }

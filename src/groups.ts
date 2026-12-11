@@ -168,8 +168,9 @@ export class GroupManager {
       }
       const current = new Set(
         exists
-          ? (await this.gws.listGroupMembers(groupEmail)).map((m) =>
-              m.email.toLowerCase(),
+          ? // A member without an email ("all users in the organization") is left alone.
+            (await this.gws.listGroupMembers(groupEmail)).flatMap((m) =>
+              m.email ? [m.email.toLowerCase()] : [],
             )
           : [],
       );
