@@ -20,7 +20,7 @@ import { createWebappSessionRoutes } from "./src/webapp/routes.ts";
 import { WebappSessionStore } from "./src/webapp/store.ts";
 import { createWebhookHandler } from "./src/webhooks/handler.ts";
 
-function main(): void {
+async function main(): Promise<void> {
   const buildVersion = process.env.BUILD_VERSION ?? "dev";
   logger.info("Starting jw-gws-sync", { buildVersion });
 
@@ -131,6 +131,8 @@ function main(): void {
         ? [webhookHandler, oauthRoutes, webappSessionRoutes]
         : [webhookHandler, oauthRoutes],
   });
+  // Fail on a bad port (e.g. EADDRINUSE) before any sync starts, as Deno.serve did.
+  await server.ready;
 
   // Start scheduler
   const scheduler = startScheduler(

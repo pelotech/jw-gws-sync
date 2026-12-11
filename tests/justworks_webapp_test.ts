@@ -278,8 +278,9 @@ test("client: throws when sessionProvider returns null (no session)", async () =
 
   await assert.rejects(
     () => client.getMember("m1"),
-    JustworksSessionExpiredError,
-    "No webapp session",
+    (e) =>
+      e instanceof JustworksSessionExpiredError &&
+      /No webapp session/.test(e.message),
   );
 });
 
