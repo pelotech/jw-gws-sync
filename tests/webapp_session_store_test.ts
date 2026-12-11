@@ -68,3 +68,11 @@ test("WebappSessionStore: clear is a no-op when file missing", async () => {
   // Should not throw
   await store.clear();
 });
+
+test("WebappSessionStore: a session without a CSRF token round-trips", async () => {
+  const store = new WebappSessionStore(await tmpPath());
+  await store.save({ cookie: "jw_gsid_prod=a", companyId: "company-9" });
+  const loaded = await store.load();
+  assert.equal(loaded?.cookie, "jw_gsid_prod=a");
+  assert.equal(loaded?.companyId, "company-9");
+});

@@ -57,8 +57,8 @@ test("webapp routes: POST /webapp-session/save rejects missing fields", async ()
   const handler = createWebappSessionRoutes(store);
   const body = new URLSearchParams({
     cookie: "c",
-    csrfToken: "",
-    companyId: "id",
+    csrfToken: "t",
+    companyId: "",
   });
   const resp = await handler(
     new Request("http://localhost/webapp-session/save", {
@@ -132,4 +132,22 @@ test("webapp routes: returns null for non-matching paths", async () => {
     new Request("http://localhost/other", { method: "GET" }),
   );
   assert.deepStrictEqual(resp, null);
+});
+
+test("webapp routes: POST /webapp-session/save accepts an empty CSRF token", async () => {
+  const store = await newStore();
+  const handler = createWebappSessionRoutes(store);
+  const resp = await handler(
+    new Request("http://localhost/webapp-session/save", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        cookie: "c",
+        csrfToken: "",
+        companyId: "id",
+      }).toString(),
+    }),
+  );
+  assert.equal(resp?.status, 302);
+  assert.equal((await store.load())?.companyId, "id");
 });

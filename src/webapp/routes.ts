@@ -8,8 +8,8 @@ import type { WebappSessionStore } from "./store.ts";
 const FORM = `<form method="POST" action="/webapp-session/save">
       <label for="cookie">Cookie header</label>
       <textarea id="cookie" name="cookie" required placeholder="_jw_session=...; other=..."></textarea>
-      <label for="csrfToken">X-CSRF-Token</label>
-      <input id="csrfToken" name="csrfToken" required autocomplete="off">
+      <label for="csrfToken">X-CSRF-Token (optional)</label>
+      <input id="csrfToken" name="csrfToken" autocomplete="off">
       <label for="companyId">X-Active-Company-Id</label>
       <input id="companyId" name="companyId" required autocomplete="off">
       <p class="hint"><button class="btn" type="submit">Save session</button></p>
@@ -64,11 +64,13 @@ export function createWebappSessionRoutes(
       const field = (name: string) => String(form.get(name) ?? "").trim();
       const session = {
         cookie: field("cookie"),
-        csrfToken: field("csrfToken"),
         companyId: field("companyId"),
+        ...(field("csrfToken") ? { csrfToken: field("csrfToken") } : {}),
       };
-      if (!session.cookie || !session.csrfToken || !session.companyId) {
-        return new Response("All three fields are required", { status: 400 });
+      if (!session.cookie || !session.companyId) {
+        return new Response("Cookie and company ID are required", {
+          status: 400,
+        });
       }
       await store.save(session);
       logger.info("Webapp session saved via admin UI");

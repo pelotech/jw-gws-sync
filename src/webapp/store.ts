@@ -4,7 +4,8 @@ import { JsonFileStore } from "../json_file.ts";
 
 export interface WebappSession {
   cookie: string;
-  csrfToken: string;
+  /** Optional: reads don't need it. */
+  csrfToken?: string;
   companyId: string;
   /** Unix ms of the most recent save, set by save(). */
   savedAt?: number;
@@ -12,7 +13,7 @@ export interface WebappSession {
 
 export class WebappSessionStore extends JsonFileStore<WebappSession> {
   constructor(path: string) {
-    super(path, ["cookie", "csrfToken", "companyId"]);
+    super(path, ["cookie", "companyId"]);
   }
 
   override save(session: WebappSession): Promise<void> {

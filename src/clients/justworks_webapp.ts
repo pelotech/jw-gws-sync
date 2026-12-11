@@ -12,6 +12,7 @@
 
 import type { Logger } from "../logger.ts";
 import type { JustworksMember } from "../types/justworks.ts";
+import { mergeCookies } from "../webapp/cookies.ts";
 import { fetchWithRetry, httpError } from "./http.ts";
 import type { JustworksReadClient } from "./types.ts";
 
@@ -37,6 +38,8 @@ export type WebappSessionProvider = () => Promise<WebappSessionValues | null>;
 export interface JustworksWebappClientOptions {
   baseUrl: string;
   sessionProvider: WebappSessionProvider;
+  /** Persists the session cookie after Justworks rotates it (every response does). */
+  saveCookie?: (cookie: string) => Promise<void>;
   logger: Logger;
 }
 
@@ -61,11 +64,13 @@ export class JustworksBotCheckError extends Error {
 export class JustworksWebappClient implements JustworksReadClient {
   private readonly baseUrl: string;
   private readonly sessionProvider: WebappSessionProvider;
+  private readonly saveCookie?: (cookie: string) => Promise<void>;
   private readonly logger: Logger;
 
   constructor(opts: JustworksWebappClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
     this.sessionProvider = opts.sessionProvider;
+    this.saveCookie = opts.saveCookie;
     this.logger = opts.logger;
   }
 
@@ -113,6 +118,10 @@ export class JustworksWebappClient implements JustworksReadClient {
       this.logger,
       "Justworks webapp",
     );
+    const rotated = response.headers.getSetCookie();
+    if (rotated.length > 0 && this.saveCookie) {
+      await this.saveCookie(mergeCookies(session.cookie, rotated));
+    }
     if (response.status === 401 || response.status === 403) {
       await response.body?.cancel();
       throw new JustworksSessionExpiredError(

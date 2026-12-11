@@ -356,3 +356,30 @@ test("reads send the web app's Origin and no CSRF header when the session has no
   assert.equal(headers.Origin, "https://payroll.justworks.com");
   assert.equal(headers.Referer, "https://payroll.justworks.com/");
 });
+
+test("saveCookie gets the merged cookie header when a response rotates cookies", async (t) => {
+  const responses = [
+    new Response(JSON.stringify(stubAdminDetails()), {
+      headers: [
+        ["content-type", "application/json"],
+        ["set-cookie", "jw_gsid_prod=new; Path=/"],
+        ["set-cookie", "jw_ls_prod=ls; Path=/"],
+      ],
+    }),
+    jsonResponse(stubAdminDetails()),
+  ];
+  t.mock.method(globalThis, "fetch", () => Promise.resolve(responses.shift()));
+  const saved: string[] = [];
+  const client = new JustworksWebappClient({
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () =>
+      Promise.resolve({ cookie: "a=1; jw_gsid_prod=old", companyId: "co" }),
+    saveCookie: async (cookie) => {
+      saved.push(cookie);
+    },
+    logger: silentLogger,
+  });
+  await client.getMember("m1");
+  await client.getMember("m1"); // no Set-Cookie: nothing saved
+  assert.deepStrictEqual(saved, ["a=1; jw_gsid_prod=new; jw_ls_prod=ls"]);
+});

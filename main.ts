@@ -54,16 +54,21 @@ async function main(): Promise<void> {
     const store = new WebappSessionStore(config.webappSessionStoragePath);
     // The admin-UI session wins; env seeds allow a first boot without it.
     const envSeed =
-      config.jwWebCookie && config.jwWebCsrfToken && config.jwWebCompanyId
+      config.jwWebCookie && config.jwWebCompanyId
         ? {
             cookie: config.jwWebCookie,
-            csrfToken: config.jwWebCsrfToken,
             companyId: config.jwWebCompanyId,
+            ...(config.jwWebCsrfToken && { csrfToken: config.jwWebCsrfToken }),
           }
         : null;
     jw = new JustworksWebappClient({
       baseUrl: config.jwWebBaseUrl,
       sessionProvider: async () => (await store.load()) ?? envSeed,
+      // Rotated cookies go to the store, so it wins over the env seed from then on.
+      saveCookie: async (cookie) => {
+        const current = (await store.load()) ?? envSeed;
+        if (current) await store.save({ ...current, cookie });
+      },
       logger,
     });
     modeRoutes = () => [createWebappSessionRoutes(store)];
