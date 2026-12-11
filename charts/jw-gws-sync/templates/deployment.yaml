@@ -5,7 +5,11 @@ metadata:
   labels:
     {{- include "jw-gws-sync.labels" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.replicaCount }}
+  # One replica: the scheduler, webhook dedupe and the ReadWriteOnce volume
+  # all assume a single pod. Recreate so the old pod releases the volume first.
+  replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "jw-gws-sync.selectorLabels" . | nindent 6 }}
@@ -14,10 +18,23 @@ spec:
       labels:
         {{- include "jw-gws-sync.selectorLabels" . | nindent 8 }}
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1993
+        runAsGroup: 1993
+        # Makes a fresh volume writable by uid 1993.
+        fsGroup: 1993
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: {{ .Chart.Name }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
           ports:
             - name: http
               containerPort: 8080
@@ -25,27 +42,25 @@ spec:
           envFrom:
             - secretRef:
                 name: {{ .Values.secretName }}
-          {{- if .Values.env }}
+          {{- with .Values.env }}
           env:
-            {{- range $key, $value := .Values.env }}
+            {{- range $key, $value := . }}
             - name: {{ $key }}
               value: {{ $value | quote }}
             {{- end }}
           {{- end }}
           livenessProbe:
-            {{- toYaml .Values.livenessProbe | nindent 12 }}
-          readinessProbe:
-            {{- toYaml .Values.readinessProbe | nindent 12 }}
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          {{- if .Values.persistence.enabled }}
           volumeMounts:
             - name: data
               mountPath: /data
-          {{- end }}
-      {{- if .Values.persistence.enabled }}
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "jw-gws-sync.fullname" . }}
-      {{- end }}

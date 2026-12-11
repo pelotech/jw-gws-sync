@@ -32,6 +32,7 @@
               # pre-commit
               prek
               kubernetes-helm
+              helm-docs
               just
               gitleaks
               actionlint

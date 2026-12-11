@@ -52,6 +52,14 @@ repos:
         files: ^charts/
         pass_filenames: false
 
+      # Regenerates the chart README from values.yaml `# --` comments.
+      - id: helm-docs
+        name: helm-docs
+        entry: helm-docs --chart-search-root charts
+        language: system
+        files: ^charts/
+        pass_filenames: false
+
       - id: biome
         name: biome
         entry: npx biome ci .
