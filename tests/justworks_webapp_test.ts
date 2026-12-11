@@ -496,3 +496,59 @@ test("a first directory read with no stored session signs in and uses the new co
     "https://api.payroll.justworks.com/data/companies/company_1/manage-people",
   ]);
 });
+
+test("listCurrentMembers: a contractor's work email comes from their work-email note; others are skipped", async (t) => {
+  const warnings: unknown[] = [];
+  const group = (...ids: string[]) => ({
+    count: ids.length,
+    departments: [
+      { name: "Eng", members: ids.map((member_id) => ({ member_id })) },
+    ],
+  });
+  const notes: Record<string, { title: string; value: string }[]> = {
+    // Only the note named "work-email" counts, whatever else mentions an address.
+    c1: [
+      { title: "Other", value: "old.ana@example.com" },
+      { title: " Work-Email ", value: " Ana.Lima@Example.com " },
+    ],
+    c2: [{ title: "Other", value: "bob@example.com" }],
+    c3: [{ title: "work-email", value: "bob@gmail.com" }],
+  };
+  t.mock.method(globalThis, "fetch", (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/manage-people")) {
+      return Promise.resolve(
+        jsonResponse({
+          employees: group("m1"),
+          contractors: group("c1", "c2", "c3"),
+        }),
+      );
+    }
+    const [, id, path] = url.match(/members\/(\w+)\/([\w-]+)/) ?? [];
+    if (path === "admin-notes") {
+      return Promise.resolve(jsonResponse({ admin_notes: notes[id] ?? [] }));
+    }
+    return Promise.resolve(
+      jsonResponse(stubAdminDetails({ member_id: id, email_work: "" })),
+    );
+  });
+
+  const client = new JustworksWebappClient({
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
+    logger: { ...silentLogger, warn: (msg: string) => warnings.push(msg) },
+  });
+  const members = await client.listCurrentMembers();
+
+  assert.deepStrictEqual(
+    members.map((m) => m.id),
+    ["m1", "c1"],
+  );
+  assert.deepStrictEqual(
+    members[1].emails.find((e) => e.type === "WORK")?.address,
+    "ana.lima@example.com",
+  );
+  assert.equal(warnings.length, 2);
+});

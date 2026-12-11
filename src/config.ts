@@ -146,6 +146,13 @@ const shape = z.object({
     .describe(
       "Prefix of the managed department groups (`justworks-engineering@`)",
     ),
+  contractorEmailNote: z
+    .string()
+    .trim()
+    .default("work-email")
+    .describe(
+      "Title of the Justworks note holding a contractor's work email (webapp mode); contractors without it aren't synced",
+    ),
   protectedGroup: z
     .string()
     .default("")
