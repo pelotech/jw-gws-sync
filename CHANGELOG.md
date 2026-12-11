@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/pelotech/jw-gws-sync/compare/v0.5.1...v0.5.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **groups:** wait for a new group before adding its members ([#35](https://github.com/pelotech/jw-gws-sync/issues/35)) ([135545a](https://github.com/pelotech/jw-gws-sync/commit/135545abfad7bfc78fd883616d91d81ff6c33832))
+
 ## [0.5.1](https://github.com/pelotech/jw-gws-sync/compare/v0.5.0...v0.5.1) (2026-12-11)
 
 
