@@ -30,6 +30,8 @@ const baseConfig = loadConfig({
   GOOGLE_CUSTOMER_ID: "C123",
   EMAIL_DOMAIN: "example.com",
   DRY_RUN: "false",
+  // Off here so tests counting emails see only the one they're about.
+  CHANGE_EMAIL_ENABLED: "false",
 });
 
 function jwMember(
@@ -1136,4 +1138,47 @@ test("contractors group: contractors only, created on first use; a bare name is 
     "contractors@example.com",
     "ann.c@example.com",
   ]);
+});
+
+test("change email: a sync's changes go to the sender and admins, once until they change", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a", { job_title: "CTO" }), jwMember("n")],
+    users: [googleUser("ann.a@example.com", "a")],
+    config: { dryRun: true, changeEmailEnabled: true },
+  });
+  const sent = () =>
+    calls.filter(
+      (c) => c.method === "sendMail" && /change/i.test(String(c.args[2])),
+    );
+
+  await sync.fullSync();
+  assert.equal(sent().length, 1);
+  const [from, to, subject, text] = sent()[0].args as string[];
+  assert.equal(from, "admin@example.com");
+  assert.equal(to, "admin@example.com");
+  assert.match(subject, /2 changes/);
+  assert.match(text, /dry run/);
+  assert.match(text, /UPDATE ann\.a@example\.com: jobTitle/);
+  assert.match(text, /CREATE ann\.n@example\.com/);
+
+  await sync.fullSync(); // the same plan: no second email
+  assert.equal(sent().length, 1);
+});
+
+test("change email: none with CHANGE_EMAIL_ENABLED=false, or when nothing changes", async () => {
+  const off = setup({
+    members: [jwMember("n")],
+    users: [],
+    config: { changeEmailEnabled: false },
+  });
+  await off.sync.fullSync();
+  assert.ok(!off.methods().includes("sendMail"));
+
+  const same = setup({
+    members: [jwMember("a")],
+    users: [googleUser("ann.a@example.com", "a")],
+    config: { changeEmailEnabled: true },
+  });
+  await same.sync.fullSync();
+  assert.ok(!same.methods().includes("sendMail"));
 });

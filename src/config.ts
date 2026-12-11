@@ -179,6 +179,12 @@ export const configShape = z.object({
     .describe(
       "Email a sync's errors to the sender (WELCOME_EMAIL_FROM or the first admin) and every GOOGLE_ADMIN_EMAIL, also in a dry run; sent again only when the errors change",
     ),
+  changeEmailEnabled: z
+    .stringbool()
+    .default(true)
+    .describe(
+      "Email a summary of a sync's changes to the same people as errors, also in a dry run; sent again only when the changes differ",
+    ),
   welcomeEmailEnabled: z
     .stringbool()
     .default(true)

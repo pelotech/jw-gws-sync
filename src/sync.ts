@@ -93,8 +93,8 @@ export class SyncOrchestrator {
   /** Serializes full and webhook syncs so they never write Google concurrently. */
   private readonly history?: SyncHistory;
   private queue: Promise<unknown> = Promise.resolve();
-  /** The errors last emailed, so a failure that repeats every sync is sent once. */
-  private emailedErrors = "";
+  /** What each admin email last said, so a repeat every sync is sent once. */
+  private emailed = { errors: "", changes: "" };
   /** The last full sync, for the admin page. */
   lastRun?: { finishedAt: string; durationMs: number; result: SyncResult };
   /** Linked, active Google accounts with a recovery email in Google, as of the last full sync. */
@@ -134,20 +134,34 @@ export class SyncOrchestrator {
         durationMs: Date.now() - started,
         result,
       };
-      await this.history
-        ?.record(
-          historyEntry(
-            result,
-            this.lastRun.finishedAt,
-            this.lastRun.durationMs,
-          ),
-        )
-        .catch((err: unknown) =>
-          this.logger.error("Saving sync history failed", {
-            error: err instanceof Error ? err.message : String(err),
-          }),
-        );
-      await this.emailErrors(result);
+      const entry = historyEntry(
+        result,
+        this.lastRun.finishedAt,
+        this.lastRun.durationMs,
+      );
+      await this.history?.record(entry).catch((err: unknown) =>
+        this.logger.error("Saving sync history failed", {
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+      const dry = this.config.dryRun ? " (dry run)" : "";
+      await this.emailAdmins(
+        "errors",
+        this.config.errorEmailEnabled,
+        errorLines(result),
+        "jw-gws-sync: sync failed",
+        `The last Justworks → Google sync${dry} had errors:`,
+      );
+      await this.emailAdmins(
+        "changes",
+        this.config.changeEmailEnabled,
+        entry.changes.map(
+          (c) =>
+            `${c.type} ${c.email}${c.fields ? `: ${c.fields.join(", ")}` : ""}`,
+        ),
+        `jw-gws-sync: ${entry.changes.length} changes`,
+        `The last Justworks → Google sync${dry} made these changes:`,
+      );
       return result;
     });
   }
@@ -374,22 +388,32 @@ export class SyncOrchestrator {
   }
 
   /** Emails new or changed sync errors to the sender and admins; a failed send is only logged. */
-  private async emailErrors(result: SyncResult): Promise<void> {
-    const text = errorLines(result).join("\n");
-    if (text === this.emailedErrors) return;
-    this.emailedErrors = text;
-    if (!text || !this.config.errorEmailEnabled) return;
+  /**
+   * Email the sender and every admin, also in a dry run (to see problems and
+   * plans before going live), and again only when the lines change.
+   */
+  private async emailAdmins(
+    kind: keyof SyncOrchestrator["emailed"],
+    enabled: boolean,
+    lines: string[],
+    subject: string,
+    intro: string,
+  ): Promise<void> {
+    const text = lines.join("\n");
+    if (text === this.emailed[kind]) return;
+    this.emailed[kind] = text;
+    if (!text || !enabled) return;
     const to = [...new Set([this.sender, ...this.config.googleAdminEmail])];
     try {
       await this.gws.sendMail(
         this.sender,
         to.join(", "),
-        "jw-gws-sync: sync failed",
-        `The last Justworks → Google sync${this.config.dryRun ? " (dry run)" : ""} had errors:\n\n${text}\n\nThe admin page has the full log. You get this again only when the errors change.\n`,
+        subject,
+        `${intro}\n\n${text}\n\nThe admin page has the full log and history. You get this again only when it changes.\n`,
         true,
       );
     } catch (err) {
-      this.logger.error("Error email failed", {
+      this.logger.error(`Admin email (${kind}) failed`, {
         error: err instanceof Error ? err.message : String(err),
       });
     }
