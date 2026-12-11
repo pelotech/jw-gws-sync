@@ -18,7 +18,7 @@ const shape = z.object({
     .enum(["partner", "webapp"])
     .default("partner")
     .describe(
-      "Justworks client: `partner` (OAuth Partner API) or `webapp` (bridge mode, see operations.md)",
+      "Justworks client: `partner` (OAuth Partner API) or `webapp` (signs in like a person; see operations.md)",
     ),
 
   // Partner mode

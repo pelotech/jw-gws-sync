@@ -1,18 +1,19 @@
 # Configuration reference
 
-All configuration is provided via environment variables. They are loaded and
-validated at startup by a Zod schema (`src/config.ts`). Missing required
-variables cause the service to exit with a clear error listing every problem.
+Every setting is an environment variable, checked at startup (`src/config.ts`).
+A missing or invalid one stops the service with an error listing every problem.
 
-Set them via the Kubernetes Secret (`jw-gws-sync-secrets`) or the chart's
-`values.yaml` → `env:` map.
+Secrets go in the chart's `secrets:` values or an existing Secret; other
+settings go under `env:` (see [Credentials](deployment.md#credentials)).
 
 ## Justworks client mode
 
-`JW_CLIENT_MODE` selects how the service reads Justworks. `partner` (the
-default) uses the OAuth Partner API. `webapp` runs in bridge mode against the
-internal web app API while Partner credentials are pending, signing in with
-`JW_WEB_USERNAME` and `JW_WEB_PASSWORD`; see `operations.md` → "Bridge mode".
+`JW_CLIENT_MODE` chooses how the service reads Justworks:
+
+- `partner` (the default): the Justworks Partner API, with OAuth and webhooks.
+- `webapp`: signs in with `JW_WEB_USERNAME` and `JW_WEB_PASSWORD` and reads the
+  API the Justworks site uses, until Partner API access is granted. See
+  [Signing in to Justworks](operations.md#signing-in-to-justworks-webapp-mode).
 
 ## Variables
 
@@ -23,7 +24,7 @@ Generated from the schema; edit the descriptions in `src/config.ts` and run
 
 | Variable                      | Default                               | Description                                                                                                                                            |
 | ----------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `JW_CLIENT_MODE`              | `partner`                             | Justworks client: `partner` (OAuth Partner API) or `webapp` (bridge mode, see operations.md)                                                           |
+| `JW_CLIENT_MODE`              | `partner`                             | Justworks client: `partner` (OAuth Partner API) or `webapp` (signs in like a person; see operations.md)                                                |
 | `JW_CLIENT_ID`                | _(empty)_                             | Required in partner mode: Justworks OAuth client ID                                                                                                    |
 | `JW_CLIENT_SECRET`            | _(empty)_                             | Required in partner mode: Justworks OAuth client secret                                                                                                |
 | `JW_REDIRECT_URI`             | _(empty)_                             | Required in partner mode: OAuth callback URL, matching the app's redirect URI and the ingress host (`https://<host>/oauth/callback`)                   |
