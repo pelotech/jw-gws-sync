@@ -2,11 +2,14 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { retryPolicy } from "../src/clients/http.ts";
 import {
   JustworksBotCheckError,
   JustworksSessionExpiredError,
   JustworksWebappClient,
 } from "../src/clients/justworks_webapp.ts";
+
+retryPolicy.baseDelayMs = 0;
 
 const silentLogger = {
   info: () => {},
@@ -45,7 +48,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-test("getMember: hits /data/members/:id/admin-details with the right auth headers", async () => {
+test("getMember: hits /data/members/:id/admin-details with the right auth headers", async (t) => {
   let capturedUrl = "";
   let capturedHeaders: Record<string, string> = {};
   const fakeFetch: typeof fetch = (input, init) => {
@@ -53,6 +56,8 @@ test("getMember: hits /data/members/:id/admin-details with the right auth header
     capturedHeaders = (init?.headers ?? {}) as Record<string, string>;
     return Promise.resolve(jsonResponse(stubAdminDetails()));
   };
+
+  t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
@@ -63,7 +68,6 @@ test("getMember: hits /data/members/:id/admin-details with the right auth header
         companyId: "company_01xyz",
       }),
     logger: silentLogger,
-    fetcher: fakeFetch,
   });
 
   await client.getMember("member_01abc");
@@ -80,16 +84,17 @@ test("getMember: hits /data/members/:id/admin-details with the right auth header
   );
 });
 
-test("getMember: maps admin-details payload to JustworksMember shape", async () => {
+test("getMember: maps admin-details payload to JustworksMember shape", async (t) => {
   const fakeFetch: typeof fetch = () =>
     Promise.resolve(jsonResponse(stubAdminDetails()));
+
+  t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
       Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
-    fetcher: fakeFetch,
   });
 
   const member = await client.getMember("member_01abc");
@@ -118,7 +123,7 @@ test("getMember: maps admin-details payload to JustworksMember shape", async () 
   );
 });
 
-test("getMember: terminated member maps to TERMINATED status", async () => {
+test("getMember: terminated member maps to TERMINATED status", async (t) => {
   const fakeFetch: typeof fetch = () =>
     Promise.resolve(
       jsonResponse(
@@ -129,28 +134,30 @@ test("getMember: terminated member maps to TERMINATED status", async () => {
       ),
     );
 
+  t.mock.method(globalThis, "fetch", fakeFetch);
+
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
       Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
-    fetcher: fakeFetch,
   });
 
   const member = await client.getMember("member_01abc");
   assert.deepStrictEqual(member.employment_status, "TERMINATED");
 });
 
-test("getMember: 401 throws JustworksSessionExpiredError", async () => {
+test("getMember: 401 throws JustworksSessionExpiredError", async (t) => {
   const fakeFetch: typeof fetch = () =>
     Promise.resolve(new Response("Unauthorized", { status: 401 }));
+
+  t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
       Promise.resolve({ cookie: "stale", csrfToken: "stale", companyId: "co" }),
     logger: silentLogger,
-    fetcher: fakeFetch,
   });
 
   await assert.rejects(
@@ -159,7 +166,7 @@ test("getMember: 401 throws JustworksSessionExpiredError", async () => {
   );
 });
 
-test("getMember: HTML response throws JustworksBotCheckError (no retry)", async () => {
+test("getMember: HTML response throws JustworksBotCheckError (no retry)", async (t) => {
   let calls = 0;
   const fakeFetch: typeof fetch = () => {
     calls++;
@@ -171,12 +178,13 @@ test("getMember: HTML response throws JustworksBotCheckError (no retry)", async 
     );
   };
 
+  t.mock.method(globalThis, "fetch", fakeFetch);
+
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
       Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
-    fetcher: fakeFetch,
   });
 
   await assert.rejects(
@@ -186,7 +194,7 @@ test("getMember: HTML response throws JustworksBotCheckError (no retry)", async 
   assert.deepStrictEqual(calls, 1);
 });
 
-test("getMember: retries 429 honoring Retry-After, then succeeds", async () => {
+test("getMember: retries 429 honoring Retry-After, then succeeds", async (t) => {
   let calls = 0;
   const fakeFetch: typeof fetch = () => {
     calls++;
@@ -201,13 +209,13 @@ test("getMember: retries 429 honoring Retry-After, then succeeds", async () => {
     return Promise.resolve(jsonResponse(stubAdminDetails()));
   };
 
+  t.mock.method(globalThis, "fetch", fakeFetch);
+
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
       Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
-    fetcher: fakeFetch,
-    initialBackoffMs: 0,
   });
 
   const member = await client.getMember("member_01abc");
@@ -215,7 +223,7 @@ test("getMember: retries 429 honoring Retry-After, then succeeds", async () => {
   assert.deepStrictEqual(calls, 2);
 });
 
-test("getMember: retries 5xx with backoff, then succeeds", async () => {
+test("getMember: retries 5xx with backoff, then succeeds", async (t) => {
   let calls = 0;
   const fakeFetch: typeof fetch = () => {
     calls++;
@@ -225,20 +233,20 @@ test("getMember: retries 5xx with backoff, then succeeds", async () => {
     return Promise.resolve(jsonResponse(stubAdminDetails()));
   };
 
+  t.mock.method(globalThis, "fetch", fakeFetch);
+
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
       Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
-    fetcher: fakeFetch,
-    initialBackoffMs: 0,
   });
 
   await client.getMember("member_01abc");
   assert.deepStrictEqual(calls, 3);
 });
 
-test("client: sessionProvider is resolved fresh on every request", async () => {
+test("client: sessionProvider is resolved fresh on every request", async (t) => {
   const sessions = [
     { cookie: "c1", csrfToken: "t1", companyId: "co" },
     { cookie: "c2", csrfToken: "t2", companyId: "co" },
@@ -250,11 +258,12 @@ test("client: sessionProvider is resolved fresh on every request", async () => {
     return Promise.resolve(jsonResponse(stubAdminDetails()));
   };
 
+  t.mock.method(globalThis, "fetch", fakeFetch);
+
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve(sessions[callIndex++]),
     logger: silentLogger,
-    fetcher: fakeFetch,
   });
 
   await client.getMember("m1");
@@ -266,14 +275,14 @@ test("client: sessionProvider is resolved fresh on every request", async () => {
   assert.deepStrictEqual(capturedHeaders[1]["X-CSRF-Token"], "t2");
 });
 
-test("client: throws when sessionProvider returns null (no session)", async () => {
+test("client: throws when sessionProvider returns null (no session)", async (t) => {
+  const fetchMock = t.mock.method(globalThis, "fetch", () => {
+    throw new Error("fetch should not be called");
+  });
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve(null),
     logger: silentLogger,
-    fetcher: () => {
-      throw new Error("fetch should not be called");
-    },
   });
 
   await assert.rejects(
@@ -282,9 +291,10 @@ test("client: throws when sessionProvider returns null (no session)", async () =
       e instanceof JustworksSessionExpiredError &&
       /No webapp session/.test(e.message),
   );
+  assert.equal(fetchMock.mock.callCount(), 0);
 });
 
-test("listActiveMembers: two-phase fetch (list + per-member admin-details)", async () => {
+test("listCurrentMembers: two-phase fetch (list + per-member admin-details)", async (t) => {
   const capturedUrls: string[] = [];
   const fakeFetch: typeof fetch = (input) => {
     const url = String(input);
@@ -309,15 +319,16 @@ test("listActiveMembers: two-phase fetch (list + per-member admin-details)", asy
     );
   };
 
+  t.mock.method(globalThis, "fetch", fakeFetch);
+
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
       Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
     logger: silentLogger,
-    fetcher: fakeFetch,
   });
 
-  const members = await client.listActiveMembers();
+  const members = await client.listCurrentMembers();
 
   assert.deepStrictEqual(members.length, 2);
   assert.deepStrictEqual(members.map((m) => m.id).sort(), ["m1", "m2"]);

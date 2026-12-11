@@ -1,0 +1,186 @@
+/** Google Directory client: auth, 404 handling, retries and pagination against a stubbed fetch. */
+
+import assert from "node:assert/strict";
+import { createVerify, generateKeyPairSync } from "node:crypto";
+import { type TestContext, test } from "node:test";
+import { GoogleWorkspaceClient } from "../src/clients/google.ts";
+import { HttpError, retryPolicy } from "../src/clients/http.ts";
+import type { Config } from "../src/config.ts";
+
+retryPolicy.baseDelayMs = 0;
+
+const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  publicKeyEncoding: { type: "spki", format: "pem" },
+});
+
+const config = {
+  googleServiceAccountJson: JSON.stringify({
+    client_email: "sync@project.iam.gserviceaccount.com",
+    private_key: privateKey,
+  }),
+  googleAdminEmail: "admin@example.com",
+  googleCustomerId: "C0abc",
+  rateLimitDelayMs: 0,
+} as Config;
+
+const silent = { info() {}, warn() {}, error() {} };
+const TOKEN_URL = "https://oauth2.googleapis.com/token";
+
+interface Call {
+  path: string;
+  method: string;
+  body: string;
+}
+
+const json = (body: unknown, status = 200, headers = {}) =>
+  new Response(JSON.stringify(body), { status, headers });
+
+/** Stub fetch: the token endpoint always succeeds; API calls go to `api`. */
+function stubGoogle(
+  t: TestContext,
+  api: (call: Call, n: number) => Response,
+): { calls: Call[]; tokenBodies: URLSearchParams[] } {
+  const calls: Call[] = [];
+  const tokenBodies: URLSearchParams[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (input: string | URL | Request, init: RequestInit = {}) => {
+      const url = new URL(String(input));
+      if (url.href === TOKEN_URL) {
+        tokenBodies.push(new URLSearchParams(String(init.body)));
+        return json({ access_token: "tok", expires_in: 3600 });
+      }
+      const call = {
+        path: url.pathname.replace("/admin/directory/v1", "") + url.search,
+        method: init.method ?? "GET",
+        body: String(init.body ?? ""),
+      };
+      calls.push(call);
+      return api(call, calls.length);
+    },
+  );
+  return { calls, tokenBodies };
+}
+
+const client = () => new GoogleWorkspaceClient(config, silent);
+
+test("getUser: 404 resolves to null", async (t) => {
+  stubGoogle(t, () => json({ error: "not found" }, 404));
+  assert.equal(await client().getUser("nobody@example.com"), null);
+});
+
+test("listGroupMembers: a missing group throws a 404 HttpError", async (t) => {
+  stubGoogle(t, () => json({ error: "not found" }, 404));
+  await assert.rejects(
+    client().listGroupMembers("protected@example.com"),
+    (e) => e instanceof HttpError && e.status === 404,
+  );
+});
+
+test("removeGroupMember: an already-removed member (404) is not an error", async (t) => {
+  const { calls } = stubGoogle(t, () => json({}, 404));
+  await client().removeGroupMember("eng@example.com", "a@example.com");
+  assert.deepEqual(calls[0], {
+    path: "/groups/eng%40example.com/members/a%40example.com",
+    method: "DELETE",
+    body: "",
+  });
+});
+
+test("listUsers: follows nextPageToken across pages", async (t) => {
+  const { calls } = stubGoogle(t, (_call, n) =>
+    n === 1
+      ? json({ users: [{ primaryEmail: "a@x" }], nextPageToken: "p2" })
+      : json({ users: [{ primaryEmail: "b@x" }] }),
+  );
+  const users = await client().listUsers();
+  assert.deepEqual(
+    users.map((u) => u.primaryEmail),
+    ["a@x", "b@x"],
+  );
+  assert.equal(calls[0].path, "/users?customer=C0abc&maxResults=500");
+  assert.equal(
+    calls[1].path,
+    "/users?customer=C0abc&maxResults=500&pageToken=p2",
+  );
+});
+
+test("listGroupMembers: an empty group (no members key) is an empty list", async (t) => {
+  stubGoogle(t, () => json({ kind: "admin#directory#members" }));
+  assert.deepEqual(await client().listGroupMembers("eng@example.com"), []);
+});
+
+test("429 honours Retry-After, then succeeds", async (t) => {
+  const { calls } = stubGoogle(t, (_c, n) =>
+    n === 1
+      ? json({}, 429, { "Retry-After": "0" })
+      : json({ primaryEmail: "a@x" }),
+  );
+  assert.equal((await client().getUser("a@x"))?.primaryEmail, "a@x");
+  assert.equal(calls.length, 2);
+});
+
+test("GET retries 5xx and gives up after 3 retries", async (t) => {
+  const { calls } = stubGoogle(t, () => json({}, 503));
+  await assert.rejects(
+    client().listUsers(),
+    (e) => e instanceof HttpError && e.status === 503,
+  );
+  assert.equal(calls.length, 4);
+});
+
+test("POST is not retried on 5xx (the create may have happened)", async (t) => {
+  const { calls } = stubGoogle(t, () => json({}, 500));
+  await assert.rejects(
+    client().addGroupMember("eng@example.com", "a@example.com"),
+    (e) => e instanceof HttpError && e.status === 500,
+  );
+  assert.equal(calls.length, 1);
+});
+
+test("POST is retried on 429", async (t) => {
+  const { calls } = stubGoogle(t, (_c, n) =>
+    n === 1 ? json({}, 429, { "Retry-After": "0" }) : json({}),
+  );
+  await client().addGroupMember("eng@example.com", "a@example.com");
+  assert.equal(calls.length, 2);
+  assert.deepEqual(JSON.parse(calls[1].body), {
+    email: "a@example.com",
+    role: "MEMBER",
+  });
+});
+
+test("suspendUser PATCHes suspended:true on the encoded email", async (t) => {
+  const { calls } = stubGoogle(t, () => json({}));
+  await client().suspendUser("a+b@example.com");
+  assert.deepEqual(calls[0], {
+    path: "/users/a%2Bb%40example.com",
+    method: "PATCH",
+    body: JSON.stringify({ suspended: true }),
+  });
+});
+
+test("token: one signed JWT exchange is reused across calls", async (t) => {
+  const { tokenBodies } = stubGoogle(t, () => json({ users: [] }));
+  const gws = client();
+  await gws.listUsers();
+  await gws.listUsers();
+  assert.equal(tokenBodies.length, 1);
+
+  const assertion = tokenBodies[0].get("assertion") ?? "";
+  const [header, payload, signature] = assertion.split(".");
+  const claims = JSON.parse(Buffer.from(payload, "base64url").toString());
+  assert.equal(claims.iss, "sync@project.iam.gserviceaccount.com");
+  assert.equal(claims.sub, "admin@example.com");
+  assert.equal(claims.aud, TOKEN_URL);
+  assert.match(claims.scope, /admin\.directory\.user/);
+  assert.equal(claims.exp - claims.iat, 3600);
+  assert.ok(
+    createVerify("RSA-SHA256")
+      .update(`${header}.${payload}`)
+      .verify(publicKey, signature, "base64url"),
+  );
+});

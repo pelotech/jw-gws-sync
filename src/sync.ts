@@ -1,18 +1,50 @@
 /** Sync orchestrator — coordinates full and single-member syncs */
 
+import { randomInt } from "node:crypto";
 import type { GoogleWorkspaceClient } from "./clients/google.ts";
 import type { JustworksReadClient } from "./clients/types.ts";
 import type { Config } from "./config.ts";
-import { computeSyncActions, toCanonical } from "./diff.ts";
+import { computeSyncActions, justworksIdOf, toCanonical } from "./diff.ts";
 import type { EmailGenerator } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
 import type { Logger } from "./logger.ts";
-import type { UpdateUserPayload } from "./types/google.ts";
+import type { GoogleUser } from "./types/google.ts";
 import type {
   CanonicalMember,
   SyncAction,
   SyncResult,
 } from "./types/internal.ts";
+import type { JustworksMember } from "./types/justworks.ts";
+
+const PASSWORD_CHARS =
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*";
+
+const SUMMARY_KEY = {
+  CREATE: "created",
+  UPDATE: "updated",
+  SUSPEND: "suspended",
+  SKIP_PROTECTED: "skipped",
+  NO_CHANGE: "unchanged",
+} as const;
+
+/** The Google user fields this sync owns, built from a member. */
+function googleFields(m: CanonicalMember) {
+  return {
+    name: { givenName: m.givenName, familyName: m.familyName },
+    organizations: [
+      { title: m.jobTitle, department: m.department, primary: true },
+    ],
+    phones: m.workPhone ? [{ value: m.workPhone, type: "work" as const }] : [],
+    orgUnitPath: m.orgUnitPath,
+    externalIds: [
+      {
+        type: "custom" as const,
+        customType: "justworks_id" as const,
+        value: m.justworksId,
+      },
+    ],
+  };
+}
 
 export class SyncOrchestrator {
   private jw: JustworksReadClient;
@@ -21,6 +53,8 @@ export class SyncOrchestrator {
   private groupManager: GroupManager;
   private config: Config;
   private logger: Logger;
+  /** Serializes full and webhook syncs so they never write Google concurrently. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     jw: JustworksReadClient,
@@ -38,9 +72,19 @@ export class SyncOrchestrator {
     this.logger = logger;
   }
 
-  /** Full sync: called by scheduler. */
-  async fullSync(): Promise<SyncResult> {
-    const timestamp = new Date().toISOString();
+  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn);
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  /** Full sync: called by the scheduler. Never throws; failures land in `errors`. */
+  fullSync(): Promise<SyncResult> {
+    return this.exclusive(() => this.runFullSync());
+  }
+
+  private async runFullSync(): Promise<SyncResult> {
+    const { dryRun } = this.config;
     const result: SyncResult = {
       actions: [],
       errors: [],
@@ -52,395 +96,191 @@ export class SyncOrchestrator {
         unchanged: 0,
         errored: 0,
       },
-      dryRun: this.config.dryRun,
-      timestamp,
+      dryRun,
     };
 
     try {
-      // Step 1: Fetch all active members from Justworks
-      this.logger.info("Fetching active members from Justworks");
-      const allMembers = await this.jw.listActiveMembers();
-      this.logger.info("Fetched Justworks members", {
-        count: allMembers.length,
+      const all = await this.jw.listCurrentMembers();
+      const members = all.filter((m) => this.inScope(m));
+      this.logger.info("Justworks members in scope", {
+        fetched: all.length,
+        inScope: members.length,
       });
-
-      // Step 2: Filter by configured departments
-      const filtered = allMembers.filter((m) =>
-        this.matchesDepartmentFilter(m.department?.name),
-      );
-      this.logger.info("Filtered members by department", {
-        before: allMembers.length,
-        after: filtered.length,
-        syncDepartments: this.config.syncDepartments,
-      });
-
-      // Step 3: Fetch all Google Workspace users
-      this.logger.info("Fetching Google Workspace users");
       const googleUsers = await this.gws.listUsers();
-      this.logger.info("Fetched Google users", { count: googleUsers.length });
-
-      // Step 4: Fetch protected group members
       const protectedEmails = await this.fetchProtectedEmails();
 
-      // Step 5: Resolve emails for each JW member
       this.emailGenerator.resetBatchCache();
-      const canonicalMembers: CanonicalMember[] = [];
-      for (const member of filtered) {
-        const email = await this.emailGenerator.resolveEmail(member);
-        // Step 6: Convert to CanonicalMember
-        const canonical = toCanonical(
-          member,
-          email,
-          this.config.defaultOrgUnitPath,
-        );
-        canonicalMembers.push(canonical);
+      const canonical: CanonicalMember[] = [];
+      for (const member of members) {
+        canonical.push(await this.toCanonical(member, googleUsers));
       }
-
-      // Step 7: Compute diff
-      const actions = computeSyncActions(
-        canonicalMembers,
+      result.actions = computeSyncActions(
+        canonical,
         googleUsers,
         protectedEmails,
       );
-      result.actions = actions;
 
-      // Step 8: Circuit breaker
-      const suspendCount = actions.filter((a) => a.type === "SUSPEND").length;
+      const suspendCount = result.actions.filter(
+        (a) => a.type === "SUSPEND",
+      ).length;
       if (suspendCount > this.config.maxDeletesPerSync) {
-        this.logger.error("Circuit breaker triggered", {
-          suspendCount,
-          maxDeletesPerSync: this.config.maxDeletesPerSync,
+        const error = `Circuit breaker: ${suspendCount} suspensions exceed max of ${this.config.maxDeletesPerSync}`;
+        this.logger.error("Circuit breaker triggered", { suspendCount });
+        result.errors.push({ error });
+      } else {
+        for (const action of result.actions) {
+          try {
+            await this.apply(action);
+          } catch (err) {
+            const error = err instanceof Error ? err.message : String(err);
+            result.errors.push({ action, error });
+            this.logger.error("Action failed", { type: action.type, error });
+          }
+        }
+        const groups = await this.groupManager.syncGroups(canonical, dryRun);
+        this.logger.info("Group sync complete", {
+          groupsCreated: groups.groupsCreated.length,
+          membersAdded: groups.membersAdded,
+          membersRemoved: groups.membersRemoved,
+          errors: groups.errors.length,
         });
-        throw new Error(
-          `Circuit breaker: ${suspendCount} suspensions exceed max of ${this.config.maxDeletesPerSync}`,
-        );
       }
-
-      // Step 9: Dry run logging
-      if (this.config.dryRun) {
-        for (const action of actions) {
-          this.logger.info(`[DRY RUN] ${action.type}`, {
-            action: action as unknown as Record<string, unknown>,
-          });
-        }
-        this.summarizeActions(result);
-        // Step 12: Reset email generator batch cache
-        this.emailGenerator.resetBatchCache();
-        return result;
-      }
-
-      // Step 10: Execute user actions sequentially with rate limiting
-      for (const action of actions) {
-        try {
-          await this.executeAction(action);
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          result.errors.push({
-            action,
-            error: message,
-            retryable:
-              message.includes("500") ||
-              message.includes("502") ||
-              message.includes("503") ||
-              message.includes("504") ||
-              message.includes("429") ||
-              message.includes("timeout"),
-          });
-          this.logger.error("Action execution failed", {
-            type: action.type,
-            error: message,
-          });
-        }
-
-        // Rate limiting between actions
-        if (this.config.rateLimitDelayMs > 0) {
-          await new Promise((resolve) =>
-            setTimeout(resolve, this.config.rateLimitDelayMs),
-          );
-        }
-      }
-
-      // Step 11: Sync department groups
-      this.logger.info("Syncing department groups");
-      const groupResult = await this.groupManager.syncGroups(
-        canonicalMembers,
-        this.config.dryRun,
-      );
-      this.logger.info("Group sync complete", {
-        groupsCreated: groupResult.groupsCreated.length,
-        membersAdded: groupResult.membersAdded,
-        membersRemoved: groupResult.membersRemoved,
-        errors: groupResult.errors.length,
-      });
-
-      // Step 12: Reset email generator batch cache
-      this.emailGenerator.resetBatchCache();
-
-      this.summarizeActions(result);
-
-      return result;
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.logger.error("Full sync failed", { error: message });
-      result.errors.push({
-        action: { type: "NO_CHANGE", email: "N/A" },
-        error: message,
-        retryable: false,
-      });
-      result.summary.errored++;
-      return result;
+      const error = err instanceof Error ? err.message : String(err);
+      this.logger.error("Full sync failed", { error });
+      result.errors.push({ error });
     }
+
+    for (const action of result.actions) {
+      result.summary[SUMMARY_KEY[action.type]]++;
+    }
+    result.summary.errored = result.errors.length;
+    return result;
   }
 
-  /** Single member sync: called by webhook handler. */
-  async syncMember(justworksId: string): Promise<SyncAction> {
-    // Step 1: Fetch member from JW by ID
-    const member = await this.jw.getMember(justworksId);
+  /**
+   * Single-member sync: called by the webhook handler. Group membership is
+   * left to the next full sync, which sees every member of the group.
+   */
+  syncMember(justworksId: string): Promise<SyncAction> {
+    return this.exclusive(async () => {
+      const member = await this.jw.getMember(justworksId);
+      if (!this.inScope(member)) {
+        this.logger.info("Member out of sync scope", { justworksId });
+        return { type: "NO_CHANGE", email: "" };
+      }
 
-    // Step 2: Check department filter
-    if (!this.matchesDepartmentFilter(member.department?.name)) {
-      this.logger.info("Member filtered out by department", {
-        justworksId,
-        department: member.department?.name,
-      });
-      return { type: "NO_CHANGE", email: "" };
-    }
-
-    // Step 3: Fetch protected group members
-    const protectedEmails = await this.fetchProtectedEmails();
-
-    // Step 4: Resolve email
-    const email = await this.emailGenerator.resolveEmail(member);
-
-    // Step 5: Convert to canonical
-    const canonical = toCanonical(
-      member,
-      email,
-      this.config.defaultOrgUnitPath,
-    );
-
-    // Step 6: Find Google user (by externalId scan or email)
-    const googleUsers = await this.gws.listUsers();
-
-    // Step 7: Compute single action via the shared reconciliation engine
-    const actions = computeSyncActions(
-      [canonical],
-      googleUsers,
-      protectedEmails,
-    );
-    const action: SyncAction = actions.find(
-      (a) =>
-        (a.type === "CREATE" &&
-          a.member.justworksId === canonical.justworksId) ||
-        (a.type === "UPDATE" &&
-          a.member.justworksId === canonical.justworksId) ||
-        a.type === "NO_CHANGE" ||
-        a.type === "SKIP_PROTECTED" ||
-        a.type === "SUSPEND",
-    ) ?? { type: "NO_CHANGE", email: canonical.primaryEmail };
-
-    // Step 8: Execute if not dry-run
-    if (!this.config.dryRun) {
-      await this.executeAction(action);
-    } else {
-      this.logger.info(`[DRY RUN] ${action.type}`, {
-        action: action as unknown as Record<string, unknown>,
-      });
-    }
-
-    // Step 9: Update group membership
-    await this.groupManager.syncGroups([canonical], this.config.dryRun);
-
-    return action;
+      const googleUsers = await this.gws.listUsers();
+      let action: SyncAction;
+      if (member.employment_status === "TERMINATED") {
+        // Suspend the linked account; never create one.
+        const linked = googleUsers.find((u) => justworksIdOf(u) === member.id);
+        if (!linked || linked.suspended) {
+          action = { type: "NO_CHANGE", email: linked?.primaryEmail ?? "" };
+        } else {
+          const protectedEmails = await this.fetchProtectedEmails();
+          action = protectedEmails.has(linked.primaryEmail.toLowerCase())
+            ? {
+                type: "SKIP_PROTECTED",
+                email: linked.primaryEmail,
+                justworksId,
+                reason: "Member in protected group",
+              }
+            : { type: "SUSPEND", email: linked.primaryEmail, justworksId };
+        }
+      } else {
+        const canonical = await this.toCanonical(member, googleUsers);
+        // The member's own action always comes first.
+        action = computeSyncActions([canonical], googleUsers, new Set())[0];
+      }
+      await this.apply(action);
+      return action;
+    });
   }
 
-  /** Execute a single sync action. */
-  private async executeAction(action: SyncAction): Promise<void> {
+  /** A linked member keeps their Google address; only new members get one generated. */
+  private async toCanonical(
+    member: JustworksMember,
+    googleUsers: GoogleUser[],
+  ): Promise<CanonicalMember> {
+    const linked = googleUsers.find((u) => justworksIdOf(u) === member.id);
+    const email =
+      linked?.primaryEmail.toLowerCase() ??
+      (await this.emailGenerator.resolveEmail(member));
+    return toCanonical(member, email, this.config.defaultOrgUnitPath);
+  }
+
+  /** Execute one action, or only log it in dry-run mode. */
+  private async apply(action: SyncAction): Promise<void> {
+    if (action.type === "NO_CHANGE") return;
+    if (this.config.dryRun) {
+      this.logger.info(`[DRY RUN] ${action.type}`, { action });
+      return;
+    }
     switch (action.type) {
       case "CREATE": {
-        const password = this.generatePassword();
+        const m = action.member;
         await this.gws.createUser({
-          primaryEmail: action.member.primaryEmail,
-          name: {
-            givenName: action.member.givenName,
-            familyName: action.member.familyName,
-          },
-          password,
+          primaryEmail: m.primaryEmail,
+          ...googleFields(m),
+          password: Array.from(
+            { length: 24 },
+            () => PASSWORD_CHARS[randomInt(PASSWORD_CHARS.length)],
+          ).join(""),
           changePasswordAtNextLogin: true,
-          orgUnitPath: action.member.orgUnitPath,
-          externalIds: [
-            {
-              type: "custom",
-              customType: "justworks_id",
-              value: action.member.justworksId,
-            },
-          ],
-          organizations: [
-            {
-              title: action.member.jobTitle,
-              department: action.member.department,
-              primary: true,
-            },
-          ],
-          phones: action.member.workPhone
-            ? [{ value: action.member.workPhone, type: "work" }]
-            : undefined,
-          relations: action.member.managerId
-            ? [{ value: action.member.managerId, type: "manager" }]
-            : undefined,
         });
         this.logger.info("Created user", {
-          email: action.member.primaryEmail,
-          justworksId: action.member.justworksId,
+          email: m.primaryEmail,
+          justworksId: m.justworksId,
         });
         break;
       }
       case "UPDATE": {
-        const payload: Record<string, unknown> = {};
-
-        // Build update payload from changes
-        if (
-          action.changes.givenName !== undefined ||
-          action.changes.familyName !== undefined
-        ) {
-          payload.name = {
-            givenName:
-              (action.changes.givenName as string) ?? action.member.givenName,
-            familyName:
-              (action.changes.familyName as string) ?? action.member.familyName,
-          };
-        }
-
-        if (
-          action.changes.jobTitle !== undefined ||
-          action.changes.department !== undefined
-        ) {
-          payload.organizations = [
-            {
-              title: action.member.jobTitle,
-              department: action.member.department,
-              primary: true,
-            },
-          ];
-        }
-
-        if (action.changes.workPhone !== undefined) {
-          payload.phones = action.member.workPhone
-            ? [{ value: action.member.workPhone, type: "work" }]
-            : [];
-        }
-
-        if (action.changes.orgUnitPath !== undefined) {
-          payload.orgUnitPath = action.member.orgUnitPath;
-        }
-
-        if (action.changes.suspended !== undefined) {
-          payload.suspended = action.changes.suspended;
-        }
-
-        if (action.changes.externalId !== undefined) {
-          payload.externalIds = [
-            {
-              type: "custom",
-              customType: "justworks_id",
-              value: action.member.justworksId,
-            },
-          ];
-        }
-
-        await this.gws.updateUser(action.email, payload as UpdateUserPayload);
+        const f = googleFields(action.member);
+        const has = (key: string) => key in action.changes;
+        await this.gws.updateUser(action.email, {
+          ...((has("givenName") || has("familyName")) && { name: f.name }),
+          ...((has("jobTitle") || has("department")) && {
+            organizations: f.organizations,
+          }),
+          ...(has("workPhone") && { phones: f.phones }),
+          ...(has("orgUnitPath") && { orgUnitPath: f.orgUnitPath }),
+          ...(has("externalId") && { externalIds: f.externalIds }),
+          ...(has("suspended") && { suspended: false }),
+        });
         this.logger.info("Updated user", {
           email: action.email,
-          changes: action.changes,
+          changed: Object.keys(action.changes),
         });
         break;
       }
-      case "SUSPEND": {
+      case "SUSPEND":
         await this.gws.suspendUser(action.email);
         this.logger.info("Suspended user", {
           email: action.email,
           justworksId: action.justworksId,
         });
         break;
-      }
-      case "SKIP_PROTECTED": {
+      case "SKIP_PROTECTED":
         this.logger.info("Skipped protected user", {
           email: action.email,
           justworksId: action.justworksId,
-          reason: action.reason,
         });
         break;
-      }
-      case "NO_CHANGE": {
-        // Nothing to do
-        break;
-      }
     }
   }
 
-  /** Generate a random password for new accounts. */
-  private generatePassword(): string {
-    const chars =
-      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*";
-    const array = new Uint8Array(24);
-    crypto.getRandomValues(array);
-    return Array.from(array, (b) => chars[b % chars.length]).join("");
+  private inScope(member: JustworksMember): boolean {
+    const name = member.department?.name;
+    if (this.config.syncDepartments === "*") return true;
+    if (!name) return this.config.syncIncludeNoDepartment;
+    return this.config.syncDepartments.has(name.toLowerCase());
   }
 
-  /** Check if a department matches the sync filter. */
-  private matchesDepartmentFilter(departmentName?: string): boolean {
-    if (this.config.syncDepartments === "*") {
-      return true;
-    }
-
-    if (!departmentName) {
-      return this.config.syncIncludeNoDepartment;
-    }
-
-    const allowedDepts = this.config.syncDepartments
-      .split(",")
-      .map((d) => d.trim().toLowerCase());
-
-    return allowedDepts.includes(departmentName.toLowerCase());
-  }
-
-  /** Fetch protected group member emails, or return empty set if no group configured. */
+  /** Emails in the protected group; throws if the configured group doesn't exist. */
   private async fetchProtectedEmails(): Promise<Set<string>> {
-    if (!this.config.protectedGroup) {
-      return new Set<string>();
-    }
-    const protectedMembers = await this.gws.listGroupMembers(
-      this.config.protectedGroup,
-    );
-    const emails = new Set(protectedMembers.map((m) => m.email.toLowerCase()));
-    this.logger.info("Fetched protected group members", {
-      group: this.config.protectedGroup,
-      count: emails.size,
-    });
-    return emails;
-  }
-
-  /** Summarize actions into the result summary. */
-  private summarizeActions(result: SyncResult): void {
-    for (const action of result.actions) {
-      switch (action.type) {
-        case "CREATE":
-          result.summary.created++;
-          break;
-        case "UPDATE":
-          result.summary.updated++;
-          break;
-        case "SUSPEND":
-          result.summary.suspended++;
-          break;
-        case "SKIP_PROTECTED":
-          result.summary.skipped++;
-          break;
-        case "NO_CHANGE":
-          result.summary.unchanged++;
-          break;
-      }
-    }
-    result.summary.errored = result.errors.length;
+    if (!this.config.protectedGroup) return new Set();
+    const members = await this.gws.listGroupMembers(this.config.protectedGroup);
+    return new Set(members.map((m) => m.email.toLowerCase()));
   }
 }

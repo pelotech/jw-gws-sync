@@ -34,7 +34,10 @@ async function main(): Promise<void> {
     googleDomain: config.googleDomain,
     defaultOrgUnitPath: config.defaultOrgUnitPath,
     groupPrefix: config.groupPrefix,
-    syncDepartments: config.syncDepartments,
+    syncDepartments:
+      config.syncDepartments === "*"
+        ? "*"
+        : [...config.syncDepartments].join(","),
     port: config.port,
   });
 
@@ -139,7 +142,6 @@ async function main(): Promise<void> {
     syncOrchestrator,
     config.syncIntervalMinutes,
     logger,
-    { runImmediately: true },
   );
 
   // Graceful shutdown

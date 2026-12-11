@@ -42,7 +42,6 @@ function makeStubGws(existingEmails: string[] = []) {
     updateUser: () => Promise.resolve({} as GoogleUser),
     suspendUser: () => Promise.resolve(),
     createGroup: () => Promise.resolve({} as never),
-    deleteGroup: () => Promise.resolve(),
     addGroupMember: () => Promise.resolve(),
     removeGroupMember: () => Promise.resolve(),
   };

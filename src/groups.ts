@@ -47,17 +47,10 @@ export class GroupManager {
   }
 
   /**
-   * Sync all department groups based on the current set of canonical members.
-   *
-   * 1. Collect unique departments from members
-   * 2. Get existing managed groups
-   * 3. For each department:
-   *    a. Create group if it doesn't exist
-   *    b. Get current members of the group
-   *    c. Add members who should be in this department group but aren't
-   *    d. Remove members who are in the group but shouldn't be
-   * 4. For departments that no longer exist: leave groups as-is (don't delete)
-   * 5. Return GroupSyncResult
+   * Make each department's managed group hold exactly that department's
+   * members. Pass every in-scope member: anyone not passed is removed,
+   * including people added to a managed group by hand. Groups of departments
+   * that no longer exist are left as they are.
    */
   async syncGroups(
     members: CanonicalMember[],
@@ -65,13 +58,11 @@ export class GroupManager {
   ): Promise<GroupSyncResult> {
     const result: GroupSyncResult = {
       groupsCreated: [],
-      groupsDeleted: [],
       membersAdded: 0,
       membersRemoved: 0,
       errors: [],
     };
 
-    // Step 1: Collect unique departments and build department -> emails map
     const deptMembers = new Map<string, Set<string>>();
     for (const member of members) {
       if (!member.department) continue;
@@ -83,7 +74,6 @@ export class GroupManager {
       emails.add(member.primaryEmail.toLowerCase());
     }
 
-    // Step 2: Get existing managed groups
     const allGroups = await this.gws.listGroups();
     const managedGroups = new Map<string, string>(); // email -> name
     for (const group of allGroups) {
@@ -92,7 +82,6 @@ export class GroupManager {
       }
     }
 
-    // Step 3: Process each department
     for (const [department, expectedEmails] of deptMembers) {
       const groupEmail = GroupManager.groupEmail(
         this.config.groupPrefix,
@@ -105,8 +94,8 @@ export class GroupManager {
       );
 
       try {
-        // Step 3a: Create group if it doesn't exist
-        if (!managedGroups.has(groupEmail.toLowerCase())) {
+        const exists = managedGroups.has(groupEmail.toLowerCase());
+        if (!exists) {
           if (dryRun) {
             this.logger.info("[DRY RUN] Would create group", {
               groupEmail,
@@ -123,22 +112,14 @@ export class GroupManager {
           result.groupsCreated.push(groupEmail);
         }
 
-        // Step 3b: Get current members of the group
-        let currentMembers: Set<string>;
-        if (dryRun && !managedGroups.has(groupEmail.toLowerCase())) {
-          // Group doesn't exist yet in dry run — no members
-          currentMembers = new Set();
-        } else if (managedGroups.has(groupEmail.toLowerCase())) {
-          const groupMembers = await this.gws.listGroupMembers(groupEmail);
-          currentMembers = new Set(
-            groupMembers.map((m) => m.email.toLowerCase()),
-          );
-        } else {
-          // Newly created group — no members yet
-          currentMembers = new Set();
-        }
+        const currentMembers = new Set(
+          exists
+            ? (await this.gws.listGroupMembers(groupEmail)).map((m) =>
+                m.email.toLowerCase(),
+              )
+            : [],
+        );
 
-        // Step 3c: Add missing members
         for (const email of expectedEmails) {
           if (!currentMembers.has(email)) {
             if (dryRun) {
@@ -154,7 +135,6 @@ export class GroupManager {
           }
         }
 
-        // Step 3d: Remove members who shouldn't be in this group
         for (const email of currentMembers) {
           if (!expectedEmails.has(email)) {
             if (dryRun) {

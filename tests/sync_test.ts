@@ -1,0 +1,388 @@
+/** SyncOrchestrator against in-memory Justworks and Google fakes. */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { GoogleWorkspaceClient } from "../src/clients/google.ts";
+import { HttpError } from "../src/clients/http.ts";
+import type { JustworksReadClient } from "../src/clients/types.ts";
+import type { Config } from "../src/config.ts";
+import { EmailGenerator } from "../src/email.ts";
+import { GroupManager } from "../src/groups.ts";
+import { SyncOrchestrator } from "../src/sync.ts";
+import type { GoogleUser } from "../src/types/google.ts";
+import type { JustworksMember } from "../src/types/justworks.ts";
+
+const silent = { info() {}, warn() {}, error() {} };
+const ENG_GROUP = "justworks-engineering@example.com";
+
+const baseConfig = {
+  dryRun: false,
+  maxDeletesPerSync: 10,
+  rateLimitDelayMs: 0,
+  defaultOrgUnitPath: "/",
+  syncDepartments: "*",
+  syncIncludeNoDepartment: true,
+  protectedGroup: "",
+  groupPrefix: "justworks",
+  googleDomain: "example.com",
+} as Config;
+
+function jwMember(
+  id: string,
+  over: Partial<JustworksMember> = {},
+): JustworksMember {
+  return {
+    id,
+    given_name: "Ann",
+    family_name: id,
+    emails: [],
+    phones: [],
+    department: { id: "d1", name: "Engineering" },
+    employment_start_date: "2024-01-01",
+    employment_status: "ACTIVE",
+    ...over,
+  } as JustworksMember;
+}
+
+/** A Google user in sync with jwMember(jwId) unless overridden. */
+function googleUser(
+  email: string,
+  jwId?: string,
+  over: Partial<GoogleUser> = {},
+): GoogleUser {
+  return {
+    primaryEmail: email,
+    name: { givenName: "Ann", familyName: jwId ?? "x" },
+    suspended: false,
+    orgUnitPath: "/",
+    organizations: [{ department: "Engineering", primary: true }],
+    externalIds: jwId
+      ? [{ type: "custom", customType: "justworks_id", value: jwId }]
+      : undefined,
+    ...over,
+  };
+}
+
+interface Call {
+  method: string;
+  args: unknown[];
+}
+
+/** Fake Google: `groups` maps managed group email -> member emails. */
+function setup(opts: {
+  members: JustworksMember[];
+  users: GoogleUser[];
+  groups?: Record<string, string[]>;
+  config?: Partial<Config>;
+  listUsers?: () => Promise<GoogleUser[]>;
+  onGetMember?: () => void;
+}) {
+  const config = { ...baseConfig, ...opts.config } as Config;
+  const groups = opts.groups ?? {};
+  const calls: Call[] = [];
+  const record =
+    (method: string) =>
+    async (...args: unknown[]) => {
+      calls.push({ method, args });
+    };
+  const gws = {
+    listUsers: opts.listUsers ?? (async () => opts.users),
+    getUser: async (email: string) =>
+      opts.users.find((u) => u.primaryEmail === email) ?? null,
+    createUser: record("createUser"),
+    updateUser: record("updateUser"),
+    suspendUser: record("suspendUser"),
+    listGroups: async () =>
+      Object.keys(groups).map((email) => ({
+        email,
+        name: email,
+        description: "Managed by jw-gws-sync.",
+      })),
+    listGroupMembers: async (group: string) => {
+      if (!(group in groups)) {
+        throw new HttpError("Google API", 404, "Not Found", "");
+      }
+      return groups[group].map((email) => ({ email, role: "MEMBER" }));
+    },
+    createGroup: record("createGroup"),
+    addGroupMember: record("addGroupMember"),
+    removeGroupMember: record("removeGroupMember"),
+  } as unknown as GoogleWorkspaceClient;
+  const jw = {
+    listCurrentMembers: async () => opts.members,
+    getMember: async (id: string) => {
+      opts.onGetMember?.();
+      const m = opts.members.find((x) => x.id === id);
+      if (!m) throw new Error(`no member ${id}`);
+      return m;
+    },
+  } as JustworksReadClient;
+  const sync = new SyncOrchestrator(
+    jw,
+    gws,
+    new EmailGenerator("example.com", gws, silent),
+    new GroupManager(gws, config, silent),
+    config,
+    silent,
+  );
+  const methods = () => calls.map((c) => c.method);
+  return { sync, calls, methods };
+}
+
+test("A1: a webhook leaves the rest of the department group alone", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("a"), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.b@example.com", "b"),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com", "ann.b@example.com"] },
+  });
+  await sync.syncMember("a");
+  assert.deepEqual(methods(), []);
+});
+
+test("A2: a terminated member's linked account is suspended", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("t", { employment_status: "TERMINATED" })],
+    users: [googleUser("ann.t@example.com", "t")],
+  });
+  const action = await sync.syncMember("t");
+  assert.equal(action.type, "SUSPEND");
+  assert.deepEqual(calls, [
+    { method: "suspendUser", args: ["ann.t@example.com"] },
+  ]);
+});
+
+test("A2: a terminated member without an account gets none", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("t", { employment_status: "TERMINATED" })],
+    users: [],
+  });
+  assert.equal((await sync.syncMember("t")).type, "NO_CHANGE");
+  assert.deepEqual(methods(), []);
+});
+
+test("A2: a protected terminated member is skipped, not suspended", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("t", { employment_status: "TERMINATED" })],
+    users: [googleUser("ann.t@example.com", "t")],
+    groups: { "admins@example.com": ["ann.t@example.com"] },
+    config: { protectedGroup: "admins@example.com" },
+  });
+  assert.equal((await sync.syncMember("t")).type, "SKIP_PROTECTED");
+  assert.deepEqual(methods(), []);
+});
+
+test("on leave: kept in a full sync, and a suspended account stays as it is", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("l", { employment_status: "ON_LEAVE" })],
+    users: [googleUser("ann.l@example.com", "l", { suspended: true })],
+  });
+  const result = await sync.fullSync();
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(
+    methods().filter((m) => m !== "createGroup" && m !== "addGroupMember"),
+    [],
+  );
+});
+
+test("A3: a missing protected group fails the sync before any suspension", async () => {
+  const { sync, methods } = setup({
+    members: [],
+    users: [googleUser("gone@example.com", "g")],
+    config: { protectedGroup: "admins@example.com" },
+  });
+  const result = await sync.fullSync();
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0].error, /404/);
+  assert.deepEqual(methods(), []);
+});
+
+test("A4: a linked member without a work email keeps their Google address", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("a")],
+    users: [googleUser("ann.a@example.com", "a")],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  const result = await sync.fullSync();
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(methods(), []);
+  assert.equal(result.summary.unchanged, 1);
+});
+
+test("A5: a job title cleared in Justworks is cleared in Google", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a")],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        organizations: [
+          { title: "Engineer", department: "Engineering", primary: true },
+        ],
+      }),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await sync.fullSync();
+  assert.deepEqual(calls, [
+    {
+      method: "updateUser",
+      args: [
+        "ann.a@example.com",
+        {
+          organizations: [
+            { title: undefined, department: "Engineering", primary: true },
+          ],
+        },
+      ],
+    },
+  ]);
+});
+
+test("A6: a webhook sync waits for a running full sync", async () => {
+  const events: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const users = [googleUser("ann.a@example.com", "a")];
+  let first = true;
+  const { sync } = setup({
+    members: [jwMember("a")],
+    users,
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+    listUsers: async () => {
+      if (first) {
+        first = false;
+        await gate;
+        events.push("full sync listed users");
+      }
+      return users;
+    },
+    onGetMember: () => events.push("webhook fetched member"),
+  });
+  const full = sync.fullSync();
+  const webhook = sync.syncMember("a");
+  await new Promise((r) => setTimeout(r, 10));
+  release();
+  await Promise.all([full, webhook]);
+  assert.deepEqual(events, [
+    "full sync listed users",
+    "webhook fetched member",
+  ]);
+});
+
+test("circuit breaker: too many suspensions changes nothing", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("new")],
+    users: [googleUser("x@example.com", "x"), googleUser("y@example.com", "y")],
+    config: { maxDeletesPerSync: 1 },
+  });
+  const result = await sync.fullSync();
+  assert.match(result.errors[0].error, /Circuit breaker/);
+  assert.deepEqual(methods(), []);
+});
+
+test("suspends a linked user missing from Justworks; skips protected and unlinked users", async () => {
+  const { sync, calls, methods } = setup({
+    members: [],
+    users: [
+      googleUser("gone@example.com", "g"),
+      googleUser("admin@example.com", "p"),
+      googleUser("manual@example.com"),
+    ],
+    groups: { "admins@example.com": ["admin@example.com"] },
+    config: { protectedGroup: "admins@example.com" },
+  });
+  const result = await sync.fullSync();
+  assert.deepEqual(methods(), ["suspendUser"]);
+  assert.deepEqual(calls[0].args, ["gone@example.com"]);
+  assert.equal(result.summary.skipped, 1);
+});
+
+test("dry run: no changes from a full sync or a webhook", async () => {
+  const { sync, methods } = setup({
+    members: [
+      jwMember("new"),
+      jwMember("t", { employment_status: "TERMINATED" }),
+    ],
+    users: [
+      googleUser("gone@example.com", "g"),
+      googleUser("ann.t@example.com", "t"),
+      googleUser("old@example.com", "x", { suspended: true }),
+    ],
+    config: { dryRun: true },
+  });
+  const result = await sync.fullSync();
+  assert.ok(result.summary.created > 0 && result.summary.suspended > 0);
+  await sync.syncMember("t");
+  await sync.syncMember("new");
+  assert.deepEqual(methods(), []);
+});
+
+test("create: stamps the justworks_id and forces a password change", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("n", {
+        given_name: "Nia",
+        family_name: "Ng",
+        job_title: "SRE",
+        phones: [{ type: "WORK", number: "555" }],
+      }),
+    ],
+    users: [],
+  });
+  await sync.fullSync();
+  const create = calls.find((c) => c.method === "createUser");
+  const payload = create?.args[0] as Record<string, unknown>;
+  assert.equal(payload.primaryEmail, "nia.ng@example.com");
+  assert.equal(payload.changePasswordAtNextLogin, true);
+  assert.equal(String(payload.password).length, 24);
+  assert.deepEqual(payload.externalIds, [
+    { type: "custom", customType: "justworks_id", value: "n" },
+  ]);
+  assert.deepEqual(payload.phones, [{ value: "555", type: "work" }]);
+  assert.deepEqual(payload.organizations, [
+    { title: "SRE", department: "Engineering", primary: true },
+  ]);
+});
+
+test("update: an active member suspended in Google is unsuspended", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a")],
+    users: [googleUser("ann.a@example.com", "a", { suspended: true })],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await sync.fullSync();
+  assert.deepEqual(calls, [
+    {
+      method: "updateUser",
+      args: ["ann.a@example.com", { suspended: false }],
+    },
+  ]);
+});
+
+test("groups: a full sync adds missing and removes extra members", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a"), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.b@example.com", "b"),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com", "stray@example.com"] },
+  });
+  await sync.fullSync();
+  assert.deepEqual(calls, [
+    { method: "addGroupMember", args: [ENG_GROUP, "ann.b@example.com"] },
+    { method: "removeGroupMember", args: [ENG_GROUP, "stray@example.com"] },
+  ]);
+});
+
+test("groups: a department without a group gets one", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("a")],
+    users: [googleUser("ann.a@example.com", "a")],
+  });
+  await sync.fullSync();
+  assert.deepEqual(methods(), ["createGroup", "addGroupMember"]);
+});

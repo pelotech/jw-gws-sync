@@ -4,22 +4,34 @@ export interface CanonicalMember {
   justworksId: string;
   givenName: string;
   familyName: string;
-  preferredName?: string;
   primaryEmail: string;
   workPhone?: string;
   jobTitle?: string;
   department?: string;
-  managerId?: string;
   orgUnitPath: string;
+  /** ACTIVE in Justworks; on-leave members are synced but not unsuspended. */
   isActive: boolean;
 }
+
+/** Fields that differ from Google. A key that is present with an undefined value clears that field. */
+export type UserChanges = Partial<
+  Pick<
+    CanonicalMember,
+    | "givenName"
+    | "familyName"
+    | "jobTitle"
+    | "department"
+    | "workPhone"
+    | "orgUnitPath"
+  >
+> & { suspended?: false; externalId?: string };
 
 export type SyncAction =
   | { type: "CREATE"; member: CanonicalMember }
   | {
       type: "UPDATE";
       email: string;
-      changes: Record<string, unknown>;
+      changes: UserChanges;
       member: CanonicalMember;
     }
   | { type: "SUSPEND"; email: string; justworksId: string }
@@ -32,9 +44,9 @@ export type SyncAction =
   | { type: "NO_CHANGE"; email: string };
 
 export interface SyncError {
-  action: SyncAction;
+  /** Absent when the whole run failed rather than one action. */
+  action?: SyncAction;
   error: string;
-  retryable: boolean;
 }
 
 export interface SyncResult {
@@ -49,12 +61,10 @@ export interface SyncResult {
     errored: number;
   };
   dryRun: boolean;
-  timestamp: string;
 }
 
 export interface GroupSyncResult {
   groupsCreated: string[];
-  groupsDeleted: string[];
   membersAdded: number;
   membersRemoved: number;
   errors: string[];

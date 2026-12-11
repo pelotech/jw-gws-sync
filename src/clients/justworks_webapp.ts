@@ -12,10 +12,8 @@
 
 import type { Logger } from "../logger.ts";
 import type { JustworksMember } from "../types/justworks.ts";
+import { fetchWithRetry, httpError } from "./http.ts";
 import type { JustworksReadClient } from "./types.ts";
-
-const MAX_RETRIES = 3;
-const DEFAULT_INITIAL_BACKOFF_MS = 1000;
 
 export interface WebappSessionValues {
   cookie: string;
@@ -34,10 +32,6 @@ export interface JustworksWebappClientOptions {
   baseUrl: string;
   sessionProvider: WebappSessionProvider;
   logger: Logger;
-  /** Injectable for testing. Defaults to global fetch. */
-  fetcher?: typeof fetch;
-  /** Initial backoff for 5xx retries. Overridable for tests. */
-  initialBackoffMs?: number;
 }
 
 /** Thrown when the session cookie/CSRF token is no longer valid (401/403). */
@@ -62,35 +56,36 @@ export class JustworksWebappClient implements JustworksReadClient {
   private readonly baseUrl: string;
   private readonly sessionProvider: WebappSessionProvider;
   private readonly logger: Logger;
-  private readonly fetcher: typeof fetch;
-  private readonly initialBackoffMs: number;
 
   constructor(opts: JustworksWebappClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
     this.sessionProvider = opts.sessionProvider;
     this.logger = opts.logger;
-    this.fetcher = opts.fetcher ?? fetch;
-    this.initialBackoffMs = opts.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
   }
 
-  async listActiveMembers(): Promise<JustworksMember[]> {
+  async listCurrentMembers(): Promise<JustworksMember[]> {
     // The webapp directory endpoint returns a slim list. We fetch the full
     // admin-details per member so the mapper can produce a complete record.
     const listBody = await this.apiRequest<{
       members: Array<{ member_id: string; member_status?: string }>;
     }>("/data/manage-people");
 
-    const activeIds = listBody.members
-      .filter((m) => m.member_status === "active")
+    // shortcut: on-leave is matched by "leave" in member_status; the exact
+    // webapp value is unconfirmed (only "active" and "" seen in captures).
+    const currentIds = listBody.members
+      .filter(
+        (m) =>
+          m.member_status === "active" || /leave/i.test(m.member_status ?? ""),
+      )
       .map((m) => m.member_id);
 
     this.logger.info("Fetched webapp member directory", {
       total: listBody.members.length,
-      active: activeIds.length,
+      current: currentIds.length,
     });
 
     const members: JustworksMember[] = [];
-    for (const id of activeIds) {
+    for (const id of currentIds) {
       members.push(await this.getMember(id));
     }
     return members;
@@ -98,78 +93,39 @@ export class JustworksWebappClient implements JustworksReadClient {
 
   async getMember(id: string): Promise<JustworksMember> {
     const raw = await this.apiRequest<Record<string, unknown>>(
-      `/data/members/${id}/admin-details`,
+      `/data/members/${encodeURIComponent(id)}/admin-details`,
     );
     return this.toJustworksMember(raw);
   }
 
-  /** Fetch wrapper: auth headers, retry on 429/5xx, surface session/bot errors. */
+  /** GET with session headers; surfaces session-expired and bot-check responses as typed errors. */
   private async apiRequest<T>(path: string): Promise<T> {
-    const url = `${this.baseUrl}${path}`;
     const session = await this.sessionProvider();
     if (session === null) {
       throw new JustworksSessionExpiredError(
         "No webapp session available — bootstrap via /webapp-session",
       );
     }
-
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      const response = await this.fetcher(url, {
-        headers: this.authHeaders(session),
-      });
-
-      if (response.status === 401 || response.status === 403) {
-        await response.text();
-        throw new JustworksSessionExpiredError(
-          `Justworks ${response.status} on ${path} — refresh cookie + CSRF`,
-        );
-      }
-
-      const contentType = response.headers.get("content-type") ?? "";
-      if (response.ok && contentType.includes("text/html")) {
-        await response.text();
-        throw new JustworksBotCheckError(
-          `Justworks returned HTML on ${path} — likely Cloudflare bot-check`,
-        );
-      }
-
-      if (response.ok) {
-        return (await response.json()) as T;
-      }
-
-      const isRetryable = response.status === 429 || response.status >= 500;
-      if (!isRetryable || attempt === MAX_RETRIES) {
-        const text = await response.text();
-        throw new Error(
-          `Justworks webapp error: ${response.status} ${response.statusText} — ${text}`,
-        );
-      }
-
-      let delayMs = this.initialBackoffMs * 2 ** attempt;
-      if (response.status === 429) {
-        const retryAfter = response.headers.get("Retry-After");
-        if (retryAfter !== null) {
-          const retryAfterMs = parseInt(retryAfter, 10) * 1000;
-          if (!Number.isNaN(retryAfterMs) && retryAfterMs >= 0) {
-            delayMs = retryAfterMs;
-          }
-        }
-      }
-
-      this.logger.warn("Retrying Justworks webapp request", {
-        path,
-        status: response.status,
-        attempt: attempt + 1,
-        delayMs,
-      });
-
-      await response.text();
-      if (delayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
+    const response = await fetchWithRetry(
+      `${this.baseUrl}${path}`,
+      { headers: this.authHeaders(session) },
+      this.logger,
+      "Justworks webapp",
+    );
+    if (response.status === 401 || response.status === 403) {
+      await response.body?.cancel();
+      throw new JustworksSessionExpiredError(
+        `Justworks ${response.status} on ${path} — refresh cookie + CSRF`,
+      );
     }
-
-    throw new Error("Exhausted retries");
+    if (!response.ok) throw await httpError("Justworks webapp", response);
+    if (response.headers.get("content-type")?.includes("text/html")) {
+      await response.body?.cancel();
+      throw new JustworksBotCheckError(
+        `Justworks returned HTML on ${path} — likely Cloudflare bot-check`,
+      );
+    }
+    return (await response.json()) as T;
   }
 
   private authHeaders(session: WebappSessionValues): Record<string, string> {

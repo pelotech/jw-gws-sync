@@ -59,7 +59,7 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
     rateLimitDelayMs: 0,
     defaultOrgUnitPath: "/",
     groupPrefix: "justworks",
-    syncDepartments: "*",
+    syncDepartments: "*" as const,
     syncIncludeNoDepartment: true,
     protectedGroup: "",
     webhookSecret: "test-secret-123",

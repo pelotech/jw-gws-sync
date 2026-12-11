@@ -43,7 +43,15 @@ const configSchema = z
     rateLimitDelayMs: z.coerce.number().int().nonnegative().default(100),
     defaultOrgUnitPath: z.string().default("/"),
     groupPrefix: z.string().default("justworks"),
-    syncDepartments: z.string().default("*"),
+    // "*" or a comma-separated, case-insensitive list of department names
+    syncDepartments: z
+      .string()
+      .default("*")
+      .transform((v) =>
+        v.trim() === "*"
+          ? ("*" as const)
+          : new Set(v.split(",").map((d) => d.trim().toLowerCase())),
+      ),
     syncIncludeNoDepartment: z
       .enum(["true", "false"])
       .default("true")
