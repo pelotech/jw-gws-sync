@@ -36,6 +36,8 @@ export interface JustworksWebappClientOptions {
   saveCookie?: (cookie: string) => Promise<void>;
   /** Signs in again and stores the new session; false when that isn't possible. */
   reauthenticate?: () => Promise<boolean>;
+  /** Contractors are synced only with an address on this domain in their Justworks notes. */
+  emailDomain?: string;
   logger: Logger;
 }
 
@@ -54,6 +56,7 @@ export class JustworksWebappClient implements JustworksReadClient {
   private readonly sessionProvider: WebappSessionProvider;
   private readonly saveCookie?: (cookie: string) => Promise<void>;
   private readonly reauthenticate?: () => Promise<boolean>;
+  private readonly emailDomain?: string;
   /** The sign-in in progress, shared by every request that needs it. */
   private signingIn?: Promise<boolean>;
   private readonly logger: Logger;
@@ -63,30 +66,70 @@ export class JustworksWebappClient implements JustworksReadClient {
     this.sessionProvider = opts.sessionProvider;
     this.saveCookie = opts.saveCookie;
     this.reauthenticate = opts.reauthenticate;
+    this.emailDomain = opts.emailDomain;
     this.logger = opts.logger;
   }
 
   async listCurrentMembers(): Promise<JustworksMember[]> {
     // The directory is a slim list grouped by kind; fetch admin-details per
-    // member for a complete record. Only employees are synced: contractors
-    // have no work email yet, and third-party admins aren't staff.
-    const directory = await this.apiRequest<{ employees?: DirectoryGroup }>(
+    // member for a complete record. Employees and contractors are synced;
+    // third-party admins aren't staff.
+    const directory = await this.apiRequest<{
+      employees?: DirectoryGroup;
+      contractors?: DirectoryGroup;
+    }>(
       (session) =>
         `/data/companies/${encodeURIComponent(session.companyId)}/manage-people`,
     );
-    const currentIds = (directory.employees?.departments ?? []).flatMap((d) =>
-      (d.members ?? []).map((m) => m.member_id),
-    );
+    const ids = (group?: DirectoryGroup) =>
+      (group?.departments ?? []).flatMap((d) =>
+        (d.members ?? []).map((m) => m.member_id),
+      );
+    const employeeIds = ids(directory.employees);
+    const contractorIds = this.emailDomain ? ids(directory.contractors) : [];
 
     this.logger.info("Fetched webapp member directory", {
-      employees: currentIds.length,
+      employees: employeeIds.length,
+      contractors: contractorIds.length,
     });
 
     const members: JustworksMember[] = [];
-    for (const id of currentIds) {
+    for (const id of employeeIds) {
       members.push(await this.getMember(id));
     }
+    for (const id of contractorIds) {
+      const contractor = await this.getContractor(id);
+      if (contractor) members.push(contractor);
+    }
     return members;
+  }
+
+  /** A contractor has no work email in Justworks: it's the first address on the domain in their notes. */
+  private async getContractor(id: string): Promise<JustworksMember | null> {
+    const { admin_notes } = await this.apiRequest<{
+      admin_notes?: { value?: string }[];
+    }>(`/data/members/${encodeURIComponent(id)}/admin-notes`);
+    const domain = (this.emailDomain ?? "").replace(/[.\\]/g, "\\$&");
+    const address = (admin_notes ?? [])
+      .map(
+        (n) => n.value?.match(new RegExp(`[\\w.+-]+@${domain}\\b`, "i"))?.[0],
+      )
+      .find(Boolean);
+    const member = await this.getMember(id);
+    if (!address) {
+      this.logger.warn("Contractor skipped: no work email in their notes", {
+        justworksId: id,
+        name: `${member.given_name} ${member.family_name}`,
+      });
+      return null;
+    }
+    return {
+      ...member,
+      emails: [
+        { type: "WORK", address: address.toLowerCase() },
+        ...member.emails.filter((e) => e.type !== "WORK"),
+      ],
+    };
   }
 
   async getMember(id: string): Promise<JustworksMember> {

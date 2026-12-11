@@ -496,3 +496,53 @@ test("a first directory read with no stored session signs in and uses the new co
     "https://api.payroll.justworks.com/data/companies/company_1/manage-people",
   ]);
 });
+
+test("listCurrentMembers: a contractor is synced with the work email from their notes; one without is skipped", async (t) => {
+  const warnings: unknown[] = [];
+  const group = (...ids: string[]) => ({
+    count: ids.length,
+    departments: [
+      { name: "Eng", members: ids.map((member_id) => ({ member_id })) },
+    ],
+  });
+  const notes: Record<string, { value: string }[]> = {
+    c1: [{ value: "met at a conference" }, { value: " Ana.Lima@Example.com " }],
+    c2: [{ value: "personal: ana@gmail.com" }],
+  };
+  t.mock.method(globalThis, "fetch", (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/manage-people")) {
+      return Promise.resolve(
+        jsonResponse({
+          employees: group("m1"),
+          contractors: group("c1", "c2"),
+        }),
+      );
+    }
+    const [, id, path] = url.match(/members\/(\w+)\/([\w-]+)/) ?? [];
+    if (path === "admin-notes") {
+      return Promise.resolve(jsonResponse({ admin_notes: notes[id] ?? [] }));
+    }
+    return Promise.resolve(
+      jsonResponse(stubAdminDetails({ member_id: id, email_work: "" })),
+    );
+  });
+
+  const client = new JustworksWebappClient({
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
+    emailDomain: "example.com",
+    logger: { ...silentLogger, warn: (msg: string) => warnings.push(msg) },
+  });
+  const members = await client.listCurrentMembers();
+
+  assert.deepStrictEqual(
+    members.map((m) => m.id),
+    ["m1", "c1"],
+  );
+  assert.deepStrictEqual(
+    members[1].emails.find((e) => e.type === "WORK")?.address,
+    "ana.lima@example.com",
+  );
+  assert.equal(warnings.length, 1);
+});

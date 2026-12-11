@@ -50,8 +50,13 @@ If sign-in fails with "Justworks sign-in page refused (bot check?)", Cloudflare
 challenged the service. It doesn't try to get past that; try again later, and
 if it keeps happening, ask Justworks about the service's address.
 
-Only Justworks **employees** are synced. Contractors aren't yet (they have no
-work email in Justworks), and third-party admins never are.
+Justworks **employees** and **contractors** are synced; third-party admins
+never are. Justworks has no work email for a contractor, so add a note to their
+Justworks profile (**Notes**) containing their address on `EMAIL_DOMAIN`, e.g.
+`ana@example.com`; the first such address in their notes is used. A contractor
+without one is skipped and logged (`Contractor skipped: no work email in their
+notes`). Removing the note later suspends their account, like a departure.
+Contractors are synced in webapp mode only.
 
 ## Connecting to Justworks (partner mode)
 
@@ -164,8 +169,7 @@ fails loudly instead of writing.
   breaker triggered`. This guards against a Justworks outage that returns an
   empty roster. Find the cause before raising the limit.
 - **`PROTECTED_GROUP`**: members of this Google Group are never suspended. Use
-  it for contractors, service accounts and anyone who isn't on the Justworks
-  roster. If the group doesn't exist, the sync fails rather than running
+  it for service accounts and anyone who isn't on the Justworks roster. If the group doesn't exist, the sync fails rather than running
   unprotected.
 - **`GOOGLE_ADMIN_EMAIL`**: every address in the list is protected the same
   way, and never removed from a department group.

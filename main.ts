@@ -84,6 +84,7 @@ async function main(): Promise<void> {
         if (current) await store.save({ ...current, cookie });
       },
       reauthenticate: () => signInUnattended(login, store, logger),
+      emailDomain: config.emailDomain,
       logger,
     });
     modeRoutes = (sync) => [
