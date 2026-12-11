@@ -12,6 +12,17 @@ service:
   # -- Service port
   port: 8080
 
+ingress:
+  # -- Serve the admin page over HTTPS; set `ADMIN_PASSWORD` in the Secret first
+  enabled: false
+  # -- Ingress class
+  className: nginx
+  # -- Hostname, e.g. `jw-gws-sync.pelo.tech`; the certificate goes in the `<host>-tls` Secret
+  host: ""
+  # -- Ingress annotations; cert-manager issues the certificate
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+
 # -- Container resources
 resources:
   requests:

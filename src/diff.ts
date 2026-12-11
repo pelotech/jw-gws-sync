@@ -173,7 +173,7 @@ export function computeSyncActions(
             type: "SKIP_PROTECTED",
             email: user.primaryEmail,
             justworksId: id,
-            reason: "Member in protected group",
+            reason: "Admin or protected group member",
           }
         : { type: "SUSPEND", email: user.primaryEmail, justworksId: id },
     );

@@ -6,6 +6,14 @@
 
 Justworks to Google Workspace sync service
 
+## Secret
+
+Credentials come from an existing Secret (`secretName`), loaded as environment
+variables. In webapp mode it holds `JW_WEB_USERNAME`, `JW_WEB_PASSWORD`,
+`ADMIN_PASSWORD` (the admin page's login), optionally `JW_WEB_TOTP_SECRET`, and
+the Google keys. See [Kubernetes Secret](../../docs/deployment.md#kubernetes-secret)
+for both modes.
+
 ## Values
 
 | Key | Type | Default | Description |
@@ -14,6 +22,10 @@ Justworks to Google Workspace sync service
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | image.repository | string | `"ghcr.io/pelotech/jw-gws-sync"` | Image repository |
 | image.tag | string | `""` | Image tag; defaults to the chart's release tag (`v<appVersion>`) |
+| ingress.annotations | object | `{"cert-manager.io/cluster-issuer":"letsencrypt"}` | Ingress annotations; cert-manager issues the certificate |
+| ingress.className | string | `"nginx"` | Ingress class |
+| ingress.enabled | bool | `false` | Serve the admin page over HTTPS; set `ADMIN_PASSWORD` in the Secret first |
+| ingress.host | string | `""` | Hostname, e.g. `jw-gws-sync.pelo.tech`; the certificate goes in the `<host>-tls` Secret |
 | persistence.size | string | `"1Gi"` | Size of the /data volume (OAuth tokens, webapp session) |
 | persistence.storageClass | string | `""` | Storage class; empty uses the cluster default |
 | resources | object | `{"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"100m","memory":"128Mi"}}` | Container resources |

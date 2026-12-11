@@ -1,4 +1,4 @@
-/** Shared shell for the small admin pages (OAuth connect, webapp session) */
+/** The admin page shell, shared by both client modes */
 
 export function escapeHtml(s: string): string {
   return s
@@ -22,46 +22,129 @@ export function redirectWith(
   return redirect(`${path}?${new URLSearchParams({ [kind]: message })}`);
 }
 
-/** An HTML page; `?success=` / `?error=` in `query` become banners. `body` must already be escaped. */
-export function htmlPage(
-  title: string,
-  query: URLSearchParams,
-  body: string,
-): Response {
-  const banner = (kind: "success" | "error") => {
-    const text = query.get(kind);
-    return text ? `<div class="msg ${kind}">${escapeHtml(text)}</div>` : "";
-  };
+export interface AdminPageOptions {
+  /** `?success=` / `?error=` become a banner. */
+  query: URLSearchParams;
+  mode: "partner" | "webapp";
+  dryRun: boolean;
+  /** Whether the service can read Justworks right now. */
+  connected: boolean;
+  /** One sentence on the connection, already escaped. */
+  status: string;
+  /** The actions for this mode, already escaped. */
+  body: string;
+  /** Stats, settings and log below the panel, already escaped. */
+  details?: string;
+}
+
+const FONTS =
+  "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Red+Hat+Display:wght@500;700&display=swap";
+
+/** The admin page: the Justworks to Google link, its status and the actions for this mode. */
+export function adminPage(o: AdminPageOptions): Response {
+  const banner = (["success", "error"] as const)
+    .map((kind) => {
+      const text = o.query.get(kind);
+      return text
+        ? `<p class="banner ${kind}" role="${kind === "error" ? "alert" : "status"}">${escapeHtml(text)}</p>`
+        : "";
+    })
+    .join("");
+  const mode = o.mode === "webapp" ? "Webapp sign-in" : "Partner API";
+  const run = o.dryRun
+    ? "Dry run: changes are only logged"
+    : "Live: changes are written to Google";
   return new Response(
     `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(title)}</title>
+  <title>Justworks to Google Workspace sync</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="${FONTS}">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f5f5; color: #333; padding: 2rem; }
-    .container { max-width: 560px; margin: 0 auto; background: #fff; border-radius: 8px; padding: 2rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-    h1 { font-size: 1.25rem; margin-bottom: 1rem; }
-    .msg, .status { padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1rem; font-size: 0.9rem; }
-    .msg.success, .status.ok { background: #e6f9e6; border: 1px solid #4caf50; }
-    .msg.error, .status.missing { background: #fce4e4; border: 1px solid #e53935; }
-    label { display: block; font-size: 0.85rem; font-weight: 600; margin: 0.75rem 0 0.25rem; }
-    input, textarea { width: 100%; padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; }
-    textarea { min-height: 5rem; resize: vertical; }
-    form { margin-top: 1rem; }
-    .btn { display: inline-block; padding: 0.6rem 1.2rem; border: none; border-radius: 6px; font-size: 0.9rem; cursor: pointer; text-decoration: none; color: #fff; background: #1976d2; }
-    .btn.danger { background: #e53935; }
-    .hint { font-size: 0.8rem; color: #666; margin-top: 1rem; line-height: 1.4; }
+    :root {
+      --sand: #f4f2ef; --cream: #faf8f5; --ink: #2f2f2f; --text: #434343;
+      --line: #d9d9d9; --blue: #00588b; --red: #a12a1f;
+      --display: "Red Hat Display", "Inter", system-ui, sans-serif;
+      --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--sand); color: var(--text); font: 400 1rem/1.55 var(--body); padding: 2.5rem 1.25rem 4rem; }
+    main { max-width: 48rem; margin: 0 auto; }
+    .brand { display: flex; align-items: center; gap: 0.5rem; font: 700 1.25rem/1 var(--display); color: var(--ink); letter-spacing: -0.01em; }
+    .bridge { display: flex; align-items: center; gap: 1rem; margin: 3.5rem 0 1rem; font: 700 clamp(1.5rem, 5vw, 2.25rem)/1.1 var(--display); color: var(--ink); letter-spacing: -0.02em; }
+    .link { flex: 1; min-width: 2rem; height: 0; border-top: 3px dashed var(--line); }
+    .connected .link { border-top: 3px solid var(--blue); }
+    .facts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 2rem; }
+    .fact { font-size: 0.8125rem; padding: 0.25rem 0.625rem; border: 1px solid var(--line); border-radius: 999px; background: var(--cream); }
+    .fact.live { border-color: var(--blue); color: var(--blue); }
+    .panel { background: var(--cream); border: 1px solid var(--line); border-radius: 8px; padding: 1.5rem; }
+    .status { color: var(--ink); font-weight: 500; }
+    .status::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; margin-right: 0.5rem; vertical-align: 0.1em; background: var(--line); }
+    .connected .status::before { background: var(--blue); }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
+    .banner { padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; border-left: 3px solid var(--blue); background: var(--cream); color: var(--ink); }
+    .banner.error { border-left-color: var(--red); }
+    .btn { font: 500 0.9375rem/1 var(--body); padding: 0.75rem 1.1rem; border-radius: 4px; border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; text-decoration: none; transition: background-color 0.2s, border-color 0.2s; }
+    .btn:hover { background: var(--blue); border-color: var(--blue); }
+    .btn.quiet { background: transparent; color: var(--ink); }
+    .btn.quiet:hover { background: transparent; border-color: var(--blue); color: var(--blue); }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    label { display: block; font-weight: 500; color: var(--ink); margin: 1rem 0 0.375rem; font-size: 0.9375rem; }
+    input, textarea { width: 100%; font: 400 0.9375rem/1.4 var(--body); color: var(--ink); padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+    input:focus, textarea:focus { border-color: var(--blue); outline: none; box-shadow: 0 0 0 3px rgb(0 88 139 / 0.15); }
+    .code { font: 500 1.5rem/1 var(--display); letter-spacing: 0.3em; width: 10ch; text-align: center; }
+    textarea { min-height: 6rem; resize: vertical; }
+    details { margin-top: 1.5rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+    summary { cursor: pointer; color: var(--ink); font-weight: 500; }
+    .note { font-size: 0.875rem; margin-top: 0.75rem; }
+    .details > * { margin-top: 2.5rem; }
+    .heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
+    .heading h2 { margin: 0; }
+    .heading .btn { padding: 0.5rem 0.9rem; font-size: 0.875rem; }
+    .wait, .busy .idle { display: none; }
+    .busy .wait { display: inline-flex; align-items: center; gap: 0.5rem; }
+    .busy .btn { pointer-events: none; color: var(--blue); border-color: var(--blue); }
+    .wait::before { content: ""; width: 0.8em; height: 0.8em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h2 { font: 700 1.25rem/1.2 var(--display); color: var(--ink); margin-bottom: 0.75rem; }
+    .details .note { margin: -0.25rem 0 0.75rem; }
+    .stats { display: flex; flex-wrap: wrap; background: var(--cream); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .stat { flex: 1 1 7.5rem; padding: 0.875rem 1rem; margin-left: -1px; border-left: 1px solid var(--line); font-size: 0.8125rem; }
+    .stat .n { display: block; font: 700 1.75rem/1.1 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+    .details details { border-top: 1px solid var(--line); }
+    .details summary { font: 700 1.25rem/1.2 var(--display); padding: 0.25rem 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.875rem; }
+    td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+    td:first-child { font-weight: 500; color: var(--ink); width: 45%; }
+    .log { list-style: none; padding: 0.75rem 0 0; max-height: 28rem; overflow-y: auto; font-size: 0.8125rem; line-height: 1.45; }
+    .log li { padding: 0.3rem 0 0.3rem 0.75rem; border-left: 3px solid transparent; overflow-wrap: anywhere; }
+    .log li.warn { border-left-color: #b7791f; }
+    .log li.error { border-left-color: var(--red); }
+    .log time { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+    .log .data { color: #6b6b6b; }
+    @media (max-width: 34rem) {
+      .bridge { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+      .link { flex: none; width: 0; height: 1.75rem; min-width: 0; border-top: 0; border-left: 3px dashed var(--line); margin-left: 0.5rem; }
+      .connected .link { border-top: 0; border-left: 3px solid var(--blue); }
+    }
+    @media (prefers-reduced-motion: reduce) { .btn { transition: none; } .wait::before { animation: none; } }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>${escapeHtml(title)}</h1>
-    ${banner("success")}${banner("error")}
-    ${body}
-  </div>
+  <main class="${o.connected ? "connected" : ""}">
+    <div class="brand"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><rect x="6" y="0" width="16" height="3" rx="1.5" fill="#00588b"/><rect x="3" y="5.5" width="16" height="3" rx="1.5" fill="#2f2f2f"/><rect x="0" y="11" width="16" height="3" rx="1.5" fill="#2f2f2f"/></svg>pelotech</div>
+    <h1 class="bridge"><span>Justworks</span><span class="link" aria-hidden="true"></span><span>Google Workspace</span></h1>
+    <div class="facts"><span class="fact">${mode}</span><span class="fact${o.dryRun ? "" : " live"}">${run}</span></div>
+    ${banner}
+    <section class="panel" aria-label="Justworks connection">
+      <p class="status">${o.status}</p>
+      ${o.body}
+    </section>
+    ${o.details ?? ""}
+  </main>
 </body>
 </html>`,
     { headers: { "Content-Type": "text/html; charset=utf-8" } },

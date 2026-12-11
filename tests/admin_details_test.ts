@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { adminDetails, createSyncNowRoute } from "../src/admin_details.ts";
+import { loadConfig } from "../src/config.ts";
+
+const config = loadConfig({
+  JW_CLIENT_MODE: "webapp",
+  JW_WEB_PASSWORD: "hunter2",
+  GOOGLE_SERVICE_ACCOUNT_JSON: '{"private_key":"KEY"}',
+  GOOGLE_ADMIN_EMAIL: "admin@example.com",
+  GOOGLE_DOMAIN: "example.com",
+  GOOGLE_CUSTOMER_ID: "C123",
+  EMAIL_DOMAIN: "example.com",
+});
+
+test("details: settings show every variable, secrets only as set or not", () => {
+  const html = adminDetails(config, undefined, []);
+  assert.match(html, /GOOGLE_DOMAIN/);
+  assert.match(html, /example\.com/);
+  assert.match(html, /JW_WEB_PASSWORD<\/td>\s*<td>set</);
+  assert.match(html, /JW_WEB_TOTP_SECRET<\/td>\s*<td>not set</);
+  assert.doesNotMatch(html, /hunter2|KEY/);
+});
+
+test("details: before the first sync it says so", () => {
+  assert.match(adminDetails(config, undefined, []), /No sync has run yet/);
+});
+
+test("details: the last run's numbers and the log are shown, escaped", () => {
+  const html = adminDetails(
+    config,
+    {
+      finishedAt: "2026-12-11T17:02:28.140Z",
+      durationMs: 9428,
+      result: {
+        actions: [],
+        errors: [],
+        dryRun: true,
+        summary: {
+          created: 0,
+          updated: 19,
+          suspended: 0,
+          skipped: 0,
+          unchanged: 0,
+          errored: 0,
+        },
+        counts: {
+          justworksFetched: 19,
+          justworksInScope: 18,
+          googleUsers: 27,
+          googleLinked: 17,
+          groupsCreated: 2,
+          groupMembersAdded: 19,
+          groupMembersRemoved: 0,
+        },
+      },
+    },
+    [
+      {
+        timestamp: "2026-12-11T17:02:28.140Z",
+        level: "warn",
+        message: "<b>hi</b>",
+        data: { x: 1 },
+      },
+    ],
+  );
+  for (const n of ["19", "18", "27", "17", "9.4 s"])
+    assert.match(html, new RegExp(n));
+  assert.match(html, /&lt;b&gt;hi&lt;\/b&gt;/);
+  assert.match(html, /&quot;x&quot;:1/);
+});
+
+test("details: a Sync now button posts to /sync and shows a spinner while it waits", () => {
+  const html = adminDetails(config, undefined, []);
+  assert.match(
+    html,
+    /<form method="POST" action="\/sync" onsubmit="[^"]*busy[^"]*">/,
+  );
+  assert.match(html, /Syncing…/);
+});
+
+test("sync now: runs a full sync and goes back to the page with its result", async () => {
+  let runs = 0;
+  const route = createSyncNowRoute({
+    fullSync: async () => {
+      runs++;
+      return {
+        actions: [],
+        errors: [{ error: "boom" }],
+        dryRun: true,
+        summary: {
+          created: 1,
+          updated: 2,
+          suspended: 0,
+          skipped: 0,
+          unchanged: 3,
+          errored: 1,
+        },
+      };
+    },
+  });
+  assert.equal(await route(new Request("http://localhost/sync")), null);
+  const res = await route(
+    new Request("http://localhost/sync", { method: "POST" }),
+  );
+  assert.equal(runs, 1);
+  const location = new URL(
+    res?.headers.get("location") ?? "",
+    "http://localhost",
+  );
+  assert.equal(location.pathname, "/");
+  assert.equal(
+    location.searchParams.get("error"),
+    "Sync finished with 1 error: boom",
+  );
+});

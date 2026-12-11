@@ -82,6 +82,19 @@ export interface SyncResult {
     errored: number;
   };
   dryRun: boolean;
+  /** What the run saw and did, for the admin page; absent if it failed before reading. */
+  counts?: SyncCounts;
+}
+
+export interface SyncCounts {
+  justworksFetched: number;
+  justworksInScope: number;
+  googleUsers: number;
+  /** Google users carrying a Justworks ID. */
+  googleLinked: number;
+  groupsCreated: number;
+  groupMembersAdded: number;
+  groupMembersRemoved: number;
 }
 
 export interface GroupSyncResult {

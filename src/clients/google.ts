@@ -61,7 +61,7 @@ export class GoogleWorkspaceClient {
       Buffer.from(JSON.stringify(o)).toString("base64url");
     const unsigned = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({
       iss: sa.client_email,
-      sub: this.config.googleAdminEmail,
+      sub: this.config.googleAdminEmail[0],
       scope: SCOPES,
       aud: TOKEN_URL,
       iat: now,

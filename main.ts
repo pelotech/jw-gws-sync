@@ -1,6 +1,8 @@
 /** Entrypoint: Justworks -> Google Workspace sync service */
 
 import { join } from "node:path";
+import { adminDetails, createSyncNowRoute } from "./src/admin_details.ts";
+import { createBasicAuth } from "./src/basic_auth.ts";
 import { GoogleWorkspaceClient } from "./src/clients/google.ts";
 import { JustworksPartnerClient } from "./src/clients/justworks.ts";
 import { JustworksWebappClient } from "./src/clients/justworks_webapp.ts";
@@ -8,14 +10,17 @@ import type { JustworksReadClient } from "./src/clients/types.ts";
 import { loadConfig } from "./src/config.ts";
 import { EmailGenerator } from "./src/email.ts";
 import { GroupManager } from "./src/groups.ts";
-import { logger } from "./src/logger.ts";
+import { logger, recentLogs } from "./src/logger.ts";
 import { createOAuthRoutes } from "./src/oauth/routes.ts";
 import { TokenStore } from "./src/oauth/store.ts";
 import { startScheduler } from "./src/scheduler.ts";
 import { type RouteHandler, startServer } from "./src/server.ts";
 import { SyncOrchestrator } from "./src/sync.ts";
 import { WebappLogin } from "./src/webapp/login.ts";
-import { createWebappSessionRoutes } from "./src/webapp/routes.ts";
+import {
+  createWebappSessionRoutes,
+  signInUnattended,
+} from "./src/webapp/routes.ts";
 import { WebappSessionStore } from "./src/webapp/store.ts";
 import { createWebhookHandler } from "./src/webhooks/handler.ts";
 
@@ -43,6 +48,8 @@ async function main(): Promise<void> {
   const gws = new GoogleWorkspaceClient(config, logger);
   let jw: JustworksReadClient;
   let modeRoutes: (sync: SyncOrchestrator) => RouteHandler[];
+  const details = (sync: SyncOrchestrator) => () =>
+    adminDetails(config, sync.lastRun, recentLogs());
   if (config.jwClientMode === "webapp") {
     logger.warn("Using Justworks webapp (bridge) mode", {
       note: "Webhooks are Partner-API-only; the scheduler is the only trigger.",
@@ -75,32 +82,20 @@ async function main(): Promise<void> {
         const current = await store.load();
         if (current) await store.save({ ...current, cookie });
       },
-      // Unattended re-sign-in needs the TOTP secret; otherwise an admin signs in from the page.
-      reauthenticate:
-        login && config.jwWebTotpSecret
-          ? async () => {
-              try {
-                const result = await login.start();
-                if (result.status !== "signed-in") return false;
-                await store.save(result.session);
-                return true;
-              } catch (error) {
-                logger.error("Justworks sign-in failed", {
-                  error: error instanceof Error ? error.message : String(error),
-                });
-                return false;
-              }
-            }
-          : undefined,
+      reauthenticate: login
+        ? () => signInUnattended(login, store, logger)
+        : undefined,
       logger,
     });
-    modeRoutes = () => [createWebappSessionRoutes(store, login)];
+    modeRoutes = (sync) => [
+      createWebappSessionRoutes(store, login, config.dryRun, details(sync)),
+    ];
   } else {
     const tokenStore = new TokenStore(join(config.dataDir, "jw-tokens.json"));
     jw = new JustworksPartnerClient(config, tokenStore, logger);
     modeRoutes = (sync) => [
       createWebhookHandler(sync, config, logger),
-      createOAuthRoutes(config, tokenStore),
+      createOAuthRoutes(config, tokenStore, details(sync)),
     ];
   }
 
@@ -115,7 +110,13 @@ async function main(): Promise<void> {
 
   const server = startServer({
     port: config.port,
-    routes: modeRoutes(syncOrchestrator),
+    routes: [
+      ...(config.adminPassword
+        ? [createBasicAuth(config.adminUsername, config.adminPassword)]
+        : []),
+      createSyncNowRoute(syncOrchestrator),
+      ...modeRoutes(syncOrchestrator),
+    ],
   });
   // Fail on a bad port (e.g. EADDRINUSE) before any sync starts.
   await server.ready;
@@ -143,6 +144,11 @@ async function main(): Promise<void> {
     });
   }
 
+  if (!config.adminPassword) {
+    logger.warn(
+      "ADMIN_PASSWORD is not set: the admin page is open to anyone who can reach it",
+    );
+  }
   logger.info("Service started", {
     port: config.port,
     syncIntervalMinutes: config.syncIntervalMinutes,

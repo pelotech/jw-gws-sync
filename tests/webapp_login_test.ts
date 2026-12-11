@@ -141,7 +141,8 @@ function fakeJustworks(t: TestContext, s: Scenario) {
             messages: { value: [{ message: "Expecting a password" }] },
           });
         }
-        return select(s.passwordFirst ? [PASSWORD] : (s.factors ?? []));
+        if (s.passwordFirst) return select([PASSWORD]);
+        return s.factors?.length ? select(s.factors) : success();
       }
       if (path === "login.justworks.com/idp/idx/challenge") {
         current = [PASSWORD, GOOGLE, PHONE].find(
@@ -253,6 +254,14 @@ test("login: authenticator app with a TOTP secret signs in unattended", async (t
   assert.match(result.session.cookie, /(^|; )jw_gsid_prod=SESSION(;|$)/);
   assert.match(result.session.cookie, /(^|; )_nm=n1(;|$)/);
   assert.doesNotMatch(result.session.cookie, /JSESSIONID|idx=/); // Okta's cookies stay with Okta
+});
+
+test("login: an account Okta lets in without MFA signs in with no code", async (t) => {
+  fakeJustworks(t, {});
+  const { l } = login();
+  const result = await l.start();
+  assert.equal(result.status, "signed-in");
+  assert.equal(l.pending(), false);
 });
 
 test("login: without a secret it waits for a code, then finishes with it", async (t) => {

@@ -76,6 +76,8 @@ export class SyncOrchestrator {
   private logger: Logger;
   /** Serializes full and webhook syncs so they never write Google concurrently. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** The last full sync, for the admin page. */
+  lastRun?: { finishedAt: string; durationMs: number; result: SyncResult };
 
   constructor(
     jw: JustworksReadClient,
@@ -101,7 +103,16 @@ export class SyncOrchestrator {
 
   /** Full sync: called by the scheduler. Never throws; failures land in `errors`. */
   fullSync(): Promise<SyncResult> {
-    return this.exclusive(() => this.runFullSync());
+    return this.exclusive(async () => {
+      const started = Date.now();
+      const result = await this.runFullSync();
+      this.lastRun = {
+        finishedAt: new Date().toISOString(),
+        durationMs: Date.now() - started,
+        result,
+      };
+      return result;
+    });
   }
 
   private async runFullSync(): Promise<SyncResult> {
@@ -165,6 +176,15 @@ export class SyncOrchestrator {
           result.summary[SUMMARY_KEY[action.type]]++;
         }
         const groups = await this.groupManager.syncGroups(canonical, dryRun);
+        result.counts = {
+          justworksFetched: all.length,
+          justworksInScope: members.length,
+          googleUsers: googleUsers.length,
+          googleLinked: linked.size,
+          groupsCreated: groups.groupsCreated.length,
+          groupMembersAdded: groups.membersAdded,
+          groupMembersRemoved: groups.membersRemoved,
+        };
         this.logger.info("Group sync complete", {
           groupsCreated: groups.groupsCreated.length,
           membersAdded: groups.membersAdded,
@@ -210,7 +230,7 @@ export class SyncOrchestrator {
                 type: "SKIP_PROTECTED",
                 email: linked.primaryEmail,
                 justworksId,
-                reason: "Member in protected group",
+                reason: "Admin or protected group member",
               }
             : { type: "SUSPEND", email: linked.primaryEmail, justworksId };
         }
@@ -334,8 +354,15 @@ export class SyncOrchestrator {
 
   /** Emails in the protected group; throws if the configured group doesn't exist. */
   private async fetchProtectedEmails(): Promise<Set<string>> {
-    if (!this.config.protectedGroup) return new Set();
-    const members = await this.gws.listGroupMembers(this.config.protectedGroup);
-    return new Set(members.map((m) => m.email.toLowerCase()));
+    const emails = new Set(
+      this.config.googleAdminEmail.map((e) => e.toLowerCase()),
+    );
+    if (this.config.protectedGroup) {
+      const members = await this.gws.listGroupMembers(
+        this.config.protectedGroup,
+      );
+      for (const m of members) emails.add(m.email.toLowerCase());
+    }
+    return emails;
   }
 }
