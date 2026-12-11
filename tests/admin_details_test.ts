@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adminDetails, createSyncNowRoute } from "../src/admin_details.ts";
+import {
+  adminDetails,
+  createSyncNowRoute,
+  createWelcomeRoute,
+} from "../src/admin_details.ts";
 import { loadConfig } from "../src/config.ts";
+import type { CanonicalMember } from "../src/types/internal.ts";
 
 const env = {
   JW_CLIENT_MODE: "webapp",
@@ -123,5 +128,63 @@ test("sync now: runs a full sync and goes back to the page with its result", asy
   assert.equal(
     location.searchParams.get("error"),
     "Sync finished with 1 error: boom",
+  );
+});
+
+const ann = {
+  givenName: "Ann",
+  familyName: "Lee",
+  primaryEmail: "ann.lee@example.com",
+  recoveryEmail: "ann@home.example",
+} as CanonicalMember;
+
+test("details: people with a recovery email get a Send email button", () => {
+  const on = loadConfig({ ...env, WELCOME_EMAIL_FROM: "hr@example.com" });
+  const html = adminDetails(on, undefined, [], [ann]);
+  assert.match(html, /Ann Lee/);
+  assert.match(html, /ann@home\.example/);
+  assert.match(
+    html,
+    /<form method="POST" action="\/welcome-email"[^>]*>[\s\S]*name="email" value="ann\.lee@example\.com"[\s\S]*Send email/,
+  );
+  // Also without WELCOME_EMAIL_FROM: the admin sends it.
+  assert.match(adminDetails(config, undefined, [], [ann]), /welcome-email/);
+  const off = loadConfig({ ...env, WELCOME_EMAIL_ENABLED: "false" });
+  assert.doesNotMatch(adminDetails(off, undefined, [], [ann]), /welcome-email/);
+});
+
+test("send welcome: sends to the listed person and goes back to the page", async () => {
+  const sent: string[] = [];
+  const route = createWelcomeRoute({
+    sendWelcome: async (email: string) => {
+      sent.push(email);
+    },
+  });
+  const post = (email: string) =>
+    route(
+      new Request("http://localhost/welcome-email", {
+        method: "POST",
+        body: new URLSearchParams({ email }),
+      }),
+    );
+  const ok = await post("ann.lee@example.com");
+  assert.equal(ok?.status, 302);
+  assert.match(ok?.headers.get("location") ?? "", /success=Sent/);
+  assert.deepEqual(sent, ["ann.lee@example.com"]);
+
+  const failing = createWelcomeRoute({
+    sendWelcome: async () => {
+      throw new Error("DRY_RUN is on: refused to send email");
+    },
+  });
+  const bad = await failing(
+    new Request("http://localhost/welcome-email", {
+      method: "POST",
+      body: new URLSearchParams({ email: "ann.lee@example.com" }),
+    }),
+  );
+  assert.match(
+    decodeURIComponent(bad?.headers.get("location") ?? ""),
+    /error=.*DRY_RUN/,
   );
 });

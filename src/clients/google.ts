@@ -20,6 +20,9 @@ const SCOPES = [
   "https://www.googleapis.com/auth/admin.directory.group",
   "https://www.googleapis.com/auth/admin.directory.group.member",
 ].join(" ");
+const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
+const GMAIL_SEND =
+  "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 
 const enc = encodeURIComponent;
 
@@ -34,7 +37,11 @@ async function unless404<T>(request: Promise<T>): Promise<T | null> {
 }
 
 export class GoogleWorkspaceClient {
-  private token: { accessToken: string; expiresAt: number } | null = null;
+  /** Access tokens by "user scope": the admin for the Directory, a sender for Gmail. */
+  private tokens = new Map<
+    string,
+    { accessToken: string; expiresAt: number }
+  >();
   private config: Config;
   private logger: Logger;
 
@@ -43,13 +50,14 @@ export class GoogleWorkspaceClient {
     this.logger = logger;
   }
 
-  /** Access token for the admin user, via a signed service-account JWT; cached until near expiry. */
-  private async ensureToken(): Promise<string> {
-    if (
-      this.token &&
-      Date.now() < this.token.expiresAt - TOKEN_EXPIRY_BUFFER_MS
-    ) {
-      return this.token.accessToken;
+  /** Access token acting as `sub`, via a signed service-account JWT; cached until near expiry. */
+  private async ensureToken(
+    sub = this.config.googleAdminEmail[0],
+    scope = SCOPES,
+  ): Promise<string> {
+    const cached = this.tokens.get(`${sub} ${scope}`);
+    if (cached && Date.now() < cached.expiresAt - TOKEN_EXPIRY_BUFFER_MS) {
+      return cached.accessToken;
     }
 
     const sa = JSON.parse(this.config.googleServiceAccountJson) as {
@@ -61,8 +69,8 @@ export class GoogleWorkspaceClient {
       Buffer.from(JSON.stringify(o)).toString("base64url");
     const unsigned = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({
       iss: sa.client_email,
-      sub: this.config.googleAdminEmail[0],
-      scope: SCOPES,
+      sub,
+      scope,
       aud: TOKEN_URL,
       iat: now,
       exp: now + 3600,
@@ -84,10 +92,10 @@ export class GoogleWorkspaceClient {
       access_token: string;
       expires_in: number;
     };
-    this.token = {
+    this.tokens.set(`${sub} ${scope}`, {
       accessToken: data.access_token,
       expiresAt: Date.now() + data.expires_in * 1000,
-    };
+    });
     this.logger.info("Google access token obtained", {
       expiresIn: data.expires_in,
     });
@@ -120,6 +128,49 @@ export class GoogleWorkspaceClient {
     if (!response.ok) throw await httpError("Google API", response);
     const text = await response.text(); // DELETE answers with an empty body
     return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  /** Send a plain-text email as `from`, a Workspace user, through Gmail. */
+  async sendMail(
+    from: string,
+    to: string,
+    subject: string,
+    text: string,
+  ): Promise<void> {
+    if (this.config.dryRun)
+      throw new Error("DRY_RUN is on: refused to send email");
+    // A line break in an address would let it add headers (e.g. a Bcc).
+    if (/[\r\n]/.test(from + to)) throw new Error("Invalid email address");
+    const b64 = (s: string) => Buffer.from(s).toString("base64");
+    const message = [
+      `From: ${from}`,
+      `To: ${to}`,
+      `Subject: =?UTF-8?B?${b64(subject)}?=`,
+      "MIME-Version: 1.0",
+      'Content-Type: text/plain; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      b64(text),
+    ].join("\r\n");
+    const token = await this.ensureToken(from, GMAIL_SCOPE);
+    // fetchWithRetry doesn't retry a POST on 5xx, so a send isn't doubled.
+    const response = await fetchWithRetry(
+      GMAIL_SEND,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          raw: Buffer.from(message).toString("base64url"),
+        }),
+      },
+      this.logger,
+      "Gmail",
+    );
+    if (!response.ok) throw await httpError("Gmail", response);
+    await response.body?.cancel();
   }
 
   /** Every page of a list endpoint; `key` names the items array in each page. */

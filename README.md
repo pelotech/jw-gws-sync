@@ -41,6 +41,10 @@ and on each Justworks webhook in partner mode, it:
    more than `MAX_DELETES_PER_SYNC` (default 10) accounts would be suspended.
    With `DRY_RUN` on (the default) it only logs what it would do.
 6. **Updates** the department groups (`<GROUP_PREFIX>-<department>@<domain>`).
+7. **Emails** each new account its sign-in steps at the recovery email (the
+   Justworks personal email), from the admin account (see
+   [Welcome emails](docs/operations.md#welcome-emails)). Accounts are created
+   as soon as someone appears in Justworks, before their start date.
 
 The admin page at `https://<host>/` shows the connection, the last sync's
 numbers and the recent log, and has buttons to sign in and to sync now.
@@ -104,8 +108,8 @@ the account's own company. It never writes to Justworks.
 - [`docs/deployment.md`](docs/deployment.md): Google and Justworks setup,
   credentials, installing the chart, ingress
 - [`docs/configuration.md`](docs/configuration.md): every environment variable
-- [`docs/operations.md`](docs/operations.md): the admin page, signing in, dry
-  run, safety limits, upgrades, troubleshooting
+- [`docs/operations.md`](docs/operations.md): the admin page, signing in,
+  welcome emails, dry run, safety limits, upgrades, troubleshooting
 
 ## Development
 

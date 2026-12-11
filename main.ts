@@ -1,7 +1,11 @@
 /** Entrypoint: Justworks -> Google Workspace sync service */
 
 import { join } from "node:path";
-import { adminDetails, createSyncNowRoute } from "./src/admin_details.ts";
+import {
+  adminDetails,
+  createSyncNowRoute,
+  createWelcomeRoute,
+} from "./src/admin_details.ts";
 import { createBasicAuth, rejectCrossSite } from "./src/basic_auth.ts";
 import { GoogleWorkspaceClient } from "./src/clients/google.ts";
 import { JustworksPartnerClient } from "./src/clients/justworks.ts";
@@ -49,7 +53,7 @@ async function main(): Promise<void> {
   let jw: JustworksReadClient;
   let modeRoutes: (sync: SyncOrchestrator) => RouteHandler[];
   const details = (sync: SyncOrchestrator) => () =>
-    adminDetails(config, sync.lastRun, recentLogs());
+    adminDetails(config, sync.lastRun, recentLogs(), sync.welcomeList);
   if (config.jwClientMode === "webapp") {
     logger.warn("Using Justworks webapp (bridge) mode", {
       note: "Webhooks are Partner-API-only; the scheduler is the only trigger.",
@@ -111,6 +115,7 @@ async function main(): Promise<void> {
         ? [createBasicAuth(config.adminUsername, config.adminPassword)]
         : []),
       createSyncNowRoute(syncOrchestrator),
+      createWelcomeRoute(syncOrchestrator),
       ...modeRoutes(syncOrchestrator),
     ],
   });

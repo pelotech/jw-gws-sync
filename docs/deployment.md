@@ -11,14 +11,18 @@ admin (domain-wide delegation).
    API** enabled, and download a JSON key. The whole file is
    `GOOGLE_SERVICE_ACCOUNT_JSON`.
 2. Copy the service account's **client ID**. In the Google Workspace Admin
-   console, go to **Security → API controls → Domain-wide delegation** and add
-   it with these scopes:
+   console, go to **Security → Access and data control → API controls → Manage
+   Domain Wide Delegation** and add it with these scopes, comma-separated:
 
    ```
    https://www.googleapis.com/auth/admin.directory.user
    https://www.googleapis.com/auth/admin.directory.group
    https://www.googleapis.com/auth/admin.directory.group.member
    ```
+
+   For [welcome emails](operations.md#welcome-emails), also add
+   `https://www.googleapis.com/auth/gmail.send` and enable the **Gmail API** in
+   the same Google Cloud project.
 
 3. `GOOGLE_ADMIN_EMAIL`: the super admin the service acts as. Add other admins
    after it, comma-separated: none of them is ever suspended or removed from a
@@ -90,6 +94,9 @@ env:
   SYNC_INTERVAL_MINUTES: "15"
   GOOGLE_DOMAIN: example.com
   EMAIL_DOMAIN: example.com
+  # Welcome emails are on; turn them off, or send them from another user
+  # WELCOME_EMAIL_ENABLED: "false"
+  # WELCOME_EMAIL_FROM: people@example.com
 ingress:
   enabled: true
   host: jw-gws-sync.example.com
@@ -135,3 +142,5 @@ again.
    **Partner:** click **Connect to Justworks** and approve.
 3. The service starts in dry run. Check the first syncs on the admin page
    (**Sync now** runs one straight away), then set `DRY_RUN: "false"`.
+4. Set up [welcome emails](operations.md#welcome-emails) for new accounts;
+   until then each one logs `Welcome email failed`.

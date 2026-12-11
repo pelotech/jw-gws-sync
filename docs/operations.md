@@ -85,6 +85,52 @@ Once partner mode has run well, the webapp code can go: `src/webapp/`,
 `src/clients/justworks_webapp.ts`, the `jwWeb*` settings and their docs, and
 the webapp branch in `main.ts`.
 
+## Welcome emails
+
+Each account the sync creates gets an email at its recovery email, the
+Justworks personal email the sync just set in Google: its new address and how
+to set a password. No password is sent; the person uses Google's **Forgot
+password?**, and Google sends the code to that recovery email.
+
+It comes from the first `GOOGLE_ADMIN_EMAIL`, or from `WELCOME_EMAIL_FROM` when
+that's set (a Workspace **user** with Gmail, not a group: the service sends as
+that user). Until the setup below is done, each send fails and logs `Welcome
+email failed`; the account is still created.
+
+To set it up:
+
+1. In the Admin console, allow users to recover their own password: **Security
+   → Authentication → Account recovery → User account recovery**.
+2. Check it by hand: create a test user with a recovery email, **don't sign in
+   to it**, then try **Forgot password?** for it at accounts.google.com.
+   Google's documentation doesn't say whether recovery works for an account
+   that has never signed in; if it doesn't, reset that person's password in
+   the Admin console instead.
+3. Add the `gmail.send` scope and enable the Gmail API (see
+   [deployment](deployment.md#google-service-account)).
+
+Nothing is sent in a dry run, for accounts that already exist, or to members
+without a personal email. Set `WELCOME_EMAIL_ENABLED: "false"` to turn welcome
+emails off, including the resend list.
+
+**Sending it again:** the admin page's **Welcome emails** list shows each
+linked, active account with a recovery email **in Google**, as of the last
+sync, with a **Send email** button. Use it when a personal email was added
+after the account was created, or a send failed. It sends only to the
+recovery email Google has, so the email never points at an address the reset
+code wouldn't reach. A personal email added in Justworks appears once the sync
+has copied it to Google (`SYNC_RECOVERY_EMAIL`, by default while Google's is
+blank).
+
+## Fields people can change
+
+The sync sets names, job titles, departments, the work phone and the recovery
+email. To stop people overriding the ones Justworks manages, in the Admin
+console go to **Directory → Users → More options → Allow users to edit
+profile** and clear **Name** and **Other personal info**. Job title and
+department are admin-only already. People can always change their own
+recovery email in their Google Account; Google has no setting to lock it.
+
 ## Dry run
 
 `DRY_RUN` is on unless it's set to `"false"`. In a dry run the service reads
@@ -171,3 +217,4 @@ To upgrade, change the chart version: `targetRevision` in the Argo CD
 | Sync fails with a 404 on the protected group             | `PROTECTED_GROUP` names a group that doesn't exist                                               | Fix the group address                                      |
 | Google `401 unauthorized_client` or `403 Not Authorized` | Delegation scopes missing, delegation not active yet, or the first `GOOGLE_ADMIN_EMAIL` is wrong | Check domain-wide delegation; changes can take a few hours |
 | Sync stops with "Circuit breaker"                        | More suspensions than `MAX_DELETES_PER_SYNC`                                                     | Find the cause before raising the limit                    |
+| `Welcome email failed`                                   | Missing `gmail.send` scope, Gmail API off, or the sender isn't a Workspace user with Gmail       | Fix the setup, then send that person the steps by hand     |

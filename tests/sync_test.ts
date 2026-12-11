@@ -110,6 +110,7 @@ function setup(opts: {
     createGroup: record("createGroup"),
     addGroupMember: record("addGroupMember"),
     removeGroupMember: record("removeGroupMember"),
+    sendMail: record("sendMail"),
   } as unknown as GoogleWorkspaceClient;
   const jw = {
     listCurrentMembers: async () => opts.members,
@@ -774,4 +775,120 @@ test("an admin account is never removed from a department group", async () => {
   });
   await sync.fullSync();
   assert.ok(!calls.some((c) => c.method === "removeGroupMember"));
+});
+
+const newHire = () =>
+  jwMember("a", {
+    emails: [{ type: "PERSONAL", address: "ann@home.example" }],
+  });
+
+test("welcome email: a new account is announced at the personal email", async () => {
+  const { sync, calls, methods } = setup({
+    members: [newHire()],
+    users: [],
+    config: { welcomeEmailFrom: "hr@example.com" },
+  });
+  await sync.fullSync();
+  assert.ok(methods().indexOf("sendMail") > methods().indexOf("createUser"));
+  const sent = calls.find((c) => c.method === "sendMail");
+  const [from, to, subject, text] = (sent?.args ?? []) as string[];
+  assert.equal(from, "hr@example.com");
+  assert.equal(to, "ann@home.example");
+  assert.match(subject, /Google account/);
+  assert.match(text, /ann\.a@example\.com/);
+  assert.match(text, /Forgot password/);
+  assert.doesNotMatch(text, /password: /i); // never a password in the email
+});
+
+test("welcome email: sent from the first GOOGLE_ADMIN_EMAIL unless WELCOME_EMAIL_FROM is set", async () => {
+  const byDefault = setup({ members: [newHire()], users: [] });
+  await byDefault.sync.fullSync();
+  const sent = byDefault.calls.find((c) => c.method === "sendMail");
+  assert.equal(sent?.args[0], "admin@example.com");
+});
+
+test("welcome email: WELCOME_EMAIL_ENABLED=false sends none, and the page can't resend", async () => {
+  const { sync, methods } = setup({
+    members: [newHire()],
+    users: [
+      googleUser("ann.b@example.com", "b", { recoveryEmail: "b@home.example" }),
+    ],
+    config: { welcomeEmailEnabled: false },
+  });
+  await sync.fullSync();
+  assert.ok(methods().includes("createUser"));
+  assert.ok(!methods().includes("sendMail"));
+  await assert.rejects(sync.sendWelcome("ann.b@example.com"), /disabled/);
+});
+
+test("welcome email: none without a personal email", async () => {
+  const noPersonal = setup({ members: [jwMember("a")], users: [] });
+  await noPersonal.sync.fullSync();
+  assert.ok(!noPersonal.methods().includes("sendMail"));
+  assert.ok(noPersonal.methods().includes("createUser"));
+});
+
+test("welcome email: a failed send leaves the account created", async () => {
+  const { sync } = setup({
+    members: [newHire()],
+    users: [],
+    config: { welcomeEmailFrom: "hr@example.com" },
+    fail: (method) => method === "sendMail",
+  });
+  const result = await sync.fullSync();
+  assert.equal(result.summary.created, 1);
+});
+
+test("welcome email: resends go to the recovery email Google has, never one only Justworks has", async () => {
+  const { sync, calls } = setup({
+    members: [
+      newHire(),
+      jwMember("b"),
+      jwMember("c", {
+        emails: [{ type: "PERSONAL", address: "c@home.example" }],
+      }),
+    ],
+    users: [
+      // Google's recovery email differs from Justworks: Google's wins.
+      googleUser("ann.a@example.com", "a", {
+        recoveryEmail: "ann@google.example",
+      }),
+      // In Justworks only, not yet in Google: not listed.
+      googleUser("ann.b@example.com", "b"),
+      googleUser("ann.c@example.com", "c", {
+        suspended: true,
+        recoveryEmail: "c@home.example",
+      }),
+    ],
+    config: { welcomeEmailFrom: "hr@example.com" },
+  });
+  await sync.fullSync();
+  assert.deepEqual(
+    sync.welcomeList.map((m) => [m.primaryEmail, m.recoveryEmail]),
+    [["ann.a@example.com", "ann@google.example"]],
+  );
+  await sync.sendWelcome("ann.a@example.com");
+  const sent = calls.filter((c) => c.method === "sendMail");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].args[1], "ann@google.example");
+  // Only people on the list: the page can't send to anyone else.
+  await assert.rejects(sync.sendWelcome("ann.b@example.com"), /recovery email/);
+});
+
+test("welcome email: a failed resend is reported to the page", async () => {
+  const { sync } = setup({
+    members: [newHire()],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        recoveryEmail: "ann@home.example",
+      }),
+    ],
+    config: { welcomeEmailFrom: "hr@example.com" },
+    fail: (method) => method === "sendMail",
+  });
+  await sync.fullSync();
+  await assert.rejects(
+    sync.sendWelcome("ann.a@example.com"),
+    /sendMail failed/,
+  );
 });

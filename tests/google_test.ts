@@ -200,6 +200,10 @@ test("dry run: every write is refused before it reaches Google; reads still work
       "removeGroupMember",
       () => gws.removeGroupMember("g@example.com", "a@example.com"),
     ],
+    [
+      "sendMail",
+      () => gws.sendMail("hr@example.com", "a@home.example", "Hi", "Hi"),
+    ],
   ];
   for (const [name, write] of writes) {
     await assert.rejects(write, /DRY_RUN/, name);
@@ -211,4 +215,46 @@ test("dry run: every write is refused before it reaches Google; reads still work
     calls.map((c) => c.method),
     ["GET"],
   );
+});
+
+test("sendMail: sends as the sender through Gmail, with a token for that user", async (t) => {
+  const { calls, tokenBodies } = stubGoogle(t, () => json({ id: "m1" }));
+  await client().sendMail(
+    "hr@example.com",
+    "ann@home.example",
+    "Welcome, Zoë",
+    "Hi Zoë\nLine two",
+  );
+  assert.equal(calls[0].path, "/gmail/v1/users/me/messages/send");
+  assert.equal(calls[0].method, "POST");
+  const raw = Buffer.from(
+    JSON.parse(calls[0].body).raw,
+    "base64url",
+  ).toString();
+  const [head, body] = raw.split("\r\n\r\n");
+  assert.match(head, /^From: hr@example\.com\r\nTo: ann@home\.example\r\n/);
+  assert.match(head, /Subject: =\?UTF-8\?B\?/);
+  assert.equal(Buffer.from(body, "base64").toString(), "Hi Zoë\nLine two");
+
+  const claims = JSON.parse(
+    Buffer.from(
+      (tokenBodies[0].get("assertion") ?? "").split(".")[1],
+      "base64url",
+    ).toString(),
+  );
+  assert.equal(claims.sub, "hr@example.com");
+  assert.equal(claims.scope, "https://www.googleapis.com/auth/gmail.send");
+});
+
+test("sendMail: an address with a line break is refused (no header injection)", async (t) => {
+  const { calls } = stubGoogle(t, () => json({ id: "m1" }));
+  await assert.rejects(
+    client().sendMail(
+      "hr@example.com",
+      "a@x.example\r\nBcc: b@x.example",
+      "S",
+      "T",
+    ),
+  );
+  assert.equal(calls.length, 0);
 });

@@ -150,6 +150,20 @@ const shape = z.object({
     .string()
     .default("")
     .describe("Google Group whose members are never suspended"),
+  welcomeEmailEnabled: z
+    .stringbool()
+    .default(true)
+    .describe(
+      "Email new accounts their sign-in steps, and offer resending on the admin page",
+    ),
+  welcomeEmailFrom: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .default("")
+    .describe(
+      "Workspace user that sends new accounts their sign-in steps; empty uses the first GOOGLE_ADMIN_EMAIL (needs the gmail.send scope)",
+    ),
   syncName: fieldMode("always").describe(
     "First and last name of existing accounts (see Field settings)",
   ),
