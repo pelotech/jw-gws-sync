@@ -82,6 +82,8 @@ export class SyncOrchestrator {
   private logger: Logger;
   /** Serializes full and webhook syncs so they never write Google concurrently. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** The errors last emailed, so a failure that repeats every sync is sent once. */
+  private emailedErrors = "";
   /** The last full sync, for the admin page. */
   lastRun?: { finishedAt: string; durationMs: number; result: SyncResult };
   /** Linked, active Google accounts with a recovery email in Google, as of the last full sync. */
@@ -119,6 +121,7 @@ export class SyncOrchestrator {
         durationMs: Date.now() - started,
         result,
       };
+      await this.emailErrors(result);
       return result;
     });
   }
@@ -330,9 +333,41 @@ export class SyncOrchestrator {
     }
   }
 
+  private get sender(): string {
+    return this.config.welcomeEmailFrom || this.config.googleAdminEmail[0];
+  }
+
+  /** Emails new or changed sync errors to the sender and admins; a failed send is only logged. */
+  private async emailErrors(result: SyncResult): Promise<void> {
+    const text = result.errors
+      .map(({ action, error }) =>
+        action
+          ? `${action.type} ${"email" in action ? action.email : action.member.primaryEmail}: ${error}`
+          : error,
+      )
+      .join("\n");
+    if (text === this.emailedErrors) return;
+    this.emailedErrors = text;
+    if (!text || !this.config.errorEmailEnabled) return;
+    const to = [...new Set([this.sender, ...this.config.googleAdminEmail])];
+    try {
+      await this.gws.sendMail(
+        this.sender,
+        to.join(", "),
+        "jw-gws-sync: sync failed",
+        `The last Justworks → Google sync${this.config.dryRun ? " (dry run)" : ""} had errors:\n\n${text}\n\nThe admin page has the full log. You get this again only when the errors change.\n`,
+        true,
+      );
+    } catch (err) {
+      this.logger.error("Error email failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   private async mailWelcome(m: WelcomeEntry): Promise<void> {
     await this.gws.sendMail(
-      this.config.welcomeEmailFrom || this.config.googleAdminEmail[0],
+      this.sender,
       m.recoveryEmail ?? "",
       "Your new Google account",
       welcomeText(m),

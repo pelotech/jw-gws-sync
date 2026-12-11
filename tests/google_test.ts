@@ -258,3 +258,10 @@ test("sendMail: an address with a line break is refused (no header injection)", 
   );
   assert.equal(calls.length, 0);
 });
+
+test("sendMail: an alert may be sent in a dry run when asked", async (t) => {
+  const { calls } = stubGoogle(t, () => json({ id: "m1" }));
+  const gws = new GoogleWorkspaceClient({ ...config, dryRun: true }, silent);
+  await gws.sendMail("hr@example.com", "hr@example.com", "Alert", "x", true);
+  assert.equal(calls[0].path, "/gmail/v1/users/me/messages/send");
+});
