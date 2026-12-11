@@ -11,7 +11,8 @@ Justworks to Google Workspace sync service
 Credentials come from an existing Secret (`secretName`), loaded as environment
 variables. In webapp mode it holds `JW_WEB_USERNAME`, `JW_WEB_PASSWORD`,
 `ADMIN_PASSWORD` (the admin page's login), optionally `JW_WEB_TOTP_SECRET`, and
-the Google keys. See [Kubernetes Secret](../../docs/deployment.md#kubernetes-secret)
+the Google keys. Set `secrets` instead to have the chart create it, e.g. from a
+helm-secrets encrypted values file. See [Kubernetes Secret](../../docs/deployment.md#kubernetes-secret)
 for both modes.
 
 ## Values
@@ -29,7 +30,8 @@ for both modes.
 | persistence.size | string | `"1Gi"` | Size of the /data volume (OAuth tokens, webapp session) |
 | persistence.storageClass | string | `""` | Storage class; empty uses the cluster default |
 | resources | object | `{"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"100m","memory":"128Mi"}}` | Container resources |
-| secretName | string | `"jw-gws-sync-secrets"` | Existing Secret whose keys are loaded as environment variables (credentials) |
+| secretName | string | `"jw-gws-sync-secrets"` | Secret whose keys are loaded as environment variables (credentials) |
+| secrets | object | `{}` | Credentials as environment variables, e.g. from a helm-secrets encrypted values file; the chart then creates `secretName` from them. Leave empty to use an existing Secret. |
 | service.port | int | `8080` | Service port |
 | service.type | string | `"ClusterIP"` | Service type |
 

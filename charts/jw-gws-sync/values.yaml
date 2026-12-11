@@ -35,8 +35,11 @@ resources:
 # -- Plain (non-secret) environment variables; see docs/configuration.md. The service runs in dry run until `DRY_RUN: "false"` is set here.
 env: {}
 
-# -- Existing Secret whose keys are loaded as environment variables (credentials)
+# -- Secret whose keys are loaded as environment variables (credentials)
 secretName: jw-gws-sync-secrets
+
+# -- Credentials as environment variables, e.g. from a helm-secrets encrypted values file; the chart then creates `secretName` from them. Leave empty to use an existing Secret.
+secrets: {}
 
 persistence:
   # -- Size of the /data volume (OAuth tokens, webapp session)
