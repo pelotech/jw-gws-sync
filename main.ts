@@ -2,7 +2,7 @@
 
 import { join } from "node:path";
 import { adminDetails, createSyncNowRoute } from "./src/admin_details.ts";
-import { createBasicAuth } from "./src/basic_auth.ts";
+import { createBasicAuth, rejectCrossSite } from "./src/basic_auth.ts";
 import { GoogleWorkspaceClient } from "./src/clients/google.ts";
 import { JustworksPartnerClient } from "./src/clients/justworks.ts";
 import { JustworksWebappClient } from "./src/clients/justworks_webapp.ts";
@@ -111,6 +111,7 @@ async function main(): Promise<void> {
   const server = startServer({
     port: config.port,
     routes: [
+      rejectCrossSite,
       ...(config.adminPassword
         ? [createBasicAuth(config.adminUsername, config.adminPassword)]
         : []),

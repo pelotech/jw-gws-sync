@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createBasicAuth } from "../src/basic_auth.ts";
+import { createBasicAuth, rejectCrossSite } from "../src/basic_auth.ts";
 
 const guard = createBasicAuth("admin", "s3cret");
 const get = (path: string, auth?: string) =>
@@ -42,4 +42,42 @@ test("basic auth: a password containing a colon still works", async () => {
 
 test("basic auth: the Justworks webhook is left to its own signature check", async () => {
   assert.equal(await get("/webhooks/justworks"), null);
+});
+
+const post = (path: string, headers: Record<string, string>) =>
+  rejectCrossSite(
+    new Request(`http://localhost${path}`, {
+      method: "POST",
+      headers: { host: "sync.example.com", ...headers },
+    }),
+  );
+
+test("cross-site: a form posted from another site is refused", async () => {
+  // Browsers send saved Basic credentials with it, so auth alone can't stop it.
+  const res = await post("/sync", { "sec-fetch-site": "cross-site" });
+  assert.equal(res?.status, 403);
+  assert.equal(
+    (await post("/sync", { origin: "https://evil.example" }))?.status,
+    403,
+  );
+});
+
+test("cross-site: the page's own forms and reads pass", async () => {
+  assert.equal(await post("/sync", { "sec-fetch-site": "same-origin" }), null);
+  assert.equal(
+    await post("/sync", { origin: "https://sync.example.com" }),
+    null,
+  );
+  assert.equal(
+    await rejectCrossSite(
+      new Request("https://sync.example.com/", {
+        headers: { "sec-fetch-site": "cross-site" },
+      }),
+    ),
+    null,
+  );
+});
+
+test("cross-site: the Justworks webhook (no browser headers) passes", async () => {
+  assert.equal(await post("/webhooks/justworks", {}), null);
 });
