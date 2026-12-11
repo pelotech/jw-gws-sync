@@ -4,8 +4,15 @@ import { loadConfig } from "./src/config.ts";
 import { logger } from "./src/logger.ts";
 import { TokenStore } from "./src/oauth/store.ts";
 import { createOAuthRoutes } from "./src/oauth/routes.ts";
+import { WebappSessionStore } from "./src/webapp/store.ts";
+import { createWebappSessionRoutes } from "./src/webapp/routes.ts";
 import { startServer } from "./src/server.ts";
-import { JustworksClient } from "./src/clients/justworks.ts";
+import { JustworksPartnerClient } from "./src/clients/justworks.ts";
+import {
+  JustworksWebappClient,
+  type WebappSessionProvider,
+} from "./src/clients/justworks_webapp.ts";
+import type { JustworksReadClient } from "./src/clients/types.ts";
 import { GoogleWorkspaceClient } from "./src/clients/google.ts";
 import { EmailGenerator } from "./src/email.ts";
 import { GroupManager } from "./src/groups.ts";
@@ -20,6 +27,7 @@ function main(): void {
   const config = loadConfig();
 
   logger.info("Configuration loaded", {
+    jwClientMode: config.jwClientMode,
     dryRun: config.dryRun,
     syncIntervalMinutes: config.syncIntervalMinutes,
     emailDomain: config.emailDomain,
@@ -30,11 +38,53 @@ function main(): void {
     port: config.port,
   });
 
-  // Token store for Justworks OAuth
+  // Token store for Justworks OAuth (only used by the Partner client).
   const tokenStore = new TokenStore(config.tokenStoragePath);
 
-  // API clients
-  const jw = new JustworksClient(config, tokenStore, logger);
+  // Webapp session store — only instantiated in webapp mode; the admin UI
+  // writes to it and the client reads from it on every request.
+  const webappSessionStore = config.jwClientMode === "webapp"
+    ? new WebappSessionStore(config.webappSessionStoragePath)
+    : null;
+
+  // API clients — pick the JustWorks read client based on configured mode.
+  let jw: JustworksReadClient;
+  if (config.jwClientMode === "webapp" && webappSessionStore !== null) {
+    logger.warn("Using Justworks webapp (bridge) mode", {
+      note:
+        "Webhooks are Partner-API-only; scheduler is the sole sync trigger.",
+    });
+    if (config.syncIntervalMinutes > 30) {
+      logger.warn(
+        "SYNC_INTERVAL_MINUTES is above 30 while in webapp mode — recommend 15",
+        { syncIntervalMinutes: config.syncIntervalMinutes },
+      );
+    }
+
+    // Prefer the admin-UI-managed store; fall back to env seeds so first-boot
+    // bootstrap works without opening the admin page.
+    const envSeed = config.jwWebCookie && config.jwWebCsrfToken &&
+        config.jwWebCompanyId
+      ? {
+        cookie: config.jwWebCookie,
+        csrfToken: config.jwWebCsrfToken,
+        companyId: config.jwWebCompanyId,
+      }
+      : null;
+    const sessionProvider: WebappSessionProvider = async () => {
+      const stored = await webappSessionStore.load();
+      if (stored !== null) return stored;
+      return envSeed;
+    };
+
+    jw = new JustworksWebappClient({
+      baseUrl: config.jwWebBaseUrl,
+      sessionProvider,
+      logger,
+    });
+  } else {
+    jw = new JustworksPartnerClient(config, tokenStore, logger);
+  }
   const gws = new GoogleWorkspaceClient(config, logger);
 
   // Sync components
@@ -52,12 +102,30 @@ function main(): void {
   // Route handlers
   const oauthRoutes = createOAuthRoutes(config, tokenStore);
   const webhookHandler = createWebhookHandler(syncOrchestrator, config, logger);
+  const webappSessionRoutes = webappSessionStore !== null
+    ? createWebappSessionRoutes(webappSessionStore)
+    : null;
+
+  // Readiness depends on the mode: partner mode needs valid OAuth tokens,
+  // webapp mode needs a stored session (or env seed).
+  const checkReady = config.jwClientMode === "webapp" &&
+      webappSessionStore !== null
+    ? async () => {
+      if (await webappSessionStore.hasSession()) return true;
+      // Env seed is also a valid bootstrap source.
+      return Boolean(
+        config.jwWebCookie && config.jwWebCsrfToken && config.jwWebCompanyId,
+      );
+    }
+    : () => tokenStore.hasValidTokens();
 
   // Start HTTP server
   const server = startServer({
     port: config.port,
-    checkReady: () => tokenStore.hasValidTokens(),
-    routes: [webhookHandler, oauthRoutes],
+    checkReady,
+    routes: webappSessionRoutes !== null
+      ? [webhookHandler, oauthRoutes, webappSessionRoutes]
+      : [webhookHandler, oauthRoutes],
   });
 
   // Start scheduler

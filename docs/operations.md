@@ -69,12 +69,70 @@ Justworks events are delivered to `POST https://<host>/webhooks/justworks`.
 A webhook that mutates Justworks state triggers the same sync path as the
 scheduler — just scoped to the affected member.
 
+## Bridge mode: webapp client
+
+When Partner API credentials are not available, the service can run against the
+same internal API that justworks.com itself uses. Set `JW_CLIENT_MODE=webapp`
+and `JW_WEB_BASE_URL=https://api.payroll.justworks.com`. The session cookie,
+CSRF token, and company ID are provided separately (see below).
+
+**Known limitation:** Justworks webhooks are **Partner-API-only**. In webapp
+mode, `POST /webhooks/justworks` still exists but will never fire, so the
+scheduler is the sole sync trigger. Set `SYNC_INTERVAL_MINUTES=15` (the service
+logs a warning at startup if the interval is greater than 30).
+
+### Capturing the session (admin UI — recommended)
+
+1. Sign in to `justworks.com` as a payroll admin in a fresh browser session.
+2. Open DevTools → **Network** tab, check **Preserve log**.
+3. Navigate to the admin **People** page so the app makes a request to
+   `api.payroll.justworks.com/data/*`.
+4. Pick any `data/members/...` request and copy three header values:
+   - `Cookie` header value
+   - `X-CSRF-Token` header value
+   - `X-Active-Company-Id` header value
+5. Open `https://<host>/webapp-session` on the deployed service, paste the three
+   values into the form, and click **Save session**. The values are written to
+   the PVC (`/data/jw-webapp-session.json`, mode `0600`).
+6. The next scheduled sync picks up the new session — **no pod restart
+   required.** The page's status line flips to "Session present".
+
+### Capturing the session (env-var seeds — alternative)
+
+For a first-boot bootstrap without opening the admin UI, set the three values as
+env vars (`JW_WEB_COOKIE`, `JW_WEB_CSRF_TOKEN`, `JW_WEB_COMPANY_ID`) in the
+Secret and redeploy. If an admin-UI-saved session exists on the PVC, it wins.
+
+### Session expiry runbook
+
+When a sync errors with `JustworksSessionExpiredError`, the captured session has
+expired (typically within hours, not days — Justworks does not expose a stable
+API token for webapp sessions).
+
+1. Repeat the capture steps from a fresh browser sign-in.
+2. Open `https://<host>/webapp-session` and paste in the new values.
+3. That's it — the next scheduled sync picks them up on its own.
+
+If the service instead throws `JustworksBotCheckError`, Cloudflare returned an
+interstitial HTML page. Refresh the `cf_clearance` cookie along with the session
+cookie, paste into `/webapp-session`, and wait for the next sync.
+
+### Switching back to Partner mode
+
+Once Partner API credentials are issued:
+
+1. Populate `JW_CLIENT_ID` / `JW_CLIENT_SECRET` / `JW_REDIRECT_URI`.
+2. Set `JW_CLIENT_MODE=partner` (or remove it — `partner` is the default).
+3. Redeploy. Complete the OAuth bootstrap flow as described above.
+4. No other changes are needed — the sync core, diff engine, and Google client
+   are identical in both modes.
+
 ## Health checks
 
-| Endpoint       | Behavior                                                                                                            |
-| -------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `GET /healthz` | Always `200 {"status":"ok"}` — liveness only. If this stops responding, the pod is hung and should be restarted.    |
-| `GET /readyz`  | `200 {"status":"ready"}` once Justworks OAuth tokens are present and valid; otherwise `503 {"status":"not ready"}`. |
+| Endpoint       | Behavior                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /healthz` | Always `200 {"status":"ok"}` — liveness only. If this stops responding, the pod is hung and should be restarted.                                                                                 |
+| `GET /readyz`  | `200 {"status":"ready"}` once authentication is ready: valid OAuth tokens in partner mode, or a stored webapp session (file or env seed) in webapp mode. Otherwise `503 {"status":"not ready"}`. |
 
 Kubernetes probe tunings are in `values.yaml`:
 

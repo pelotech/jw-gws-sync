@@ -34,10 +34,15 @@ const noopLogger = {
 
 function makeConfig(overrides: Partial<Config> = {}): Config {
   return {
+    jwClientMode: "partner",
     jwClientId: "test",
     jwClientSecret: "test",
     jwRedirectUri: "http://localhost/callback",
     jwBaseUrl: "https://api.test.com/v1",
+    jwWebBaseUrl: "",
+    jwWebCookie: "",
+    jwWebCsrfToken: "",
+    jwWebCompanyId: "",
     googleServiceAccountJson: "{}",
     googleAdminEmail: "admin@test.com",
     googleDomain: "test.com",
@@ -55,6 +60,7 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
     webhookSecret: "test-secret-123",
     port: 8080,
     tokenStoragePath: "/tmp/tokens.json",
+    webappSessionStoragePath: "/tmp/jw-webapp-session.json",
     ...overrides,
   };
 }

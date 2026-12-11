@@ -3,6 +3,14 @@
 Forward-looking notes. Nothing here is committed work — it exists so that code
 changes land in a direction that keeps the door open.
 
+## Webapp client — temporary bridge
+
+`JW_CLIENT_MODE=webapp` uses the internal justworks.com webapp API so the
+service can run before Partner API credentials are issued. It is explicitly a
+bridge: remove `src/clients/justworks_webapp.ts`, the `jwWeb*` config entries,
+and the operations-doc runbook once Partner mode is live and the Partner-only
+webhook flow has been validated end-to-end.
+
 ## Multi-tenancy (eventual)
 
 The service is currently **single-tenant**: one Justworks org, one Google

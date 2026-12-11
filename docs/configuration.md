@@ -7,7 +7,18 @@ variables cause the service to exit with a clear error listing every problem.
 Set them via the Kubernetes Secret (`jw-gws-sync-secrets`) or the chart's
 `values.yaml` → `env:` map.
 
-## Required
+## Justworks client mode
+
+`JW_CLIENT_MODE` selects which Justworks read client the service uses. It
+defaults to `partner` (OAuth Partner API). Set it to `webapp` to run in bridge
+mode against the internal webapp API while Partner credentials are pending — see
+`operations.md` for the runbook.
+
+| Variable         | Values                | Default   | Purpose                                             |
+| ---------------- | --------------------- | --------- | --------------------------------------------------- |
+| `JW_CLIENT_MODE` | `partner` \| `webapp` | `partner` | Which Justworks implementation handles member reads |
+
+## Required (partner mode)
 
 | Variable                      | Purpose                                                                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -21,22 +32,52 @@ Set them via the Kubernetes Secret (`jw-gws-sync-secrets`) or the chart's
 | `EMAIL_DOMAIN`                | Domain used when generating emails for new users (usually equal to `GOOGLE_DOMAIN`)                                            |
 | `WEBHOOK_SECRET`              | HMAC-SHA256 secret shared with Justworks for webhook signature verification                                                    |
 
+## Required (webapp mode)
+
+All Google/email/webhook vars above remain required. The JW OAuth vars are not
+used in this mode.
+
+| Variable          | Purpose                                                    |
+| ----------------- | ---------------------------------------------------------- |
+| `JW_WEB_BASE_URL` | Webapp API base (e.g. `https://api.payroll.justworks.com`) |
+
+## Session bootstrap (webapp mode)
+
+The session cookie, CSRF token, and company ID are captured from an admin's
+justworks.com browser session. You have two ways to supply them:
+
+1. **Admin UI (recommended):** browse to `/webapp-session` on the deployed
+   service and paste the three values into the form. They are stored on the PVC
+   with file-mode `0600` and picked up on the next sync without a restart.
+2. **Env var seeds (bootstrap only):** set the three variables below so the
+   service can serve the first sync before you open the admin UI. The admin-UI
+   value wins if both are present.
+
+| Variable            | Purpose                                                                 |
+| ------------------- | ----------------------------------------------------------------------- |
+| `JW_WEB_COOKIE`     | Full `Cookie` header value captured from DevTools                       |
+| `JW_WEB_CSRF_TOKEN` | Value of the `X-CSRF-Token` header used by the webapp                   |
+| `JW_WEB_COMPANY_ID` | Active company ID (`X-Active-Company-Id`) — found in admin-details URLs |
+
+See `operations.md` for the cookie-capture runbook.
+
 ## Optional (with defaults)
 
-| Variable                     | Default                               | Purpose                                                                         |
-| ---------------------------- | ------------------------------------- | ------------------------------------------------------------------------------- |
-| `JW_BASE_URL`                | `https://public-api.justworks.com/v1` | Justworks API base URL; override for staging                                    |
-| `SYNC_INTERVAL_MINUTES`      | `60`                                  | How often the scheduled full sync runs                                          |
-| `DRY_RUN`                    | `false`                               | If `"true"`, log planned actions without calling Google mutations               |
-| `MAX_DELETES_PER_SYNC`       | `10`                                  | Circuit breaker: if planned suspensions exceed this, abort without writing      |
-| `RATE_LIMIT_DELAY_MS`        | `100`                                 | Delay between Google API calls to stay under quotas                             |
-| `DEFAULT_ORG_UNIT_PATH`      | `/`                                   | Default OU path for newly created Google users                                  |
-| `GROUP_PREFIX`               | `justworks`                           | Prefix for auto-managed department Google Groups (e.g. `justworks-engineering`) |
-| `SYNC_DEPARTMENTS`           | `*`                                   | Comma-separated allowlist of Justworks departments to sync; `*` means all       |
-| `SYNC_INCLUDE_NO_DEPARTMENT` | `true`                                | When a department allowlist is set, also include members who have no department |
-| `PROTECTED_GROUP`            | _(empty)_                             | Email of a Google Group whose members are exempt from suspension                |
-| `PORT`                       | `8080`                                | HTTP listen port                                                                |
-| `TOKEN_STORAGE_PATH`         | `/data/jw-tokens.json`                | File path where Justworks OAuth tokens are persisted                            |
+| Variable                      | Default                               | Purpose                                                                         |
+| ----------------------------- | ------------------------------------- | ------------------------------------------------------------------------------- |
+| `JW_BASE_URL`                 | `https://public-api.justworks.com/v1` | Justworks API base URL; override for staging                                    |
+| `SYNC_INTERVAL_MINUTES`       | `60`                                  | How often the scheduled full sync runs                                          |
+| `DRY_RUN`                     | `false`                               | If `"true"`, log planned actions without calling Google mutations               |
+| `MAX_DELETES_PER_SYNC`        | `10`                                  | Circuit breaker: if planned suspensions exceed this, abort without writing      |
+| `RATE_LIMIT_DELAY_MS`         | `100`                                 | Delay between Google API calls to stay under quotas                             |
+| `DEFAULT_ORG_UNIT_PATH`       | `/`                                   | Default OU path for newly created Google users                                  |
+| `GROUP_PREFIX`                | `justworks`                           | Prefix for auto-managed department Google Groups (e.g. `justworks-engineering`) |
+| `SYNC_DEPARTMENTS`            | `*`                                   | Comma-separated allowlist of Justworks departments to sync; `*` means all       |
+| `SYNC_INCLUDE_NO_DEPARTMENT`  | `true`                                | When a department allowlist is set, also include members who have no department |
+| `PROTECTED_GROUP`             | _(empty)_                             | Email of a Google Group whose members are exempt from suspension                |
+| `PORT`                        | `8080`                                | HTTP listen port                                                                |
+| `TOKEN_STORAGE_PATH`          | `/data/jw-tokens.json`                | File path where Justworks OAuth tokens are persisted                            |
+| `WEBAPP_SESSION_STORAGE_PATH` | `/data/jw-webapp-session.json`        | File path where the admin-UI-managed webapp session is persisted (webapp mode)  |
 
 ## Informational
 

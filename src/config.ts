@@ -5,11 +5,20 @@ import { z } from "zod";
 const nonEmptyString = z.string().min(1, "must not be empty");
 
 const configSchema = z.object({
-  // Justworks
-  jwClientId: nonEmptyString,
-  jwClientSecret: nonEmptyString,
-  jwRedirectUri: nonEmptyString,
+  // Justworks client mode — selects which read client the orchestrator uses.
+  jwClientMode: z.enum(["partner", "webapp"]).default("partner"),
+
+  // Partner (OAuth) mode vars — validated conditionally below.
+  jwClientId: z.string().default(""),
+  jwClientSecret: z.string().default(""),
+  jwRedirectUri: z.string().default(""),
   jwBaseUrl: z.string().default("https://public-api.justworks.com/v1"),
+
+  // Webapp (session-cookie) mode vars — validated conditionally below.
+  jwWebBaseUrl: z.string().default(""),
+  jwWebCookie: z.string().default(""),
+  jwWebCsrfToken: z.string().default(""),
+  jwWebCompanyId: z.string().default(""),
 
   // Google
   googleServiceAccountJson: nonEmptyString,
@@ -41,15 +50,50 @@ const configSchema = z.object({
 
   // Storage
   tokenStoragePath: z.string().default("/data/jw-tokens.json"),
+  webappSessionStoragePath: z
+    .string()
+    .default("/data/jw-webapp-session.json"),
+}).superRefine((cfg, ctx) => {
+  if (cfg.jwClientMode === "partner") {
+    const required: Array<keyof typeof cfg> = [
+      "jwClientId",
+      "jwClientSecret",
+      "jwRedirectUri",
+    ];
+    for (const key of required) {
+      if (!cfg[key]) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: `required when JW_CLIENT_MODE=partner`,
+        });
+      }
+    }
+  } else {
+    // Only the base URL is required up front. Cookie / CSRF / company ID
+    // can be supplied either via env seeds or via the /webapp-session admin UI.
+    if (!cfg.jwWebBaseUrl) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["jwWebBaseUrl"],
+        message: `required when JW_CLIENT_MODE=webapp`,
+      });
+    }
+  }
 });
 
 export type Config = z.infer<typeof configSchema>;
 
 const ENV_MAP: Record<keyof z.input<typeof configSchema>, string> = {
+  jwClientMode: "JW_CLIENT_MODE",
   jwClientId: "JW_CLIENT_ID",
   jwClientSecret: "JW_CLIENT_SECRET",
   jwRedirectUri: "JW_REDIRECT_URI",
   jwBaseUrl: "JW_BASE_URL",
+  jwWebBaseUrl: "JW_WEB_BASE_URL",
+  jwWebCookie: "JW_WEB_COOKIE",
+  jwWebCsrfToken: "JW_WEB_CSRF_TOKEN",
+  jwWebCompanyId: "JW_WEB_COMPANY_ID",
   googleServiceAccountJson: "GOOGLE_SERVICE_ACCOUNT_JSON",
   googleAdminEmail: "GOOGLE_ADMIN_EMAIL",
   googleDomain: "GOOGLE_DOMAIN",
@@ -67,6 +111,7 @@ const ENV_MAP: Record<keyof z.input<typeof configSchema>, string> = {
   webhookSecret: "WEBHOOK_SECRET",
   port: "PORT",
   tokenStoragePath: "TOKEN_STORAGE_PATH",
+  webappSessionStoragePath: "WEBAPP_SESSION_STORAGE_PATH",
 };
 
 export function loadConfig(): Config {
