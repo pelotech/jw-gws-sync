@@ -89,7 +89,13 @@ function memberAction(
   if (!justworksIdOf(googleUser)) changes.externalId = member.justworksId;
 
   return Object.keys(changes).length > 0
-    ? { type: "UPDATE", email: googleUser.primaryEmail, changes, member }
+    ? {
+        type: "UPDATE",
+        email: googleUser.primaryEmail,
+        changes,
+        member,
+        user: googleUser,
+      }
     : { type: "NO_CHANGE", email: googleUser.primaryEmail };
 }
 

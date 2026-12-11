@@ -2,7 +2,8 @@
 
 export interface GooglePhone {
   value: string;
-  type: "work" | "home" | "mobile";
+  /** "work", "mobile", "home", …: the sync owns only "work". */
+  type: string;
 }
 
 export interface GoogleOrganization {
@@ -12,8 +13,9 @@ export interface GoogleOrganization {
 }
 
 export interface GoogleExternalId {
-  type: "custom";
-  customType: "justworks_id";
+  /** "custom" with customType "justworks_id" is the sync's; others are left alone. */
+  type: string;
+  customType?: string;
   value: string;
 }
 

@@ -27,21 +27,34 @@ const SUMMARY_KEY = {
   NO_CHANGE: "unchanged",
 } as const;
 
-/** The Google user fields this sync owns, built from a member. */
-function googleFields(m: CanonicalMember) {
+/**
+ * The Google user fields this sync owns, built from a member. Google replaces
+ * whole lists on update, so an existing user's entries the sync doesn't own
+ * (other phones, organizations and external IDs) are carried over.
+ */
+function googleFields(m: CanonicalMember, existing?: GoogleUser) {
+  const primaryOrg = existing?.organizations?.find((o) => o.primary);
   return {
     name: { givenName: m.givenName, familyName: m.familyName },
     organizations: [
-      { title: m.jobTitle, department: m.department, primary: true },
+      ...(existing?.organizations?.filter((o) => !o.primary) ?? []),
+      {
+        ...primaryOrg,
+        title: m.jobTitle,
+        department: m.department,
+        primary: true,
+      },
     ],
-    phones: m.workPhone ? [{ value: m.workPhone, type: "work" as const }] : [],
+    phones: [
+      ...(existing?.phones?.filter((p) => p.type !== "work") ?? []),
+      ...(m.workPhone ? [{ value: m.workPhone, type: "work" }] : []),
+    ],
     orgUnitPath: m.orgUnitPath,
     externalIds: [
-      {
-        type: "custom" as const,
-        customType: "justworks_id" as const,
-        value: m.justworksId,
-      },
+      ...(existing?.externalIds?.filter(
+        (e) => e.type !== "custom" || e.customType !== "justworks_id",
+      ) ?? []),
+      { type: "custom", customType: "justworks_id", value: m.justworksId },
     ],
   };
 }
@@ -242,7 +255,7 @@ export class SyncOrchestrator {
         break;
       }
       case "UPDATE": {
-        const f = googleFields(action.member);
+        const f = googleFields(action.member, action.user);
         const has = (key: string) => key in action.changes;
         await this.gws.updateUser(action.email, {
           ...((has("givenName") || has("familyName")) && { name: f.name }),
