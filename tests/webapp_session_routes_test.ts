@@ -22,7 +22,8 @@ test("webapp routes: GET /webapp-session renders HTML form", async () => {
     resp?.headers.get("content-type"),
     "text/html; charset=utf-8",
   );
-  const body = await resp!.text();
+  assert.ok(resp);
+  const body = await resp.text();
   assert.ok(body.includes("<form"), body);
   assert.ok(body.includes('name="cookie"'), body);
   assert.ok(body.includes('name="csrfToken"'), body);
@@ -94,7 +95,8 @@ test("webapp routes: GET /webapp-session/status shows has_session without leakin
     new Request("http://localhost/webapp-session/status", { method: "GET" }),
   );
   assert.deepStrictEqual(resp1?.status, 200);
-  const body1 = (await resp1!.json()) as Record<string, unknown>;
+  assert.ok(resp1);
+  const body1 = (await resp1.json()) as Record<string, unknown>;
   assert.deepStrictEqual(body1.has_session, false);
 
   // With session
@@ -106,7 +108,8 @@ test("webapp routes: GET /webapp-session/status shows has_session without leakin
   const resp2 = await handler(
     new Request("http://localhost/webapp-session/status", { method: "GET" }),
   );
-  const body2 = (await resp2!.json()) as Record<string, unknown>;
+  assert.ok(resp2);
+  const body2 = (await resp2.json()) as Record<string, unknown>;
   assert.deepStrictEqual(body2.has_session, true);
   // saved_at should be present
   if (typeof body2.saved_at !== "string") {

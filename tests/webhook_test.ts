@@ -160,7 +160,8 @@ test("webhook handler: deduplicates identical events", async () => {
   });
   const resp1 = await handler(req1);
   assert.deepStrictEqual(resp1?.status, 200);
-  const body1 = (await resp1!.json()) as Record<string, unknown>;
+  assert.ok(resp1);
+  const body1 = (await resp1.json()) as Record<string, unknown>;
   assert.deepStrictEqual(body1.status, "accepted");
 
   // Allow fire-and-forget to start
@@ -174,7 +175,8 @@ test("webhook handler: deduplicates identical events", async () => {
   });
   const resp2 = await handler(req2);
   assert.deepStrictEqual(resp2?.status, 200);
-  const body2 = (await resp2!.json()) as Record<string, unknown>;
+  assert.ok(resp2);
+  const body2 = (await resp2.json()) as Record<string, unknown>;
   assert.deepStrictEqual(body2.status, "duplicate");
 
   // Wait for async processing

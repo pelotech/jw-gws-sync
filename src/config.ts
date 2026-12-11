@@ -121,6 +121,9 @@ const ENV_MAP: Record<keyof z.input<typeof configSchema>, string> = {
   webappSessionStoragePath: "WEBAPP_SESSION_STORAGE_PATH",
 };
 
+/** Every environment variable loadConfig reads. */
+export const CONFIG_ENV_VARS: readonly string[] = Object.values(ENV_MAP);
+
 export function loadConfig(): Config {
   const raw: Record<string, string | undefined> = {};
   for (const [key, envName] of Object.entries(ENV_MAP)) {

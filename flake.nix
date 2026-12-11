@@ -32,6 +32,7 @@
               # pre-commit
               prek
               kubernetes-helm
+              just
               gitleaks
               actionlint
               shellcheck # also lets actionlint check run: steps
