@@ -5,7 +5,7 @@ import type { GoogleWorkspaceClient } from "./clients/google.ts";
 import type { JustworksReadClient } from "./clients/types.ts";
 import type { Config } from "./config.ts";
 import { computeSyncActions, linkedUsers, toCanonical } from "./diff.ts";
-import type { EmailGenerator } from "./email.ts";
+import { type EmailGenerator, workEmailOn } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
 import type { Logger } from "./logger.ts";
 import type { GoogleUser } from "./types/google.ts";
@@ -293,12 +293,7 @@ export class SyncOrchestrator {
 
   /** Accounts are never renamed: flag a Justworks work email that's neither the address nor an alias. */
   private warnIfWorkEmailMoved(member: JustworksMember, user: GoogleUser) {
-    const domain = `@${this.config.emailDomain.toLowerCase()}`;
-    const work = member.emails
-      .find(
-        (e) => e.type === "WORK" && e.address.toLowerCase().endsWith(domain),
-      )
-      ?.address.toLowerCase();
+    const work = workEmailOn(member, this.config.emailDomain);
     const known = [user.primaryEmail, ...(user.aliases ?? [])].map((a) =>
       a.toLowerCase(),
     );

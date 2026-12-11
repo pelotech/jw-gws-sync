@@ -4,6 +4,17 @@ import type { GoogleWorkspaceClient } from "./clients/google.ts";
 import type { Logger } from "./logger.ts";
 import type { JustworksMember } from "./types/justworks.ts";
 
+/** The member's Justworks work email, lowercased, if it's on the domain. */
+export function workEmailOn(
+  member: JustworksMember,
+  domain: string,
+): string | undefined {
+  const suffix = `@${domain.toLowerCase()}`;
+  return member.emails
+    .find((e) => e.type === "WORK" && e.address.toLowerCase().endsWith(suffix))
+    ?.address.toLowerCase();
+}
+
 export class EmailGenerator {
   private batchCache: Set<string> = new Set();
 
@@ -45,13 +56,8 @@ export class EmailGenerator {
    * candidates()), checked against Google and this batch, is used and remembered.
    */
   async resolveEmail(member: JustworksMember): Promise<string> {
-    const workEmail = member.emails.find(
-      (e) =>
-        e.type === "WORK" &&
-        e.address.toLowerCase().endsWith(`@${this.domain.toLowerCase()}`),
-    );
-    if (workEmail) {
-      const email = workEmail.address.toLowerCase();
+    const email = workEmailOn(member, this.domain);
+    if (email) {
       this.batchCache.add(email);
       this.logger.info("Using existing work email", {
         memberId: member.id,
