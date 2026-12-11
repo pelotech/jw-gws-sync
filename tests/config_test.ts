@@ -116,3 +116,67 @@ test("webapp mode fails when JW_WEB_BASE_URL is missing", () => {
     },
   );
 });
+
+test("missing required var is reported as Required with its env name", () => {
+  withEnv(
+    {
+      JW_CLIENT_ID: "id",
+      JW_CLIENT_SECRET: "s",
+      JW_REDIRECT_URI: "r",
+      GOOGLE_DOMAIN: "",
+    },
+    () => {
+      assert.throws(
+        () => loadConfig(),
+        (e) =>
+          e instanceof Error &&
+          /\n {2}GOOGLE_DOMAIN: Required$/m.test(e.message),
+      );
+    },
+  );
+});
+
+test("defaults, coercion and boolean transforms", () => {
+  withEnv(
+    {
+      JW_CLIENT_ID: "id",
+      JW_CLIENT_SECRET: "s",
+      JW_REDIRECT_URI: "r",
+      SYNC_INTERVAL_MINUTES: "15",
+      SYNC_INCLUDE_NO_DEPARTMENT: "false",
+      // blank = unset, so defaults apply even if the shell (.env via direnv) sets them
+      JW_CLIENT_MODE: "",
+      DRY_RUN: "",
+      PORT: "",
+      MAX_DELETES_PER_SYNC: "",
+      JW_BASE_URL: "",
+    },
+    () => {
+      const cfg = loadConfig();
+      assert.equal(cfg.jwClientMode, "partner");
+      assert.equal(cfg.syncIntervalMinutes, 15);
+      assert.equal(cfg.dryRun, false);
+      assert.equal(cfg.syncIncludeNoDepartment, false);
+      assert.equal(cfg.port, 8080);
+      assert.equal(cfg.maxDeletesPerSync, 10);
+      assert.equal(cfg.jwBaseUrl, "https://public-api.justworks.com/v1");
+    },
+  );
+});
+
+test("invalid number is reported with its env name", () => {
+  withEnv(
+    {
+      JW_CLIENT_ID: "id",
+      JW_CLIENT_SECRET: "s",
+      JW_REDIRECT_URI: "r",
+      PORT: "abc",
+    },
+    () => {
+      assert.throws(
+        () => loadConfig(),
+        (e) => e instanceof Error && /\n {2}PORT: /.test(e.message),
+      );
+    },
+  );
+});

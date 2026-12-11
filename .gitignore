@@ -50,3 +50,6 @@ result-*
 
 # Agent design specs and plans (local only)
 docs/superpowers/
+
+# Per-machine Claude Code settings
+.claude/settings.local.json

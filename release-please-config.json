@@ -16,7 +16,8 @@
           "path": "charts/jw-gws-sync/Chart.yaml",
           "jsonpath": "$.appVersion"
         },
-        "charts/jw-gws-sync/README.md"
+        "charts/jw-gws-sync/README.md",
+        "README.md"
       ]
     }
   },
