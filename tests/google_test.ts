@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { type TestContext, test } from "node:test";
+import sharp from "sharp";
 import { GoogleWorkspaceClient } from "../src/clients/google.ts";
 import { HttpError, retryPolicy } from "../src/clients/http.ts";
 import type { Config } from "../src/config.ts";
@@ -269,36 +270,44 @@ test("sendMail: an alert may be sent in a dry run when asked", async (t) => {
   assert.equal(calls[0].path, "/gmail/v1/users/me/messages/send");
 });
 
-test("copyPhoto: downloads the image and uploads it as the user's photo", async (t) => {
+test("copyPhoto: converts any readable image to a small JPEG before uploading", async (t) => {
+  // S3 often labels photos binary/octet-stream; the bytes decide.
+  const webp = await sharp({
+    create: { width: 1200, height: 800, channels: 3, background: "#c33" },
+  })
+    .webp()
+    .toBuffer();
   const { calls } = stubGoogle(t, (call) =>
     call.path === "/a.jpg"
-      ? new Response(new Uint8Array([1, 2, 250]), {
-          headers: { "content-type": "image/jpeg" },
+      ? new Response(webp, {
+          headers: { "content-type": "binary/octet-stream" },
         })
       : json({}),
   );
   await client().copyPhoto("ann@example.com", "https://s3.amazonaws.com/a.jpg");
-  assert.deepEqual(calls[1], {
-    path: "/users/ann%40example.com/photos/thumbnail",
-    method: "PUT",
-    body: JSON.stringify({ photoData: "AQL6", mimeType: "image/jpeg" }),
-  });
+  assert.equal(calls[1].path, "/users/ann%40example.com/photos/thumbnail");
+  assert.equal(calls[1].method, "PUT");
+  const body = JSON.parse(calls[1].body);
+  assert.equal(body.mimeType, "image/jpeg");
+  const meta = await sharp(Buffer.from(body.photoData, "base64url")).metadata();
+  assert.equal(meta.format, "jpeg");
+  assert.equal(Math.max(meta.width ?? 0, meta.height ?? 0), 512);
 });
 
-test("copyPhoto: refuses anything that isn't a JPEG or PNG, or a link that isn't https", async (t) => {
+test("copyPhoto: something that isn't an image, or a link that isn't https, uploads nothing", async (t) => {
   const { calls } = stubGoogle(
     t,
-    () => new Response("<html>", { headers: { "content-type": "text/html" } }),
+    () => new Response("<html>", { headers: { "content-type": "image/jpeg" } }),
   );
   await assert.rejects(
     client().copyPhoto("ann@example.com", "https://s3.amazonaws.com/a.jpg"),
-    /not a JPEG or PNG/,
+    /couldn't be read as an image/,
   );
   await assert.rejects(
     client().copyPhoto("ann@example.com", "http://s3.amazonaws.com/a.jpg"),
     /https/,
   );
-  assert.equal(calls.length, 1); // no upload
+  assert.equal(calls.length, 1); // the download only
 });
 
 test("user schema: checked and created with the userschema scope only", async (t) => {

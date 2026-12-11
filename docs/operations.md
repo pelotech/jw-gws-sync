@@ -203,6 +203,9 @@ fails loudly instead of writing.
   external IDs are left alone.
 - **Profile photo** (webapp mode): the Justworks photo is copied to accounts
   that have no Google photo yet, so a photo someone chose is never replaced.
+  It's converted first: cropped square to 512 pixels and saved as a JPEG.
+  Anything that can't be read as an image (a HEIC phone photo, for one) is
+  reported as an error for that person and nothing is uploaded.
   `SYNC_PHOTO: "false"` turns it off.
 - **Suspension**: a member who leaves Justworks is suspended. On-leave members
   keep their accounts, and a suspended account is only reactivated for an

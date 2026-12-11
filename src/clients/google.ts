@@ -1,6 +1,7 @@
 /** Google Workspace Admin Directory API client: service-account JWT auth, retries, pagination */
 
 import { createSign } from "node:crypto";
+import sharp from "sharp";
 import type { Config } from "../config.ts";
 import type { Logger } from "../logger.ts";
 import type {
@@ -25,8 +26,10 @@ const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const SCHEMA_SCOPE =
   "https://www.googleapis.com/auth/admin.directory.userschema";
 const SCHEMA = "Justworks";
-const PHOTO_TYPES = new Set(["image/jpeg", "image/png"]);
-const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+/** Downloads above this are refused before decoding. */
+const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
+/** Google shows profile photos small; a 512px JPEG stays well under its upload limit. */
+const PHOTO_SIZE = 512;
 const GMAIL_SEND =
   "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 
@@ -267,24 +270,41 @@ export class GoogleWorkspaceClient {
     );
   }
 
-  /** Download a JPEG or PNG (https, at most 2 MB) and make it the user's photo. */
+  /**
+   * Download an image (https), convert it to a square-cropped 512px JPEG and
+   * make it the user's photo. The bytes decide the format, not the label
+   * (S3 often says binary/octet-stream); anything unreadable uploads nothing.
+   */
   async copyPhoto(email: string, url: string): Promise<void> {
     if (!url.startsWith("https://")) throw new Error("Photo link isn't https");
     const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-    const type = response.headers.get("content-type")?.split(";")[0] ?? "";
-    if (!response.ok || !PHOTO_TYPES.has(type)) {
+    if (!response.ok) {
       await response.body?.cancel();
-      throw new Error(
-        `Photo is not a JPEG or PNG (${response.status} ${type})`,
-      );
+      throw new Error(`Photo download failed (${response.status})`);
     }
     const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > PHOTO_MAX_BYTES) throw new Error("Photo is over 2 MB");
+    if (bytes.length > PHOTO_MAX_BYTES) throw new Error("Photo is over 20 MB");
+    let jpeg: Buffer;
+    try {
+      jpeg = await sharp(bytes, { limitInputPixels: 50_000_000 })
+        .rotate() // follow the camera's orientation
+        .resize(PHOTO_SIZE, PHOTO_SIZE, {
+          fit: "cover",
+          withoutEnlargement: true,
+        })
+        .flatten({ background: "#ffffff" })
+        .jpeg({ quality: 85 })
+        .toBuffer();
+    } catch (err) {
+      throw new Error(
+        `Photo couldn't be read as an image (${err instanceof Error ? err.message : String(err)})`,
+      );
+    }
     await this.request(`/users/${enc(email)}/photos/thumbnail`, {
       method: "PUT",
       body: JSON.stringify({
-        photoData: bytes.toString("base64url"),
-        mimeType: type,
+        photoData: jpeg.toString("base64url"),
+        mimeType: "image/jpeg",
       }),
     });
   }
