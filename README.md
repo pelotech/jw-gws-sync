@@ -80,9 +80,10 @@ prek install --hook-type pre-commit --hook-type commit-msg
 ```
 
 ```sh
+npm ci                # install dependencies (Node 26 comes from the flake)
 prek run --all-files  # every check CI runs: lint, fmt, type-check, tests, workflow and secret scans
-deno task dev         # run with --watch
-deno task test        # unit tests
+npm run dev           # run with --watch
+npm test              # unit tests (node --test)
 ```
 
 Commit messages must follow
