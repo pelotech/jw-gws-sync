@@ -68,12 +68,24 @@ synced to Google itself.
    employees' profiles: **Company HR → Manage employees**. Leave Settings,
    Payments, payroll, benefits and documents off. Permissions can be changed
    later under **Company Settings → Permissions**.
-3. Accept the invite, set a long random password, and note the username.
-4. When Okta asks for MFA, choose **Google Authenticator**, click **Can't
-   scan?** and copy the setup key. Finish enrolling with that key.
-5. Store `JW_WEB_USERNAME`, `JW_WEB_PASSWORD` and the setup key as
-   `JW_WEB_TOTP_SECRET` in the service's credentials. With the key the service
-   signs itself in again whenever its session expires.
+3. Accept the invite and set a long random password. Signing up also requires
+   MFA: choose **Google Authenticator**, click **Can't scan?** and copy the
+   setup key. To finish, Okta asks for a code: add the key to the Google
+   Authenticator app (**+ → Enter a setup key**), or generate one from the
+   repo without a phone:
+
+   ```sh
+   printf 'Setup key: ' && read -rs KEY && echo && KEY="$KEY" node -e \
+     'import("./src/webapp/totp.ts").then(m => console.log(m.totp(process.env.KEY.replace(/\s/g, ""))))'
+   ```
+
+   A code Okta accepts proves the key is right: the service makes its codes
+   the same way.
+4. Store the username as `JW_WEB_USERNAME`, the password as `JW_WEB_PASSWORD`
+   and the setup key as `JW_WEB_TOTP_SECRET`. Since the account always has MFA,
+   the key is what lets the service sign itself in again when its session
+   expires; without it, someone has to enter a code on the admin page each
+   time.
 
 The service only reads from Justworks: the People directory, each employee's
 profile (name, title, department, phones, personal email, employment status) and
