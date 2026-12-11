@@ -28,6 +28,8 @@ export interface GoogleUser {
   suspended: boolean;
   orgUnitPath: string;
   aliases?: string[];
+  /** "manager", "assistant", …: the sync owns only "manager". */
+  relations?: { type: string; value: string }[];
   recoveryEmail?: string;
   phones?: GooglePhone[];
   organizations?: GoogleOrganization[];

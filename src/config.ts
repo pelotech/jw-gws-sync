@@ -191,6 +191,9 @@ export const configShape = z.object({
     "Recovery email of existing accounts",
   ),
   syncOrgUnit: fieldMode("create").describe("Org unit of existing accounts"),
+  syncManager: fieldMode("always").describe(
+    "Manager of existing accounts (webapp mode); a manager outside the sync is left as it is",
+  ),
 
   // Server
   port: z.coerce

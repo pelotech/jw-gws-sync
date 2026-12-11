@@ -1024,3 +1024,63 @@ test("history: each full sync is recorded, with who changed and which fields", a
     ],
   );
 });
+
+test("manager: set to the manager's Google address; other relations kept", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a", { manager_id: "b" }), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        relations: [{ type: "assistant", value: "pa@example.com" }],
+      }),
+      googleUser("ann.b@example.com", "b"),
+    ],
+  });
+  await sync.fullSync();
+  const update = calls.find(
+    (c) => c.method === "updateUser" && c.args[0] === "ann.a@example.com",
+  );
+  assert.deepEqual(
+    (update?.args[1] as { relations?: unknown } | undefined)?.relations,
+    [
+      { type: "assistant", value: "pa@example.com" },
+      { type: "manager", value: "ann.b@example.com" },
+    ],
+  );
+  // A person without a manager, or whose manager is outside the sync, is left alone.
+  assert.ok(
+    !calls.some(
+      (c) => c.method === "updateUser" && c.args[0] === "ann.b@example.com",
+    ),
+  );
+});
+
+test("manager: one person's sync finds the manager through their linked account", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a", { manager_id: "b" })],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("boss@example.com", "b"),
+    ],
+  });
+  await sync.syncMember("a");
+  const update = calls.find((c) => c.method === "updateUser");
+  assert.deepEqual(
+    (update?.args[1] as { relations?: unknown } | undefined)?.relations,
+    [{ type: "manager", value: "boss@example.com" }],
+  );
+});
+
+test("manager: SYNC_MANAGER=if-empty keeps a manager Google already has", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("a", { manager_id: "b" }), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        relations: [{ type: "manager", value: "someone@example.com" }],
+      }),
+      googleUser("ann.b@example.com", "b"),
+    ],
+    config: { syncManager: "if-empty" },
+  });
+  await sync.fullSync();
+  assert.ok(!methods().includes("updateUser"));
+});

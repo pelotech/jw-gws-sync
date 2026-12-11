@@ -107,6 +107,14 @@ export function computeFieldDiff(
   ) {
     changes.recoveryEmail = member.recoveryEmail;
   }
+  const manager = googleUser.relations?.find((r) => r.type === "manager");
+  if (
+    member.manager &&
+    member.manager !== manager?.value.toLowerCase() &&
+    mayUpdate(modes.syncManager, manager?.value)
+  ) {
+    changes.manager = member.manager;
+  }
   if (
     member.orgUnitPath !== googleUser.orgUnitPath &&
     mayUpdate(modes.syncOrgUnit, googleUser.orgUnitPath)

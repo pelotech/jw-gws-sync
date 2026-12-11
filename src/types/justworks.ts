@@ -23,6 +23,8 @@ export interface JustworksMember {
     name: string;
   };
   employment_status: "ACTIVE" | "TERMINATED" | "ON_LEAVE";
+  /** Justworks ID of their manager (webapp mode). */
+  manager_id?: string;
 }
 
 export interface JustworksTokenResponse {

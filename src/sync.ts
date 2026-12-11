@@ -61,6 +61,10 @@ function googleFields(
       ...(existing?.phones?.filter((p) => p.type !== "work") ?? []),
       ...(m.workPhone ? [{ value: m.workPhone, type: "work" }] : []),
     ],
+    relations: [
+      ...(existing?.relations?.filter((r) => r.type !== "manager") ?? []),
+      ...(m.manager ? [{ type: "manager", value: m.manager }] : []),
+    ],
     orgUnitPath: m.orgUnitPath,
     recoveryEmail: m.recoveryEmail,
     externalIds: [
@@ -179,6 +183,13 @@ export class SyncOrchestrator {
       for (const member of members) {
         canonical.push(await this.toCanonical(member, linked));
       }
+      // A manager is found among this run's people, by their Justworks ID.
+      const emailById = new Map(
+        canonical.map((c) => [c.justworksId, c.primaryEmail]),
+      );
+      members.forEach((member, i) => {
+        canonical[i].manager = emailById.get(member.manager_id ?? "");
+      });
       // In-scope employees' accounts, stamped or matched by address (a dry run
       // never stamps). Google's recovery email is where the reset code goes.
       const employees = new Set(canonical.map((m) => m.primaryEmail));
@@ -283,6 +294,10 @@ export class SyncOrchestrator {
           member,
           new Map(linked ? [[member.id, linked]] : []),
         );
+        // Alone, the manager is found through their linked account.
+        canonical.manager = linkedUsers(googleUsers)
+          .get(member.manager_id ?? "")
+          ?.primaryEmail.toLowerCase();
         // The member's own action always comes first.
         action = computeSyncActions(
           [canonical],
@@ -428,6 +443,7 @@ export class SyncOrchestrator {
           // Google clears the field on an empty string; undefined would be dropped.
           ...(has("recoveryEmail") && { recoveryEmail: f.recoveryEmail ?? "" }),
           ...(has("orgUnitPath") && { orgUnitPath: f.orgUnitPath }),
+          ...(has("manager") && { relations: f.relations }),
           ...(has("externalId") && { externalIds: f.externalIds }),
           ...(has("suspended") && { suspended: false }),
         });

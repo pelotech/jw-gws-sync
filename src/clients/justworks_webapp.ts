@@ -253,6 +253,10 @@ export class JustworksWebappClient implements JustworksReadClient {
         typeof raw.desk_title === "string" ? raw.desk_title : undefined,
       department,
       employment_status: status,
+      manager_id:
+        typeof raw.manager_member_id === "string" && raw.manager_member_id
+          ? raw.manager_member_id
+          : undefined,
     };
   }
 }
