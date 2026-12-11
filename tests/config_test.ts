@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadConfig } from "../src/config.ts";
+import { loadConfig, SECRET_KEYS } from "../src/config.ts";
 
 /** Base env that satisfies everything except JW-mode-specific vars. */
 const baseEnv: Record<string, string> = {
@@ -231,4 +231,15 @@ test("the admin page login defaults to user admin with no password", () => {
   const config = loadConfig({ ...baseEnv, JW_CLIENT_MODE: "webapp" });
   assert.equal(config.adminUsername, "admin");
   assert.equal(config.adminPassword, "");
+});
+
+test("secrets are marked on their settings, so the admin page hides them", () => {
+  assert.deepEqual([...SECRET_KEYS].sort(), [
+    "adminPassword",
+    "googleServiceAccountJson",
+    "jwClientSecret",
+    "jwWebPassword",
+    "jwWebTotpSecret",
+    "webhookSecret",
+  ]);
 });

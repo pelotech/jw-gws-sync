@@ -26,10 +26,10 @@ const shape = z.object({
     .string()
     .default("")
     .describe("Required in partner mode: Justworks OAuth client ID"),
-  jwClientSecret: z
-    .string()
-    .default("")
-    .describe("Required in partner mode: Justworks OAuth client secret"),
+  jwClientSecret: z.string().default("").meta({
+    description: "Required in partner mode: Justworks OAuth client secret",
+    secret: true,
+  }),
   jwRedirectUri: z
     .string()
     .default("")
@@ -40,12 +40,11 @@ const shape = z.object({
     .string()
     .default("https://public-api.justworks.com/v1")
     .describe("Partner API base URL; override for staging"),
-  webhookSecret: z
-    .string()
-    .default("")
-    .describe(
+  webhookSecret: z.string().default("").meta({
+    description:
       "Required in partner mode: HMAC-SHA256 secret shared with Justworks for webhook signatures",
-    ),
+    secret: true,
+  }),
 
   // Webapp mode
   jwWebBaseUrl: z
@@ -58,16 +57,15 @@ const shape = z.object({
     .describe(
       "Webapp mode (required): Justworks username the service signs in as",
     ),
-  jwWebPassword: z
-    .string()
-    .default("")
-    .describe("Webapp mode (required, secret): its password"),
-  jwWebTotpSecret: z
-    .string()
-    .default("")
-    .describe(
+  jwWebPassword: z.string().default("").meta({
+    description: "Webapp mode (required, secret): its password",
+    secret: true,
+  }),
+  jwWebTotpSecret: z.string().default("").meta({
+    description:
       "Webapp mode (secret, optional): its Google Authenticator setup key; makes sign-in unattended, otherwise an admin enters the code on the admin page",
-    ),
+    secret: true,
+  }),
   jwWebCompanyId: z
     .string()
     .default("")
@@ -76,9 +74,10 @@ const shape = z.object({
     ),
 
   // Google
-  googleServiceAccountJson: nonEmptyString.describe(
-    "Service account key JSON (secret)",
-  ),
+  googleServiceAccountJson: nonEmptyString.meta({
+    description: "Service account key JSON (secret)",
+    secret: true,
+  }),
   googleAdminEmail: nonEmptyString
     .transform((v) =>
       v
@@ -208,12 +207,11 @@ const shape = z.object({
     .string()
     .default("admin")
     .describe("Username for the admin page"),
-  adminPassword: z
-    .string()
-    .default("")
-    .describe(
+  adminPassword: z.string().default("").meta({
+    description:
       "Admin page password (secret); unset leaves the page open, for local runs only",
-    ),
+    secret: true,
+  }),
 });
 
 const REQUIRED_BY_MODE = {
@@ -240,16 +238,12 @@ export type Config = z.infer<typeof configSchema>;
 export const envName = (key: string) =>
   key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase();
 
-/** Shown on the admin page only as set or not set. */
-export const SECRET_KEYS: ReadonlySet<string> = new Set([
-  "jwClientSecret",
-  "webhookSecret",
-  "jwWebPassword",
-  "jwWebTotpSecret",
-  "googleServiceAccountJson",
-  "adminPassword",
-]);
-
+/** Settings marked `secret: true`: shown on the admin page only as set or not set. */
+export const SECRET_KEYS: ReadonlySet<string> = new Set(
+  Object.entries(shape.shape)
+    .filter(([, field]) => z.globalRegistry.get(field)?.secret === true)
+    .map(([key]) => key),
+);
 /** Every schema field, for generated docs. */
 export const configShape = shape;
 
