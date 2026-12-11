@@ -167,16 +167,22 @@ export function computeSyncActions(
     if (!id || user.suspended || matched.has(user) || memberIds.has(id)) {
       continue;
     }
-    actions.push(
-      protectedEmails.has(user.primaryEmail.toLowerCase())
-        ? {
-            type: "SKIP_PROTECTED",
-            email: user.primaryEmail,
-            justworksId: id,
-            reason: "Admin or protected group member",
-          }
-        : { type: "SUSPEND", email: user.primaryEmail, justworksId: id },
-    );
+    actions.push(suspendOrSkip(user.primaryEmail, id, protectedEmails));
   }
   return actions;
+}
+
+/** Suspend an account, unless it's an admin or in the protected group. */
+export function suspendOrSkip(
+  email: string,
+  justworksId: string,
+  protectedEmails: ReadonlySet<string>,
+): SyncAction {
+  return {
+    type: protectedEmails.has(email.toLowerCase())
+      ? "SKIP_PROTECTED"
+      : "SUSPEND",
+    email,
+    justworksId,
+  };
 }

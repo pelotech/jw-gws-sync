@@ -60,7 +60,6 @@ export type SyncAction =
       type: "SKIP_PROTECTED";
       email: string;
       justworksId: string;
-      reason: string;
     }
   | { type: "NO_CHANGE"; email: string };
 

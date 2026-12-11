@@ -4,7 +4,12 @@ import { randomInt } from "node:crypto";
 import type { GoogleWorkspaceClient } from "./clients/google.ts";
 import type { JustworksReadClient } from "./clients/types.ts";
 import type { Config } from "./config.ts";
-import { computeSyncActions, linkedUsers, toCanonical } from "./diff.ts";
+import {
+  computeSyncActions,
+  linkedUsers,
+  suspendOrSkip,
+  toCanonical,
+} from "./diff.ts";
 import { type EmailGenerator, workEmailOn } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
 import type { Logger } from "./logger.ts";
@@ -251,14 +256,11 @@ export class SyncOrchestrator {
           action = { type: "NO_CHANGE", email: linked?.primaryEmail ?? "" };
         } else {
           const protectedEmails = await this.fetchProtectedEmails();
-          action = protectedEmails.has(linked.primaryEmail.toLowerCase())
-            ? {
-                type: "SKIP_PROTECTED",
-                email: linked.primaryEmail,
-                justworksId,
-                reason: "Admin or protected group member",
-              }
-            : { type: "SUSPEND", email: linked.primaryEmail, justworksId };
+          action = suspendOrSkip(
+            linked.primaryEmail,
+            justworksId,
+            protectedEmails,
+          );
         }
       } else {
         const canonical = await this.toCanonical(
