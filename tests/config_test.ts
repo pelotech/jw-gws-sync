@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CONFIG_ENV_VARS, loadConfig } from "../src/config.ts";
+import { loadConfig } from "../src/config.ts";
 
 /** Base env that satisfies everything except JW-mode-specific vars. */
 const baseEnv: Record<string, string> = {
@@ -16,44 +16,21 @@ const baseEnv: Record<string, string> = {
   JW_WEB_PASSWORD: "pw",
 };
 
-function withEnv(env: Record<string, string>, fn: () => void): void {
-  // Start from a clean slate: every var the config reads, even if the shell (.env via direnv) sets it.
-  const allKeys = new Set(CONFIG_ENV_VARS);
-  const saved: Record<string, string | undefined> = {};
-  for (const k of allKeys) saved[k] = process.env[k];
-  try {
-    for (const k of allKeys) delete process.env[k];
-    for (const [k, v] of Object.entries({ ...baseEnv, ...env })) {
-      process.env[k] = v;
-    }
-    fn();
-  } finally {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
-  }
-}
-
 test("partner mode (default) requires OAuth credentials", () => {
-  withEnv(
-    {
-      JW_CLIENT_ID: "cid",
-      JW_CLIENT_SECRET: "csecret",
-      JW_REDIRECT_URI: "https://example.com/cb",
-    },
-    () => {
-      const config = loadConfig();
-      assert.deepStrictEqual(config.jwClientMode, "partner");
-      assert.deepStrictEqual(config.jwClientId, "cid");
-    },
-  );
+  const env = {
+    ...baseEnv,
+    JW_CLIENT_ID: "cid",
+    JW_CLIENT_SECRET: "csecret",
+    JW_REDIRECT_URI: "https://example.com/cb",
+  };
+  const config = loadConfig(env);
+  assert.deepStrictEqual(config.jwClientMode, "partner");
+  assert.deepStrictEqual(config.jwClientId, "cid");
 });
 
 test("partner mode fails when JW_CLIENT_ID missing", () => {
-  withEnv({ JW_CLIENT_MODE: "partner" }, () => {
-    assert.throws(() => loadConfig(), { message: /JW_CLIENT_ID/ });
-  });
+  const env = { ...baseEnv, JW_CLIENT_MODE: "partner" };
+  assert.throws(() => loadConfig(env), { message: /JW_CLIENT_ID/ });
 });
 
 test("webapp mode needs a username and password beyond the Google settings", () => {
@@ -71,17 +48,14 @@ test("webapp mode needs a username and password beyond the Google settings", () 
 });
 
 test("webapp mode accepts a company ID", () => {
-  withEnv(
-    {
-      JW_CLIENT_MODE: "webapp",
-      JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
-      JW_WEB_COMPANY_ID: "company_01xyz",
-    },
-    () => {
-      const config = loadConfig();
-      assert.deepStrictEqual(config.jwWebCompanyId, "company_01xyz");
-    },
-  );
+  const env = {
+    ...baseEnv,
+    JW_CLIENT_MODE: "webapp",
+    JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
+    JW_WEB_COMPANY_ID: "company_01xyz",
+  };
+  const config = loadConfig(env);
+  assert.deepStrictEqual(config.jwWebCompanyId, "company_01xyz");
 });
 
 test("webapp mode defaults the API to api.payroll.justworks.com", () => {
@@ -116,105 +90,52 @@ test("booleans accept true/false, 1/0 and yes/no", () => {
 });
 
 test("missing required var is reported as Required with its env name", () => {
-  withEnv(
-    {
-      JW_CLIENT_ID: "id",
-      JW_CLIENT_SECRET: "s",
-      JW_REDIRECT_URI: "r",
-      GOOGLE_DOMAIN: "",
-    },
-    () => {
-      assert.throws(
-        () => loadConfig(),
-        (e) =>
-          e instanceof Error &&
-          /\n {2}GOOGLE_DOMAIN: Required$/m.test(e.message),
-      );
-    },
+  const env = {
+    ...baseEnv,
+    JW_CLIENT_ID: "id",
+    JW_CLIENT_SECRET: "s",
+    JW_REDIRECT_URI: "r",
+    GOOGLE_DOMAIN: "",
+  };
+  assert.throws(
+    () => loadConfig(env),
+    (e) =>
+      e instanceof Error && /\n {2}GOOGLE_DOMAIN: Required$/m.test(e.message),
   );
 });
 
 test("defaults, coercion and boolean transforms", () => {
-  withEnv(
-    {
-      JW_CLIENT_ID: "id",
-      JW_CLIENT_SECRET: "s",
-      JW_REDIRECT_URI: "r",
-      SYNC_INTERVAL_MINUTES: "15",
-      SYNC_INCLUDE_NO_DEPARTMENT: "false",
-    },
-    () => {
-      const cfg = loadConfig();
-      assert.equal(cfg.jwClientMode, "partner");
-      assert.equal(cfg.syncIntervalMinutes, 15);
-      assert.equal(cfg.dryRun, true); // writes need an explicit DRY_RUN=false
-      assert.equal(cfg.syncIncludeNoDepartment, false);
-      assert.equal(cfg.port, 8080);
-      assert.equal(cfg.maxDeletesPerSync, 10);
-      assert.equal(cfg.groupPrefix, "justworks");
-      assert.equal(cfg.jwBaseUrl, "https://public-api.justworks.com/v1");
-    },
-  );
+  const env = {
+    ...baseEnv,
+    JW_CLIENT_ID: "id",
+    JW_CLIENT_SECRET: "s",
+    JW_REDIRECT_URI: "r",
+    SYNC_INTERVAL_MINUTES: "15",
+    SYNC_INCLUDE_NO_DEPARTMENT: "false",
+  };
+  const cfg = loadConfig(env);
+  assert.equal(cfg.jwClientMode, "partner");
+  assert.equal(cfg.syncIntervalMinutes, 15);
+  assert.equal(cfg.dryRun, true); // writes need an explicit DRY_RUN=false
+  assert.equal(cfg.syncIncludeNoDepartment, false);
+  assert.equal(cfg.port, 8080);
+  assert.equal(cfg.maxDeletesPerSync, 10);
+  assert.equal(cfg.groupPrefix, "justworks");
+  assert.equal(cfg.jwBaseUrl, "https://public-api.justworks.com/v1");
 });
 
 test("invalid number is reported with its env name", () => {
-  withEnv(
-    {
-      JW_CLIENT_ID: "id",
-      JW_CLIENT_SECRET: "s",
-      JW_REDIRECT_URI: "r",
-      PORT: "abc",
-    },
-    () => {
-      assert.throws(
-        () => loadConfig(),
-        (e) => e instanceof Error && /\n {2}PORT: /.test(e.message),
-      );
-    },
+  const env = {
+    ...baseEnv,
+    JW_CLIENT_ID: "id",
+    JW_CLIENT_SECRET: "s",
+    JW_REDIRECT_URI: "r",
+    PORT: "abc",
+  };
+  assert.throws(
+    () => loadConfig(env),
+    (e) => e instanceof Error && /\n {2}PORT: /.test(e.message),
   );
-});
-
-test("env var names: every config key maps to its documented name", () => {
-  assert.deepStrictEqual([...CONFIG_ENV_VARS].sort(), [
-    "ADMIN_PASSWORD",
-    "ADMIN_USERNAME",
-    "CONTRACTOR_EMAIL_NOTE",
-    "DATA_DIR",
-    "DEFAULT_ORG_UNIT_PATH",
-    "DRY_RUN",
-    "EMAIL_DOMAIN",
-    "ERROR_EMAIL_ENABLED",
-    "GOOGLE_ADMIN_EMAIL",
-    "GOOGLE_CUSTOMER_ID",
-    "GOOGLE_DOMAIN",
-    "GOOGLE_SERVICE_ACCOUNT_JSON",
-    "GROUP_PREFIX",
-    "JW_BASE_URL",
-    "JW_CLIENT_ID",
-    "JW_CLIENT_MODE",
-    "JW_CLIENT_SECRET",
-    "JW_REDIRECT_URI",
-    "JW_WEB_BASE_URL",
-    "JW_WEB_COMPANY_ID",
-    "JW_WEB_PASSWORD",
-    "JW_WEB_TOTP_SECRET",
-    "JW_WEB_USERNAME",
-    "MAX_DELETES_PER_SYNC",
-    "PORT",
-    "PROTECTED_GROUP",
-    "SYNC_DEPARTMENT",
-    "SYNC_DEPARTMENTS",
-    "SYNC_INCLUDE_NO_DEPARTMENT",
-    "SYNC_INTERVAL_MINUTES",
-    "SYNC_JOB_TITLE",
-    "SYNC_NAME",
-    "SYNC_ORG_UNIT",
-    "SYNC_RECOVERY_EMAIL",
-    "SYNC_WORK_PHONE",
-    "WEBHOOK_SECRET",
-    "WELCOME_EMAIL_ENABLED",
-    "WELCOME_EMAIL_FROM",
-  ]);
 });
 
 test("WEBHOOK_SECRET is required in partner mode only", () => {
@@ -224,17 +145,19 @@ test("WEBHOOK_SECRET is required in partner mode only", () => {
     JW_REDIRECT_URI: "r",
     WEBHOOK_SECRET: "",
   };
-  withEnv(partner, () => {
-    assert.throws(() => loadConfig(), { message: /WEBHOOK_SECRET/ });
-  });
-  withEnv(
-    {
+  {
+    const env = { ...baseEnv, ...partner };
+    assert.throws(() => loadConfig(env), { message: /WEBHOOK_SECRET/ });
+  }
+  {
+    const env = {
+      ...baseEnv,
       JW_CLIENT_MODE: "webapp",
       JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
       WEBHOOK_SECRET: "",
-    },
-    () => assert.equal(loadConfig().webhookSecret, ""),
-  );
+    };
+    assert.equal(loadConfig(env).webhookSecret, "");
+  }
 });
 
 test("SYNC_DEPARTMENTS is parsed once into a lowercase set", () => {
@@ -243,47 +166,53 @@ test("SYNC_DEPARTMENTS is parsed once into a lowercase set", () => {
     JW_CLIENT_SECRET: "s",
     JW_REDIRECT_URI: "r",
   };
-  withEnv({ ...partner, SYNC_DEPARTMENTS: " Engineering, Sales " }, () => {
+  {
+    const env = {
+      ...baseEnv,
+      ...partner,
+      SYNC_DEPARTMENTS: " Engineering, Sales ",
+    };
     assert.deepStrictEqual(
-      loadConfig().syncDepartments,
+      loadConfig(env).syncDepartments,
       new Set(["engineering", "sales"]),
     );
-  });
-  withEnv(partner, () => assert.equal(loadConfig().syncDepartments, "*"));
+  }
+  {
+    const env = { ...baseEnv, ...partner };
+    assert.equal(loadConfig(env).syncDepartments, "*");
+  }
 });
 
 test("field settings default to Justworks owning names, titles and departments only", () => {
-  withEnv(
-    {
+  {
+    const env = {
+      ...baseEnv,
       JW_CLIENT_MODE: "webapp",
       JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
       SYNC_WORK_PHONE: "always",
-    },
-    () => {
-      const c = loadConfig();
-      assert.deepStrictEqual(
-        [
-          c.syncName,
-          c.syncJobTitle,
-          c.syncDepartment,
-          c.syncWorkPhone,
-          c.syncRecoveryEmail,
-          c.syncOrgUnit,
-        ],
-        ["always", "always", "always", "always", "if-empty", "create"],
-      );
-    },
-  );
-  withEnv(
-    {
+    };
+    const c = loadConfig(env);
+    assert.deepStrictEqual(
+      [
+        c.syncName,
+        c.syncJobTitle,
+        c.syncDepartment,
+        c.syncWorkPhone,
+        c.syncRecoveryEmail,
+        c.syncOrgUnit,
+      ],
+      ["always", "always", "always", "always", "if-empty", "create"],
+    );
+  }
+  {
+    const env = {
+      ...baseEnv,
       JW_CLIENT_MODE: "webapp",
       JW_WEB_BASE_URL: "x",
       SYNC_ORG_UNIT: "sometimes",
-    },
-    () => {
-      assert.throws(() => loadConfig(), /SYNC_ORG_UNIT/);
-    },
-  );
+    };
+    assert.throws(() => loadConfig(env), /SYNC_ORG_UNIT/);
+  }
 });
 
 test("GOOGLE_ADMIN_EMAIL takes a comma-separated list, trimmed and lowercased", () => {

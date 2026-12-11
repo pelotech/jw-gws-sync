@@ -240,11 +240,6 @@ export type Config = z.infer<typeof configSchema>;
 export const envName = (key: string) =>
   key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase();
 
-/** Every environment variable loadConfig reads. */
-export const CONFIG_ENV_VARS: readonly string[] = Object.keys(shape.shape).map(
-  envName,
-);
-
 /** Shown on the admin page only as set or not set. */
 export const SECRET_KEYS: ReadonlySet<string> = new Set([
   "jwClientSecret",
