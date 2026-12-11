@@ -57,7 +57,7 @@ export class GroupManager {
     // Admins stay in any group they were put in.
     const admins = new Set(this.config.googleAdminEmail);
     const result: GroupSyncResult = {
-      groupsCreated: [],
+      groupsCreated: 0,
       membersAdded: 0,
       membersRemoved: 0,
       errors: [],
@@ -109,7 +109,7 @@ export class GroupManager {
             });
             this.logger.info("Created group", { groupEmail, groupName });
           }
-          result.groupsCreated.push(groupEmail);
+          result.groupsCreated++;
         }
 
         const currentMembers = new Set(

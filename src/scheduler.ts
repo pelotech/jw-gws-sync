@@ -21,14 +21,13 @@ export function startScheduler(
       return;
     }
     syncing = true;
-    const startTime = Date.now();
     logger.info("Scheduled sync starting");
     // fullSync reports failures in result.errors rather than throwing.
     const result = await syncOrchestrator.fullSync().finally(() => {
       syncing = false;
     });
     logger.info("Scheduled sync completed", {
-      durationMs: Date.now() - startTime,
+      durationMs: syncOrchestrator.lastRun?.durationMs,
       dryRun: result.dryRun,
       ...result.summary,
     });

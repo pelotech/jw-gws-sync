@@ -211,12 +211,12 @@ export class SyncOrchestrator {
           justworksInScope: members.length,
           googleUsers: googleUsers.length,
           googleLinked: linked.size,
-          groupsCreated: groups.groupsCreated.length,
+          groupsCreated: groups.groupsCreated,
           groupMembersAdded: groups.membersAdded,
           groupMembersRemoved: groups.membersRemoved,
         };
         this.logger.info("Group sync complete", {
-          groupsCreated: groups.groupsCreated.length,
+          groupsCreated: groups.groupsCreated,
           membersAdded: groups.membersAdded,
           membersRemoved: groups.membersRemoved,
           errors: groups.errors.length,

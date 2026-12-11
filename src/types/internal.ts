@@ -100,7 +100,7 @@ export interface SyncCounts {
 }
 
 export interface GroupSyncResult {
-  groupsCreated: string[];
+  groupsCreated: number;
   membersAdded: number;
   membersRemoved: number;
   errors: string[];

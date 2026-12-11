@@ -13,7 +13,8 @@ const nonEmptyString = z
 const fieldMode = (fallback: FieldMode) =>
   z.enum(["always", "if-empty", "create"]).default(fallback);
 
-const shape = z.object({
+/** Every setting, for loading, the admin page and the generated docs. */
+export const configShape = z.object({
   jwClientMode: z
     .enum(["partner", "webapp"])
     .default("partner")
@@ -220,7 +221,7 @@ const REQUIRED_BY_MODE = {
   webapp: ["jwWebUsername", "jwWebPassword"],
 } as const;
 
-const configSchema = shape.superRefine((cfg, ctx) => {
+const configSchema = configShape.superRefine((cfg, ctx) => {
   for (const key of REQUIRED_BY_MODE[cfg.jwClientMode]) {
     if (!cfg[key]) {
       ctx.addIssue({
@@ -240,16 +241,14 @@ export const envName = (key: string) =>
 
 /** Settings marked `secret: true`: shown on the admin page only as set or not set. */
 export const SECRET_KEYS: ReadonlySet<string> = new Set(
-  Object.entries(shape.shape)
+  Object.entries(configShape.shape)
     .filter(([, field]) => z.globalRegistry.get(field)?.secret === true)
     .map(([key]) => key),
 );
-/** Every schema field, for generated docs. */
-export const configShape = shape;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const raw: Record<string, string | undefined> = {};
-  for (const key of Object.keys(shape.shape)) {
+  for (const key of Object.keys(configShape.shape)) {
     const value = env[envName(key)];
     if (value !== undefined && value !== "") {
       raw[key] = value;
