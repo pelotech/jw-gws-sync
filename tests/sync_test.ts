@@ -97,6 +97,8 @@ function setup(opts: {
       if (opts.fail?.(method, args)) throw new Error(`${method} failed`);
       calls.push({ method, args });
     };
+  let schema = opts.schema ?? true;
+  let schemaChecks = 0;
   const gws = {
     listUsers: opts.listUsers ?? (async () => opts.users),
     getUser: async (email: string) =>
@@ -120,8 +122,14 @@ function setup(opts: {
     addGroupMember: record("addGroupMember"),
     removeGroupMember: record("removeGroupMember"),
     sendMail: record("sendMail"),
-    userSchemaExists: async () => opts.schema ?? true,
-    createUserSchema: record("createUserSchema"),
+    userSchemaExists: async () => {
+      schemaChecks++;
+      return schema;
+    },
+    createUserSchema: async (...args: unknown[]) => {
+      await record("createUserSchema")(...args);
+      schema = true;
+    },
     copyPhoto: record("copyPhoto"),
   } as unknown as GoogleWorkspaceClient;
   const jw = {
@@ -143,7 +151,7 @@ function setup(opts: {
     opts.history,
   );
   const methods = () => calls.map((c) => c.method);
-  return { sync, calls, methods };
+  return { sync, calls, methods, schemaChecks: () => schemaChecks };
 }
 
 test("A1: a webhook leaves the rest of the department group alone", async () => {
@@ -1387,17 +1395,28 @@ test("profile: a new account gets them too", async () => {
   });
 });
 
-test("start date: the custom field is created once when missing; not in a dry run", async () => {
+test("start date: the custom field is created once, and dates are written from the next sync", async () => {
   const live = setup({
     members: [jwMember("n", PROFILE)],
     users: [],
     schema: false,
   });
   await live.sync.fullSync();
+  // Google may not know a field made seconds ago: this run's accounts go without it.
   assert.deepEqual(live.methods().slice(0, 2), [
     "createUserSchema",
     "createUser",
   ]);
+  const created = live.calls.find((c) => c.method === "createUser")
+    ?.args[0] as Record<string, unknown>;
+  assert.equal(created.customSchemas, undefined);
+  await live.sync.fullSync();
+  await live.sync.fullSync();
+  assert.equal(
+    live.methods().filter((m) => m === "createUserSchema").length,
+    1,
+  );
+  assert.equal(live.schemaChecks(), 2); // checked until found, then remembered
 
   const dry = setup({
     members: [jwMember("n", PROFILE)],
@@ -1409,15 +1428,19 @@ test("start date: the custom field is created once when missing; not in a dry ru
   assert.deepEqual(dry.methods(), []);
 });
 
-test("start date: if the field can't be created, accounts are still made, without it", async () => {
+test("start date: without the scope, accounts are still made and it's a warning, not an error", async () => {
+  const warnings: string[] = [];
   const { sync, calls } = setup({
     members: [jwMember("n", PROFILE)],
     users: [],
     schema: false,
     fail: (method) => method === "createUserSchema",
+    logger: { ...silent, warn: (msg: string) => warnings.push(msg) },
   });
   const result = await sync.fullSync();
-  assert.match(result.errors[0].error, /start date/i);
+  await sync.fullSync();
+  assert.deepEqual(result.errors, []);
+  assert.equal(warnings.filter((w) => /start date/i.test(w)).length, 1);
   const created = calls.find((c) => c.method === "createUser")
     ?.args[0] as Record<string, unknown>;
   assert.equal(created.customSchemas, undefined);
@@ -1450,7 +1473,7 @@ test("photo: copied only to accounts without one, never in a dry run or with SYN
   }
 });
 
-test("photo: a failed copy is an error for that person only", async () => {
+test("photo: a failed copy is an error for that person, reported once", async () => {
   const { sync } = setup({
     members: [jwMember("a", { photo_url: "https://s3.amazonaws.com/a.jpg" })],
     users: [googleUser("ann.a@example.com", "a")],
@@ -1461,4 +1484,16 @@ test("photo: a failed copy is an error for that person only", async () => {
     result.errors.map((e) => e.error),
     ["Photo for ann.a@example.com: copyPhoto failed"],
   );
+  assert.deepEqual((await sync.fullSync()).errors, []);
+});
+
+test("photo: none for an account whose creation failed", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("n", { photo_url: "https://s3.amazonaws.com/n.jpg" })],
+    users: [],
+    fail: (method) => method === "createUser",
+  });
+  const result = await sync.fullSync();
+  assert.ok(!methods().includes("copyPhoto"));
+  assert.equal(result.errors.length, 1);
 });

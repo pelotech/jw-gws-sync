@@ -630,3 +630,19 @@ test("getMember: office (or country), employee ID, start date and photo", async 
     ["Portugal", undefined, undefined],
   );
 });
+
+test("getMember: a start date that isn't YYYY-MM-DD is dropped", async (t) => {
+  t.mock.method(globalThis, "fetch", () =>
+    Promise.resolve(
+      jsonResponse(stubAdminDetails({ start_date: "01/05/2026" })),
+    ),
+  );
+  const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
+    logger: silentLogger,
+  });
+  assert.equal((await client.getMember("m1")).start_date, undefined);
+});

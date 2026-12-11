@@ -195,8 +195,8 @@ fails loudly instead of writing.
 - **Location, employee ID and start date** (webapp mode): the Justworks office
   (or the country, without one) becomes the work location; the Justworks
   employee ID becomes Google's Employee ID; the start date goes in the
-  **Justworks → Start date** custom field, which the first live sync creates
-  (it needs the `admin.directory.userschema` scope, see
+  **Justworks → Start date** custom field. The first live sync creates the
+  field and start dates are written from the sync after (it needs the `admin.directory.userschema` scope, see
   [deployment](deployment.md#google-service-account)). Admins and the person
   can see it. `SYNC_LOCATION`, `SYNC_EMPLOYEE_ID` and `SYNC_START_DATE`
   (default `always`) work like the other field settings; other locations and
@@ -205,7 +205,8 @@ fails loudly instead of writing.
   that have no Google photo yet, so a photo someone chose is never replaced.
   It's converted first: cropped square to 512 pixels and saved as a JPEG.
   Anything that can't be read as an image (a HEIC phone photo, for one) is
-  reported as an error for that person and nothing is uploaded.
+  reported once as an error for that person and nothing is uploaded; it's
+  tried again each sync, and reported again after a restart.
   `SYNC_PHOTO: "false"` turns it off.
 - **Suspension**: a member who leaves Justworks is suspended. On-leave members
   keep their accounts, and a suspended account is only reactivated for an

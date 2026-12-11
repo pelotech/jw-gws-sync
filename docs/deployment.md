@@ -23,8 +23,8 @@ admin (domain-wide delegation).
    Two more are optional:
    - `https://www.googleapis.com/auth/admin.directory.userschema` lets the
      sync create the **Justworks** custom field that holds each start date.
-     Without it, everything else still syncs; each sync reports `Start date
-     field: …`.
+     Without it, everything else still syncs; the log warns once after each
+     start (`Start date field unavailable`).
    - `https://www.googleapis.com/auth/gmail.send` is for
      [welcome emails](operations.md#welcome-emails) and admin emails; also
      enable the **Gmail API** in the same Google Cloud project.

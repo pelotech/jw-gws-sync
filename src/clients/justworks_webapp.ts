@@ -21,6 +21,8 @@ import type { JustworksReadClient } from "./types.ts";
 /** A non-empty string, or undefined. */
 const text = (v: unknown) =>
   typeof v === "string" && v.trim() ? v.trim() : undefined;
+/** YYYY-MM-DD (a timestamp's date part); anything else is dropped. */
+const isoDate = (v: unknown) => text(v)?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
 
 /** One group of the directory (employees, contractors, …), split by department. */
 interface DirectoryGroup {
@@ -277,7 +279,7 @@ export class JustworksWebappClient implements JustworksReadClient {
         text((raw.office as { name?: unknown } | null)?.name) ??
         text((raw.location as { name?: unknown } | null)?.name),
       employee_id: text(raw.company_assigned_id),
-      start_date: text(raw.start_date)?.slice(0, 10),
+      start_date: isoDate(raw.start_date),
       photo_url: text(raw.profile_picture_url),
     };
   }
