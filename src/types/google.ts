@@ -34,33 +34,14 @@ export interface GoogleUser {
   externalIds?: GoogleExternalId[];
 }
 
-export interface CreateUserPayload {
-  primaryEmail: string;
-  name: {
-    givenName: string;
-    familyName: string;
-  };
+export type CreateUserPayload = Omit<GoogleUser, "suspended" | "aliases"> & {
   password: string;
   changePasswordAtNextLogin: boolean;
-  orgUnitPath: string;
-  recoveryEmail?: string;
-  phones?: GooglePhone[];
-  organizations?: GoogleOrganization[];
-  externalIds?: GoogleExternalId[];
-}
+};
 
-export interface UpdateUserPayload {
-  name?: {
-    givenName: string;
-    familyName: string;
-  };
-  phones?: GooglePhone[];
-  organizations?: GoogleOrganization[];
-  orgUnitPath?: string;
-  recoveryEmail?: string;
-  suspended?: boolean;
-  externalIds?: GoogleExternalId[];
-}
+export type UpdateUserPayload = Partial<
+  Omit<GoogleUser, "primaryEmail" | "aliases">
+>;
 
 export interface GoogleGroup {
   email: string;
