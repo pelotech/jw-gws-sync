@@ -2,8 +2,8 @@
  * Justworks webapp-mode read client.
  *
  * Calls the same internal API (`api.payroll.justworks.com/data/*`) that the
- * justworks.com webapp uses, authenticated with a session cookie + CSRF token
- * captured from an admin's browser. This is a bridge until Partner API
+ * justworks.com webapp uses, authenticated with a session cookie from
+ * signing in (or pasted from an admin's browser). This is a bridge until Partner API
  * credentials are issued; once they are, switch `JW_CLIENT_MODE=partner`.
  *
  * Implements `JustworksReadClient` so the sync orchestrator is agnostic to
@@ -12,13 +12,18 @@
 
 import type { Logger } from "../logger.ts";
 import type { JustworksMember } from "../types/justworks.ts";
+import { mergeCookies } from "../webapp/cookies.ts";
 import { fetchWithRetry, httpError } from "./http.ts";
 import type { JustworksReadClient } from "./types.ts";
 
 export interface WebappSessionValues {
   cookie: string;
-  csrfToken: string;
   companyId: string;
+}
+
+/** One group of the directory (employees, contractors, …), split by department. */
+interface DirectoryGroup {
+  departments?: { members?: { member_id: string }[] | null }[] | null;
 }
 
 /**
@@ -31,12 +36,16 @@ export type WebappSessionProvider = () => Promise<WebappSessionValues | null>;
 export interface JustworksWebappClientOptions {
   baseUrl: string;
   sessionProvider: WebappSessionProvider;
+  /** Persists the session cookie after Justworks rotates it (every response does). */
+  saveCookie?: (cookie: string) => Promise<void>;
+  /** Signs in again and stores the new session; false when that isn't possible. */
+  reauthenticate?: () => Promise<boolean>;
   logger: Logger;
 }
 
-/** Thrown when the session cookie/CSRF token is no longer valid (401/403). */
+/** Thrown when the session cookie is no longer valid (401/403). */
 export class JustworksSessionExpiredError extends Error {
-  constructor(message = "Justworks session expired — refresh cookie + CSRF") {
+  constructor(message = "Justworks session expired — sign in again") {
     super(message);
     this.name = "JustworksSessionExpiredError";
   }
@@ -55,33 +64,34 @@ export class JustworksBotCheckError extends Error {
 export class JustworksWebappClient implements JustworksReadClient {
   private readonly baseUrl: string;
   private readonly sessionProvider: WebappSessionProvider;
+  private readonly saveCookie?: (cookie: string) => Promise<void>;
+  private readonly reauthenticate?: () => Promise<boolean>;
+  /** The sign-in in progress, shared by every request that needs it. */
+  private signingIn?: Promise<boolean>;
   private readonly logger: Logger;
 
   constructor(opts: JustworksWebappClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
     this.sessionProvider = opts.sessionProvider;
+    this.saveCookie = opts.saveCookie;
+    this.reauthenticate = opts.reauthenticate;
     this.logger = opts.logger;
   }
 
   async listCurrentMembers(): Promise<JustworksMember[]> {
-    // The webapp directory endpoint returns a slim list. We fetch the full
-    // admin-details per member so the mapper can produce a complete record.
-    const listBody = await this.apiRequest<{
-      members: Array<{ member_id: string; member_status?: string }>;
-    }>("/data/manage-people");
-
-    // shortcut: on-leave is matched by "leave" in member_status; the exact
-    // webapp value is unconfirmed (only "active" and "" seen in captures).
-    const currentIds = listBody.members
-      .filter(
-        (m) =>
-          m.member_status === "active" || /leave/i.test(m.member_status ?? ""),
-      )
-      .map((m) => m.member_id);
+    // The directory is a slim list grouped by kind; fetch admin-details per
+    // member for a complete record. Only employees are synced: contractors
+    // have no work email yet, and third-party admins aren't staff.
+    const directory = await this.apiRequest<{ employees?: DirectoryGroup }>(
+      (session) =>
+        `/data/companies/${encodeURIComponent(session.companyId)}/manage-people`,
+    );
+    const currentIds = (directory.employees?.departments ?? []).flatMap((d) =>
+      (d.members ?? []).map((m) => m.member_id),
+    );
 
     this.logger.info("Fetched webapp member directory", {
-      total: listBody.members.length,
-      current: currentIds.length,
+      employees: currentIds.length,
     });
 
     const members: JustworksMember[] = [];
@@ -99,23 +109,38 @@ export class JustworksWebappClient implements JustworksReadClient {
   }
 
   /** GET with session headers; surfaces session-expired and bot-check responses as typed errors. */
-  private async apiRequest<T>(path: string): Promise<T> {
+  private async apiRequest<T>(
+    route: string | ((session: WebappSessionValues) => string),
+    retried = false,
+  ): Promise<T> {
     const session = await this.sessionProvider();
     if (session === null) {
+      if (!retried && (await this.signInAgain())) {
+        return this.apiRequest(route, true);
+      }
       throw new JustworksSessionExpiredError(
         "No webapp session available — bootstrap via /webapp-session",
       );
     }
+    // Built from the session, which a sign-in may just have created.
+    const path = typeof route === "string" ? route : route(session);
     const response = await fetchWithRetry(
       `${this.baseUrl}${path}`,
       { headers: this.authHeaders(session) },
       this.logger,
       "Justworks webapp",
     );
+    const rotated = response.headers.getSetCookie();
+    if (rotated.length > 0 && this.saveCookie) {
+      await this.saveCookie(mergeCookies(session.cookie, rotated));
+    }
     if (response.status === 401 || response.status === 403) {
       await response.body?.cancel();
+      if (!retried && (await this.signInAgain())) {
+        return this.apiRequest(route, true);
+      }
       throw new JustworksSessionExpiredError(
-        `Justworks ${response.status} on ${path} — refresh cookie + CSRF`,
+        `Justworks ${response.status} on ${path} — sign in again`,
       );
     }
     if (!response.ok) throw await httpError("Justworks webapp", response);
@@ -128,12 +153,22 @@ export class JustworksWebappClient implements JustworksReadClient {
     return (await response.json()) as T;
   }
 
+  private signInAgain(): Promise<boolean> {
+    if (!this.reauthenticate) return Promise.resolve(false);
+    this.signingIn ??= this.reauthenticate().finally(() => {
+      this.signingIn = undefined;
+    });
+    return this.signingIn;
+  }
+
   private authHeaders(session: WebappSessionValues): Record<string, string> {
     return {
       Cookie: session.cookie,
-      "X-CSRF-Token": session.csrfToken,
       "X-Active-Company-Id": session.companyId,
       Accept: "application/json",
+      // The API answers the web app's own origin, as the browser sends it.
+      Origin: "https://payroll.justworks.com",
+      Referer: "https://payroll.justworks.com/",
     };
   }
 

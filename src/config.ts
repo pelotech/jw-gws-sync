@@ -1,6 +1,7 @@
 /** Load and validate environment variables into a typed Config object using Zod */
 
 import { z } from "zod";
+import type { FieldMode } from "./types/internal.ts";
 
 // Keep zod 3's "Required" wording for unset vars in the startup error.
 const nonEmptyString = z
@@ -9,41 +10,115 @@ const nonEmptyString = z
   })
   .min(1, "must not be empty");
 
+const fieldMode = (fallback: FieldMode) =>
+  z.enum(["always", "if-empty", "create"]).default(fallback);
+
 const shape = z.object({
-  // Justworks client mode — selects which read client the orchestrator uses.
-  jwClientMode: z.enum(["partner", "webapp"]).default("partner"),
+  jwClientMode: z
+    .enum(["partner", "webapp"])
+    .default("partner")
+    .describe(
+      "Justworks client: `partner` (OAuth Partner API) or `webapp` (bridge mode, see operations.md)",
+    ),
 
-  // Partner (OAuth) mode vars — validated conditionally below.
-  jwClientId: z.string().default(""),
-  jwClientSecret: z.string().default(""),
-  jwRedirectUri: z.string().default(""),
-  jwBaseUrl: z.string().default("https://public-api.justworks.com/v1"),
+  // Partner mode
+  jwClientId: z
+    .string()
+    .default("")
+    .describe("Required in partner mode: Justworks OAuth client ID"),
+  jwClientSecret: z
+    .string()
+    .default("")
+    .describe("Required in partner mode: Justworks OAuth client secret"),
+  jwRedirectUri: z
+    .string()
+    .default("")
+    .describe(
+      "Required in partner mode: OAuth callback URL, matching the app's redirect URI and the ingress host (`https://<host>/oauth/callback`)",
+    ),
+  jwBaseUrl: z
+    .string()
+    .default("https://public-api.justworks.com/v1")
+    .describe("Partner API base URL; override for staging"),
+  webhookSecret: z
+    .string()
+    .default("")
+    .describe(
+      "Required in partner mode: HMAC-SHA256 secret shared with Justworks for webhook signatures",
+    ),
 
-  // Webapp (session-cookie) mode vars — validated conditionally below.
-  jwWebBaseUrl: z.string().default(""),
-  jwWebCookie: z.string().default(""),
-  jwWebCsrfToken: z.string().default(""),
-  jwWebCompanyId: z.string().default(""),
+  // Webapp mode
+  jwWebBaseUrl: z
+    .string()
+    .default("https://api.payroll.justworks.com")
+    .describe("Webapp mode: the Justworks web app's API"),
+  jwWebUsername: z
+    .string()
+    .default("")
+    .describe(
+      "Webapp mode (secret): Justworks username the service signs in as",
+    ),
+  jwWebPassword: z
+    .string()
+    .default("")
+    .describe("Webapp mode (secret): its password"),
+  jwWebTotpSecret: z
+    .string()
+    .default("")
+    .describe(
+      "Webapp mode (secret, optional): its Google Authenticator setup key; makes sign-in unattended, otherwise an admin enters the code on `/webapp-session`",
+    ),
+  jwWebCompanyId: z
+    .string()
+    .default("")
+    .describe(
+      "Webapp mode: company ID, needed only when the account sees several companies",
+    ),
 
   // Google
-  googleServiceAccountJson: nonEmptyString,
-  googleAdminEmail: nonEmptyString,
-  googleDomain: nonEmptyString,
-  googleCustomerId: nonEmptyString,
+  googleServiceAccountJson: nonEmptyString.describe(
+    "Service account key JSON (secret)",
+  ),
+  googleAdminEmail: nonEmptyString.describe(
+    "Workspace super admin the service acts as through domain-wide delegation",
+  ),
+  googleDomain: nonEmptyString.describe(
+    "Primary Workspace domain, e.g. `example.com`",
+  ),
+  googleCustomerId: nonEmptyString.describe(
+    "Workspace customer ID (Admin console → Account settings), or `my_customer`",
+  ),
 
   // Sync
-  emailDomain: nonEmptyString,
-  syncIntervalMinutes: z.coerce.number().int().positive().default(60),
-  // On unless explicitly "false": nothing is written to Google by accident.
+  emailDomain: nonEmptyString.describe(
+    "Domain for new users' addresses (usually `GOOGLE_DOMAIN`)",
+  ),
   dryRun: z
-    .enum(["true", "false"])
-    .default("true")
-    .transform((v) => v === "true"),
-  maxDeletesPerSync: z.coerce.number().int().positive().default(10),
-  rateLimitDelayMs: z.coerce.number().int().nonnegative().default(100),
-  defaultOrgUnitPath: z.string().default("/"),
-  groupPrefix: z.string().default("justworks"),
-  // "*" or a comma-separated, case-insensitive list of department names
+    .stringbool()
+    .default(true)
+    .describe(
+      "Log planned changes without writing to Google; set `false` to go live",
+    ),
+  syncIntervalMinutes: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60)
+    .describe("Minutes between scheduled full syncs"),
+  maxDeletesPerSync: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(10)
+    .describe(
+      "Circuit breaker: more planned suspensions than this aborts the sync",
+    ),
+  rateLimitDelayMs: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .default(100)
+    .describe("Delay between Google API calls"),
   syncDepartments: z
     .string()
     .default("*")
@@ -51,20 +126,55 @@ const shape = z.object({
       v.trim() === "*"
         ? ("*" as const)
         : new Set(v.split(",").map((d) => d.trim().toLowerCase())),
+    )
+    .describe(
+      "Comma-separated, case-insensitive departments to sync; `*` = all",
     ),
   syncIncludeNoDepartment: z
-    .enum(["true", "false"])
-    .default("true")
-    .transform((v) => v === "true"),
-  protectedGroup: z.string().default(""),
+    .stringbool()
+    .default(true)
+    .describe("With a department list, also sync members without a department"),
+  defaultOrgUnitPath: z
+    .string()
+    .default("/")
+    .describe("Org unit for new users"),
+  groupPrefix: z
+    .string()
+    .default("justworks")
+    .describe(
+      "Prefix of the managed department groups (`justworks-engineering@`)",
+    ),
+  protectedGroup: z
+    .string()
+    .default("")
+    .describe("Google Group whose members are never suspended"),
+  syncName: fieldMode("always").describe(
+    "First and last name of existing accounts (see Field settings)",
+  ),
+  syncJobTitle: fieldMode("always").describe("Job title of existing accounts"),
+  syncDepartment: fieldMode("always").describe(
+    "Department of existing accounts (groups follow Justworks regardless)",
+  ),
+  syncWorkPhone: fieldMode("if-empty").describe(
+    "Work phone of existing accounts",
+  ),
+  syncRecoveryEmail: fieldMode("if-empty").describe(
+    "Recovery email of existing accounts",
+  ),
+  syncOrgUnit: fieldMode("create").describe("Org unit of existing accounts"),
 
   // Server
-  webhookSecret: z.string().default(""),
-  port: z.coerce.number().int().positive().max(65535).default(8080),
-
-  // Storage
-  tokenStoragePath: z.string().default("/data/jw-tokens.json"),
-  webappSessionStoragePath: z.string().default("/data/jw-webapp-session.json"),
+  port: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(65535)
+    .default(8080)
+    .describe("HTTP port"),
+  dataDir: z
+    .string()
+    .default("/data")
+    .describe("Directory for stored OAuth tokens and the Justworks session"),
 });
 
 const configSchema = shape.superRefine((cfg, ctx) => {
@@ -84,23 +194,13 @@ const configSchema = shape.superRefine((cfg, ctx) => {
         });
       }
     }
-  } else {
-    // Only the base URL is required up front. Cookie / CSRF / company ID
-    // can be supplied either via env seeds or via the /webapp-session admin UI.
-    if (!cfg.jwWebBaseUrl) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["jwWebBaseUrl"],
-        message: `required when JW_CLIENT_MODE=webapp`,
-      });
-    }
   }
 });
 
 export type Config = z.infer<typeof configSchema>;
 
-/** Env var for a config key: jwWebCsrfToken -> JW_WEB_CSRF_TOKEN. */
-const envName = (key: string) =>
+/** Env var for a config key: jwWebCompanyId -> JW_WEB_COMPANY_ID. */
+export const envName = (key: string) =>
   key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase();
 
 /** Every environment variable loadConfig reads. */
@@ -108,10 +208,13 @@ export const CONFIG_ENV_VARS: readonly string[] = Object.keys(shape.shape).map(
   envName,
 );
 
-export function loadConfig(): Config {
+/** Every schema field, for generated docs. */
+export const configShape = shape;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const raw: Record<string, string | undefined> = {};
   for (const key of Object.keys(shape.shape)) {
-    const value = process.env[envName(key)];
+    const value = env[envName(key)];
     if (value !== undefined && value !== "") {
       raw[key] = value;
     }

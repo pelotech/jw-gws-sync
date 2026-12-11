@@ -11,6 +11,7 @@ import type { Logger } from "./logger.ts";
 import type { GoogleUser } from "./types/google.ts";
 import type {
   CanonicalMember,
+  FieldModes,
   SyncAction,
   SyncResult,
 } from "./types/internal.ts";
@@ -32,16 +33,22 @@ const SUMMARY_KEY = {
  * whole lists on update, so an existing user's entries the sync doesn't own
  * (other phones, organizations and external IDs) are carried over.
  */
-function googleFields(m: CanonicalMember, existing?: GoogleUser) {
+function googleFields(
+  m: CanonicalMember,
+  existing?: GoogleUser,
+  changes?: Record<string, unknown>,
+) {
   const primaryOrg = existing?.organizations?.find((o) => o.primary);
+  // Title and department share one entry: keep the one that isn't changing.
+  const take = (key: string) => !changes || key in changes;
   return {
     name: { givenName: m.givenName, familyName: m.familyName },
     organizations: [
       ...(existing?.organizations?.filter((o) => !o.primary) ?? []),
       {
         ...primaryOrg,
-        title: m.jobTitle,
-        department: m.department,
+        title: take("jobTitle") ? m.jobTitle : primaryOrg?.title,
+        department: take("department") ? m.department : primaryOrg?.department,
         primary: true,
       },
     ],
@@ -133,6 +140,7 @@ export class SyncOrchestrator {
         canonical,
         googleUsers,
         protectedEmails,
+        this.fieldModes(),
       );
 
       const suspendCount = result.actions.filter(
@@ -212,7 +220,12 @@ export class SyncOrchestrator {
           new Map(linked ? [[member.id, linked]] : []),
         );
         // The member's own action always comes first.
-        action = computeSyncActions([canonical], googleUsers, new Set())[0];
+        action = computeSyncActions(
+          [canonical],
+          googleUsers,
+          new Set(),
+          this.fieldModes(),
+        )[0];
       }
       await this.apply(action);
       return action;
@@ -234,7 +247,15 @@ export class SyncOrchestrator {
   private async apply(action: SyncAction): Promise<void> {
     if (action.type === "NO_CHANGE") return;
     if (this.config.dryRun) {
-      this.logger.info(`[DRY RUN] ${action.type}`, { action });
+      // Only what would change: the person's Google profile stays out of the logs.
+      this.logger.info(
+        `[DRY RUN] ${action.type}`,
+        action.type === "CREATE"
+          ? { email: action.member.primaryEmail }
+          : action.type === "UPDATE"
+            ? { email: action.email, changes: action.changes }
+            : { email: action.email },
+      );
       return;
     }
     switch (action.type) {
@@ -256,7 +277,7 @@ export class SyncOrchestrator {
         break;
       }
       case "UPDATE": {
-        const f = googleFields(action.member, action.user);
+        const f = googleFields(action.member, action.user, action.changes);
         const has = (key: string) => key in action.changes;
         await this.gws.updateUser(action.email, {
           ...((has("givenName") || has("familyName")) && { name: f.name }),
@@ -290,6 +311,18 @@ export class SyncOrchestrator {
         });
         break;
     }
+  }
+
+  private fieldModes(): FieldModes {
+    const c = this.config;
+    return {
+      name: c.syncName,
+      jobTitle: c.syncJobTitle,
+      department: c.syncDepartment,
+      workPhone: c.syncWorkPhone,
+      recoveryEmail: c.syncRecoveryEmail,
+      orgUnit: c.syncOrgUnit,
+    };
   }
 
   private inScope(member: JustworksMember): boolean {

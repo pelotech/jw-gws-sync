@@ -33,9 +33,7 @@ run-dry port="8080": image
     env_args=()
     for name in $(grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' .env | tr -d '='); do env_args+=(-e "$name"); done
     docker run --rm --name jw-gws-sync-dry -p {{ port }}:8080 -v {{ data_volume }}:/data "${env_args[@]}" \
-      -e DRY_RUN=true -e PORT=8080 \
-      -e TOKEN_STORAGE_PATH=/data/jw-tokens.json \
-      -e WEBAPP_SESSION_STORAGE_PATH=/data/jw-webapp-session.json \
+      -e DRY_RUN=true -e PORT=8080 -e DATA_DIR=/data \
       {{ image }}
 
 # Scan an image for HIGH/CRITICAL vulnerabilities that have a fix (CI gates releases on this)

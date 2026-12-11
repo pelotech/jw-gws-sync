@@ -3,6 +3,8 @@
 import type { GoogleUser } from "./types/google.ts";
 import type {
   CanonicalMember,
+  FieldMode,
+  FieldModes,
   SyncAction,
   UserChanges,
 } from "./types/internal.ts";
@@ -56,36 +58,53 @@ export function toCanonical(
   };
 }
 
-/**
- * Fields where the member differs from the Google user. Every linked user is
- * moved back to the member's (default) org unit.
- */
+/** Whether an update may overwrite a field whose Google value is `current`. */
+const mayUpdate = (mode: FieldMode, current: string | undefined) =>
+  mode === "always" || (mode === "if-empty" && !current);
+
+/** Fields where the member differs from the Google user and its mode allows the update. */
 export function computeFieldDiff(
   member: CanonicalMember,
   googleUser: GoogleUser,
+  modes: FieldModes,
 ): UserChanges {
   const changes: UserChanges = {};
   const org = googleUser.organizations?.find((o) => o.primary);
   const phone = googleUser.phones?.find((p) => p.type === "work");
+  const { givenName, familyName } = googleUser.name;
 
-  if (member.givenName !== googleUser.name.givenName) {
+  if (member.givenName !== givenName && mayUpdate(modes.name, givenName)) {
     changes.givenName = member.givenName;
   }
-  if (member.familyName !== googleUser.name.familyName) {
+  if (member.familyName !== familyName && mayUpdate(modes.name, familyName)) {
     changes.familyName = member.familyName;
   }
-  if (member.jobTitle !== org?.title) changes.jobTitle = member.jobTitle;
-  if (member.department !== org?.department) {
+  if (member.jobTitle !== org?.title && mayUpdate(modes.jobTitle, org?.title)) {
+    changes.jobTitle = member.jobTitle;
+  }
+  if (
+    member.department !== org?.department &&
+    mayUpdate(modes.department, org?.department)
+  ) {
     changes.department = member.department;
   }
-  if (member.workPhone !== phone?.value) changes.workPhone = member.workPhone;
+  if (
+    member.workPhone !== phone?.value &&
+    mayUpdate(modes.workPhone, phone?.value)
+  ) {
+    changes.workPhone = member.workPhone;
+  }
   if (
     member.recoveryEmail?.toLowerCase() !==
-    (googleUser.recoveryEmail || undefined)?.toLowerCase()
+      (googleUser.recoveryEmail || undefined)?.toLowerCase() &&
+    mayUpdate(modes.recoveryEmail, googleUser.recoveryEmail)
   ) {
     changes.recoveryEmail = member.recoveryEmail;
   }
-  if (member.orgUnitPath !== googleUser.orgUnitPath) {
+  if (
+    member.orgUnitPath !== googleUser.orgUnitPath &&
+    mayUpdate(modes.orgUnit, googleUser.orgUnitPath)
+  ) {
     changes.orgUnitPath = member.orgUnitPath;
   }
   return changes;
@@ -95,10 +114,11 @@ export function computeFieldDiff(
 function memberAction(
   member: CanonicalMember,
   googleUser: GoogleUser | undefined,
+  modes: FieldModes,
 ): SyncAction {
   if (!googleUser) return { type: "CREATE", member };
 
-  const changes = computeFieldDiff(member, googleUser);
+  const changes = computeFieldDiff(member, googleUser, modes);
   if (googleUser.suspended && member.isActive) changes.suspended = false;
   if (!justworksIdOf(googleUser)) changes.externalId = member.justworksId;
 
@@ -123,6 +143,7 @@ export function computeSyncActions(
   members: CanonicalMember[],
   googleUsers: GoogleUser[],
   protectedEmails: Set<string>,
+  modes: FieldModes,
 ): SyncAction[] {
   const byJwId = linkedUsers(googleUsers);
   const byEmail = new Map<string, GoogleUser>();
@@ -136,7 +157,7 @@ export function computeSyncActions(
       byJwId.get(member.justworksId) ??
       byEmail.get(member.primaryEmail.toLowerCase());
     if (user) matched.add(user);
-    return memberAction(member, user);
+    return memberAction(member, user, modes);
   });
 
   const memberIds = new Set(members.map((m) => m.justworksId));

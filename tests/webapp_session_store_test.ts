@@ -21,12 +21,10 @@ test("WebappSessionStore: save then load round-trips", async () => {
   const now = Date.now();
   await store.save({
     cookie: "_jw_session=abc",
-    csrfToken: "csrf-123",
     companyId: "company-9",
   });
   const loaded = await store.load();
   assert.deepStrictEqual(loaded?.cookie, "_jw_session=abc");
-  assert.deepStrictEqual(loaded?.csrfToken, "csrf-123");
   assert.deepStrictEqual(loaded?.companyId, "company-9");
   // savedAt is set by save()
   if (loaded?.savedAt === undefined || loaded.savedAt < now) {
@@ -37,7 +35,7 @@ test("WebappSessionStore: save then load round-trips", async () => {
 test("WebappSessionStore: save writes file with 0600 perms", async () => {
   const path = await tmpPath();
   const store = new WebappSessionStore(path);
-  await store.save({ cookie: "c", csrfToken: "t", companyId: "id" });
+  await store.save({ cookie: "c", companyId: "id" });
   const info = await stat(path);
   // On unix, mode & 0o777
   const mode = info.mode ?? 0;
@@ -49,7 +47,7 @@ test("WebappSessionStore: load returns null when required field missing", async 
   const store = new WebappSessionStore(path);
   await writeFile(
     path,
-    JSON.stringify({ cookie: "c", csrfToken: "t" /* missing companyId */ }),
+    JSON.stringify({ cookie: "c" /* missing companyId */ }),
   );
   const loaded = await store.load();
   assert.deepStrictEqual(loaded, null);
@@ -58,7 +56,7 @@ test("WebappSessionStore: load returns null when required field missing", async 
 test("WebappSessionStore: clear removes file", async () => {
   const path = await tmpPath();
   const store = new WebappSessionStore(path);
-  await store.save({ cookie: "c", csrfToken: "t", companyId: "id" });
+  await store.save({ cookie: "c", companyId: "id" });
   await store.clear();
   assert.deepStrictEqual(await store.load(), null);
 });
