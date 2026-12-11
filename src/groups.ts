@@ -80,12 +80,12 @@ export class GroupManager {
     const deptMembers = new Map<string, Set<string>>();
     for (const member of members) {
       if (!member.department) continue;
-      if (!deptMembers.has(member.department)) {
-        deptMembers.set(member.department, new Set());
+      let emails = deptMembers.get(member.department);
+      if (!emails) {
+        emails = new Set();
+        deptMembers.set(member.department, emails);
       }
-      deptMembers
-        .get(member.department)!
-        .add(member.primaryEmail.toLowerCase());
+      emails.add(member.primaryEmail.toLowerCase());
     }
 
     // Step 2: Get existing managed groups
