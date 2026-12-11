@@ -124,7 +124,7 @@ same secret or be set via `values.yaml` → `env:`. See
 ```sh
 helm install jw-gws-sync \
   oci://ghcr.io/pelotech/charts/jw-gws-sync \
-  --version 0.2.0 \
+  --version 0.3.0 \
   --namespace jw-gws-sync --create-namespace \
   -f values.yaml
 ```

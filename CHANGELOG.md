@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.3.0](https://github.com/pelotech/jw-gws-sync/compare/v0.2.0...v0.3.0) (2026-12-11)
+
+
+### Features
+
+* one admin page with sync stats, log and basic auth ([#15](https://github.com/pelotech/jw-gws-sync/issues/15)) ([d1d9613](https://github.com/pelotech/jw-gws-sync/commit/d1d96136369720ab7acbc670d7a092a4e8bc08cd))
+* **sync:** set the Google recovery email from the Justworks personal email ([#12](https://github.com/pelotech/jw-gws-sync/issues/12)) ([da596a3](https://github.com/pelotech/jw-gws-sync/commit/da596a3b94f1eb08f72915394c7092f4d52c98ca))
+* webapp-mode Justworks client (temporary bridge) ([#2](https://github.com/pelotech/jw-gws-sync/issues/2)) ([cd07385](https://github.com/pelotech/jw-gws-sync/commit/cd073852c632bbb09b6accf02a3d34478a6feee5))
+* **webapp:** sign in to Justworks automatically (username, password, MFA) ([#14](https://github.com/pelotech/jw-gws-sync/issues/14)) ([ee2cedc](https://github.com/pelotech/jw-gws-sync/commit/ee2cedcac0503e993db0d31ff3c86756df617154))
+
+
+### Bug Fixes
+
+* **deps:** upgrade zod to v4 ([#6](https://github.com/pelotech/jw-gws-sync/issues/6)) ([f48b938](https://github.com/pelotech/jw-gws-sync/commit/f48b938a02b8f14d963b71a1fa72cb3f8de82322))
+* dry run by default, set DRY_RUN=false to write; Google client refuses writes in a dry run ([#13](https://github.com/pelotech/jw-gws-sync/issues/13)) ([517b36b](https://github.com/pelotech/jw-gws-sync/commit/517b36b968d671995b97dfc06977a500fdb17e7c))
+* port runtime from Deno to Node ([#5](https://github.com/pelotech/jw-gws-sync/issues/5)) ([24dc909](https://github.com/pelotech/jw-gws-sync/commit/24dc909c73146ed5bd91ad59c1751279c6008a67))
+* post-port review fixes, Justfile and distroless image ([#8](https://github.com/pelotech/jw-gws-sync/issues/8)) ([dcc5a40](https://github.com/pelotech/jw-gws-sync/commit/dcc5a403386938701c87d99d980452e34684fdeb))
+* review findings — sync correctness, server, chart hardening, CI supply chain, docs ([#9](https://github.com/pelotech/jw-gws-sync/issues/9)) ([b07f7d7](https://github.com/pelotech/jw-gws-sync/commit/b07f7d70eace70140a81108c7ad3e58f3aa3e603))
+* **sync:** keep phones, organizations and external IDs the sync doesn't own ([#10](https://github.com/pelotech/jw-gws-sync/issues/10)) ([638de36](https://github.com/pelotech/jw-gws-sync/commit/638de367b4f7387fae1bb32033d7b4407ab9548f))
+
+
+### Chores
+
+* add nix dev shell, prek hooks and renovate ([#4](https://github.com/pelotech/jw-gws-sync/issues/4)) ([66ebf0a](https://github.com/pelotech/jw-gws-sync/commit/66ebf0afc7e2596c95466bfc701c639bdef6fb8a))
+* **apm:** add project agent packs ([#7](https://github.com/pelotech/jw-gws-sync/issues/7)) ([5e9cf8d](https://github.com/pelotech/jw-gws-sync/commit/5e9cf8d2dcd94ad733ebbfc3e3a748c16cf0c3a9))
+
 ## [0.2.0](https://github.com/pelotech/jw-gws-sync/compare/v0.1.0...v0.2.0) (2026-04-20)
 
 
