@@ -38,6 +38,8 @@ export interface JustworksWebappClientOptions {
   reauthenticate?: () => Promise<boolean>;
   /** Contractors are synced only with an address on this domain in their Justworks notes. */
   emailDomain?: string;
+  /** Title of the contractor note holding the work email (case-insensitive); default `work-email`. */
+  contractorEmailNote?: string;
   logger: Logger;
 }
 
@@ -57,6 +59,7 @@ export class JustworksWebappClient implements JustworksReadClient {
   private readonly saveCookie?: (cookie: string) => Promise<void>;
   private readonly reauthenticate?: () => Promise<boolean>;
   private readonly emailDomain?: string;
+  private readonly contractorEmailNote: string;
   /** The sign-in in progress, shared by every request that needs it. */
   private signingIn?: Promise<boolean>;
   private readonly logger: Logger;
@@ -67,6 +70,9 @@ export class JustworksWebappClient implements JustworksReadClient {
     this.saveCookie = opts.saveCookie;
     this.reauthenticate = opts.reauthenticate;
     this.emailDomain = opts.emailDomain;
+    this.contractorEmailNote = (opts.contractorEmailNote ?? "work-email")
+      .trim()
+      .toLowerCase();
     this.logger = opts.logger;
   }
 
@@ -104,22 +110,24 @@ export class JustworksWebappClient implements JustworksReadClient {
     return members;
   }
 
-  /** A contractor has no work email in Justworks: it's the first address on the domain in their notes. */
+  /** A contractor has no work email in Justworks: it's the address on the domain in their work-email note. */
   private async getContractor(id: string): Promise<JustworksMember | null> {
     const { admin_notes } = await this.apiRequest<{
-      admin_notes?: { value?: string }[];
+      admin_notes?: { title?: string; value?: string }[];
     }>(`/data/members/${encodeURIComponent(id)}/admin-notes`);
     const domain = (this.emailDomain ?? "").replace(/[.\\]/g, "\\$&");
     const address = (admin_notes ?? [])
+      .filter((n) => n.title?.trim().toLowerCase() === this.contractorEmailNote)
       .map(
         (n) => n.value?.match(new RegExp(`[\\w.+-]+@${domain}\\b`, "i"))?.[0],
       )
       .find(Boolean);
     const member = await this.getMember(id);
     if (!address) {
-      this.logger.warn("Contractor skipped: no work email in their notes", {
+      this.logger.warn("Contractor skipped: no work email note", {
         justworksId: id,
         name: `${member.given_name} ${member.family_name}`,
+        note: this.contractorEmailNote,
       });
       return null;
     }

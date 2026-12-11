@@ -52,10 +52,10 @@ if it keeps happening, ask Justworks about the service's address.
 
 Justworks **employees** and **contractors** are synced; third-party admins
 never are. Justworks has no work email for a contractor, so add a note to their
-Justworks profile (**Notes**) containing their address on `EMAIL_DOMAIN`, e.g.
-`ana@example.com`; the first such address in their notes is used. A contractor
-without one is skipped and logged (`Contractor skipped: no work email in their
-notes`). Removing the note later suspends their account, like a departure.
+Justworks profile (**Notes**) titled `work-email` (`CONTRACTOR_EMAIL_NOTE`,
+case-insensitive) whose text is their address on `EMAIL_DOMAIN`, e.g.
+`ana@example.com`. Addresses in other notes are ignored. A contractor without
+that note is skipped and logged (`Contractor skipped: no work email note`). Removing the note later suspends their account, like a departure.
 Contractors are synced in webapp mode only.
 
 ## Connecting to Justworks (partner mode)

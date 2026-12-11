@@ -85,6 +85,7 @@ async function main(): Promise<void> {
       },
       reauthenticate: () => signInUnattended(login, store, logger),
       emailDomain: config.emailDomain,
+      contractorEmailNote: config.contractorEmailNote,
       logger,
     });
     modeRoutes = (sync) => [

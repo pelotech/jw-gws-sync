@@ -178,6 +178,7 @@ test("env var names: every config key maps to its documented name", () => {
   assert.deepStrictEqual([...CONFIG_ENV_VARS].sort(), [
     "ADMIN_PASSWORD",
     "ADMIN_USERNAME",
+    "CONTRACTOR_EMAIL_NOTE",
     "DATA_DIR",
     "DEFAULT_ORG_UNIT_PATH",
     "DRY_RUN",
