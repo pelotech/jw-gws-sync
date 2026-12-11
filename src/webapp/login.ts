@@ -202,6 +202,9 @@ export class WebappLogin {
   ): Promise<SignedIn | { status: "needs-code" }> {
     let state = initial;
     let passwordUsed = false;
+    // A challenge that comes back after we answered it was rejected; answering
+    // again (same password, or a fresh code) would risk locking the account.
+    const answered = new Set<string | undefined>();
     for (let step = 0; step < 6; step++) {
       if (state.success) return this.finish(jar, state.success.href);
       const messages = messagesOf(state);
@@ -217,6 +220,12 @@ export class WebappLogin {
         const type =
           state.currentAuthenticatorEnrollment?.value?.type ??
           state.currentAuthenticator?.value?.type;
+        if (answered.has(type)) {
+          throw new LoginError(`Okta rejected the ${type} answer`);
+        }
+        if (type === "password" || (type === "app" && this.opts.totpSecret)) {
+          answered.add(type);
+        }
         if (type === "password") {
           this.opts.logger.info("Justworks sign-in: answering password");
           passwordUsed = true;

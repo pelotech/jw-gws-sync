@@ -349,3 +349,59 @@ test("login: no password, code, cookie, stateHandle or stateToken reaches the lo
     );
   }
 });
+
+test("login: a challenge Okta asks again is not answered again", async (t) => {
+  // Okta re-presents the code challenge (e.g. reporting the rejection only on the field).
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    const ion = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        headers: { "content-type": "application/ion+json" },
+      });
+    if (url.pathname === "/sso/login") {
+      return new Response(null, {
+        status: 307,
+        headers: { location: `${OKTA}/oauth2/default/v1/authorize` },
+      });
+    }
+    if (url.pathname === "/oauth2/default/v1/authorize") {
+      return new Response("var stateToken = 'ST';", {
+        headers: { "content-type": "text/html" },
+      });
+    }
+    if (url.pathname === "/idp/idx/introspect") {
+      return ion({
+        stateHandle: "SH",
+        remediation: {
+          value: [{ name: "identify", href: `${OKTA}/idp/idx/identify` }],
+        },
+      });
+    }
+    return ion({
+      stateHandle: "SH",
+      currentAuthenticatorEnrollment: { value: { type: "app" } },
+      remediation: {
+        value: [
+          {
+            name: "challenge-authenticator",
+            href: `${OKTA}/idp/idx/challenge/answer`,
+          },
+        ],
+      },
+    });
+  });
+  const answers = () =>
+    (
+      globalThis.fetch as unknown as {
+        mock: { calls: { arguments: unknown[] }[] };
+      }
+    ).mock.calls.filter((c) =>
+      String(c.arguments[0]).endsWith("/challenge/answer"),
+    ).length;
+  const { l } = login({ totpSecret: SECRET });
+  await assert.rejects(
+    l.start(),
+    (e) => e instanceof LoginError && /rejected/.test(e.message),
+  );
+  assert.equal(answers(), 1);
+});

@@ -481,3 +481,30 @@ test("requests that hit a 401 together share one sign-in", async (t) => {
   assert.equal(both.length, 2);
   assert.equal(reauths, 1);
 });
+
+test("a first directory read with no stored session signs in and uses the new company", async (t) => {
+  const urls: string[] = [];
+  let session: { cookie: string; companyId: string } | null = null;
+  t.mock.method(globalThis, "fetch", (input: string | URL | Request) => {
+    const url = String(input);
+    urls.push(url);
+    return Promise.resolve(
+      url.endsWith("/manage-people")
+        ? jsonResponse({ employees: { departments: [] } })
+        : jsonResponse(stubAdminDetails()),
+    );
+  });
+  const client = new JustworksWebappClient({
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: async () => session,
+    reauthenticate: async () => {
+      session = { cookie: "c", companyId: "company_1" };
+      return true;
+    },
+    logger: silentLogger,
+  });
+  await client.listCurrentMembers();
+  assert.deepStrictEqual(urls, [
+    "https://api.payroll.justworks.com/data/companies/company_1/manage-people",
+  ]);
+});

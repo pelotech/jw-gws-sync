@@ -84,9 +84,9 @@ export class JustworksWebappClient implements JustworksReadClient {
     // The directory is a slim list grouped by kind; fetch admin-details per
     // member for a complete record. Only employees are synced: contractors
     // have no work email yet, and third-party admins aren't staff.
-    const session = await this.sessionProvider();
     const directory = await this.apiRequest<{ employees?: DirectoryGroup }>(
-      `/data/companies/${encodeURIComponent(session?.companyId ?? "")}/manage-people`,
+      (session) =>
+        `/data/companies/${encodeURIComponent(session.companyId)}/manage-people`,
     );
     const currentIds = (directory.employees?.departments ?? []).flatMap((d) =>
       (d.members ?? []).map((m) => m.member_id),
@@ -111,16 +111,21 @@ export class JustworksWebappClient implements JustworksReadClient {
   }
 
   /** GET with session headers; surfaces session-expired and bot-check responses as typed errors. */
-  private async apiRequest<T>(path: string, retried = false): Promise<T> {
+  private async apiRequest<T>(
+    route: string | ((session: WebappSessionValues) => string),
+    retried = false,
+  ): Promise<T> {
     const session = await this.sessionProvider();
     if (session === null) {
       if (!retried && (await this.signInAgain())) {
-        return this.apiRequest(path, true);
+        return this.apiRequest(route, true);
       }
       throw new JustworksSessionExpiredError(
         "No webapp session available — bootstrap via /webapp-session",
       );
     }
+    // Built from the session, which a sign-in may just have created.
+    const path = typeof route === "string" ? route : route(session);
     const response = await fetchWithRetry(
       `${this.baseUrl}${path}`,
       { headers: this.authHeaders(session) },
@@ -134,7 +139,7 @@ export class JustworksWebappClient implements JustworksReadClient {
     if (response.status === 401 || response.status === 403) {
       await response.body?.cancel();
       if (!retried && (await this.signInAgain())) {
-        return this.apiRequest(path, true);
+        return this.apiRequest(route, true);
       }
       throw new JustworksSessionExpiredError(
         `Justworks ${response.status} on ${path} — refresh cookie + CSRF`,
