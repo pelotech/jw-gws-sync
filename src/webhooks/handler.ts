@@ -2,6 +2,7 @@
 
 import type { Config } from "../config.ts";
 import type { Logger } from "../logger.ts";
+import type { RouteHandler } from "../server.ts";
 import type { SyncOrchestrator } from "../sync.ts";
 import { verifyWebhookSignature } from "./verify.ts";
 
@@ -14,30 +15,18 @@ const SUPPORTED_EVENTS = new Set([
   "member.terminated.v1",
 ]);
 
-interface WebhookEvent {
-  type: string;
-  timestamp: string;
-  data: {
-    member_id: string;
-    [key: string]: unknown;
-  };
-}
+/** Only the fields the handler reads; anything may be missing. */
+type WebhookPayload = {
+  event?: { type?: string; timestamp?: string; data?: { member_id?: string } };
+};
 
-interface WebhookPayload {
-  event: WebhookEvent;
-}
-
-/**
- * Create webhook route handler.
- * Returns a function that handles POST /webhooks/justworks.
- * Returns null for non-matching routes so the server router can continue.
- */
+/** POST /webhooks/justworks: verifies, de-duplicates and syncs the member in the background. */
 export function createWebhookHandler(
   syncOrchestrator: SyncOrchestrator,
   config: Config,
   logger: Logger,
-): (req: Request) => Promise<Response | null> {
-  // Idempotency map: "{memberId}:{eventTimestamp}" -> processed time
+): RouteHandler {
+  // "{memberId}:{eventTimestamp}" -> when it was processed
   const processedEvents = new Map<string, number>();
 
   /** Prune expired entries from the idempotency map. */
@@ -57,17 +46,14 @@ export function createWebhookHandler(
       return null;
     }
 
-    // Read raw body
     const body = new Uint8Array(await req.arrayBuffer());
 
-    // Get signature from header
     const signature = req.headers.get(SIGNATURE_HEADER);
     if (!signature) {
       logger.warn("Webhook request missing signature header");
       return Response.json({ error: "missing signature" }, { status: 401 });
     }
 
-    // Verify signature
     const valid = await verifyWebhookSignature(
       body,
       signature,
@@ -78,7 +64,6 @@ export function createWebhookHandler(
       return Response.json({ error: "invalid signature" }, { status: 401 });
     }
 
-    // Parse body
     let payload: WebhookPayload;
     try {
       payload = JSON.parse(new TextDecoder().decode(body)) as WebhookPayload;
@@ -88,15 +73,15 @@ export function createWebhookHandler(
     }
 
     const event = payload.event;
-    if (!event?.type || !event?.data?.member_id) {
+    const memberId = event?.data?.member_id;
+    if (!event?.type || !memberId) {
       logger.warn("Webhook payload missing required fields", {
         hasType: !!event?.type,
-        hasMemberId: !!event?.data?.member_id,
+        hasMemberId: !!memberId,
       });
       return Response.json({ error: "invalid payload" }, { status: 400 });
     }
 
-    // Check event type
     if (!SUPPORTED_EVENTS.has(event.type)) {
       logger.info("Ignoring unsupported webhook event type", {
         type: event.type,
@@ -107,11 +92,7 @@ export function createWebhookHandler(
       });
     }
 
-    const memberId = event.data.member_id;
-    const eventTimestamp = event.timestamp ?? "";
-    const dedupeKey = `${memberId}:${eventTimestamp}`;
-
-    // Idempotency check
+    const dedupeKey = `${memberId}:${event.timestamp ?? ""}`;
     pruneProcessedEvents();
     if (processedEvents.has(dedupeKey)) {
       logger.info("Skipping duplicate webhook event", {
@@ -121,7 +102,7 @@ export function createWebhookHandler(
       return Response.json({ status: "duplicate" });
     }
 
-    // Mark as processed immediately (before async work)
+    // Marked before the async work, so a quick retry is a duplicate.
     processedEvents.set(dedupeKey, Date.now());
 
     logger.info("Received webhook event", {
@@ -130,7 +111,7 @@ export function createWebhookHandler(
       dedupeKey,
     });
 
-    // Respond 200 immediately, process async (fire-and-forget)
+    // Answer straight away; the sync runs in the background.
     syncOrchestrator
       .syncMember(memberId)
       .then((action) => {

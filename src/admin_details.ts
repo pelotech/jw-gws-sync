@@ -30,7 +30,7 @@ function lastSync(run: LastRun): string {
       ${result.errors.map((e) => `<p class="banner error">${escapeHtml(e.error)}</p>`).join("")}
     </section>
     <section><h2>Justworks</h2>
-      <div class="stats">${stat(c?.justworksFetched, "employees")}${stat(c?.justworksInScope, "in scope")}</div>
+      <div class="stats">${stat(c?.justworksFetched, "people")}${stat(c?.justworksInScope, "in scope")}</div>
     </section>
     <section><h2>Google Workspace</h2>
       <div class="stats">${stat(c?.googleUsers, "users")}${stat(c?.googleLinked, "linked")}${stat(c?.groupsCreated, "groups created")}${stat(c?.groupMembersAdded, "added to groups")}${stat(c?.groupMembersRemoved, "removed from groups")}</div>

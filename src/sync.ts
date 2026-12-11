@@ -4,14 +4,18 @@ import { randomInt } from "node:crypto";
 import type { GoogleWorkspaceClient } from "./clients/google.ts";
 import type { JustworksReadClient } from "./clients/types.ts";
 import type { Config } from "./config.ts";
-import { computeSyncActions, linkedUsers, toCanonical } from "./diff.ts";
-import type { EmailGenerator } from "./email.ts";
+import {
+  computeSyncActions,
+  linkedUsers,
+  suspendOrSkip,
+  toCanonical,
+} from "./diff.ts";
+import { type EmailGenerator, workEmailOn } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
 import type { Logger } from "./logger.ts";
 import type { GoogleUser } from "./types/google.ts";
 import type {
   CanonicalMember,
-  FieldModes,
   SyncAction,
   SyncResult,
 } from "./types/internal.ts";
@@ -178,7 +182,7 @@ export class SyncOrchestrator {
         canonical,
         googleUsers,
         protectedEmails,
-        this.fieldModes(),
+        this.config,
       );
 
       const suspendCount = result.actions.filter(
@@ -200,19 +204,19 @@ export class SyncOrchestrator {
             this.logger.error("Action failed", { type: action.type, error });
           }
         }
-        const groups = await this.groupManager.syncGroups(canonical, dryRun);
+        const groups = await this.groupManager.syncGroups(canonical);
         result.errors.push(...groups.errors.map((error) => ({ error })));
         result.counts = {
           justworksFetched: all.length,
           justworksInScope: members.length,
           googleUsers: googleUsers.length,
           googleLinked: linked.size,
-          groupsCreated: groups.groupsCreated.length,
+          groupsCreated: groups.groupsCreated,
           groupMembersAdded: groups.membersAdded,
           groupMembersRemoved: groups.membersRemoved,
         };
         this.logger.info("Group sync complete", {
-          groupsCreated: groups.groupsCreated.length,
+          groupsCreated: groups.groupsCreated,
           membersAdded: groups.membersAdded,
           membersRemoved: groups.membersRemoved,
           errors: groups.errors.length,
@@ -251,14 +255,11 @@ export class SyncOrchestrator {
           action = { type: "NO_CHANGE", email: linked?.primaryEmail ?? "" };
         } else {
           const protectedEmails = await this.fetchProtectedEmails();
-          action = protectedEmails.has(linked.primaryEmail.toLowerCase())
-            ? {
-                type: "SKIP_PROTECTED",
-                email: linked.primaryEmail,
-                justworksId,
-                reason: "Admin or protected group member",
-              }
-            : { type: "SUSPEND", email: linked.primaryEmail, justworksId };
+          action = suspendOrSkip(
+            linked.primaryEmail,
+            justworksId,
+            protectedEmails,
+          );
         }
       } else {
         const canonical = await this.toCanonical(
@@ -270,7 +271,7 @@ export class SyncOrchestrator {
           [canonical],
           googleUsers,
           new Set(),
-          this.fieldModes(),
+          this.config,
         )[0];
       }
       await this.apply(action);
@@ -293,12 +294,7 @@ export class SyncOrchestrator {
 
   /** Accounts are never renamed: flag a Justworks work email that's neither the address nor an alias. */
   private warnIfWorkEmailMoved(member: JustworksMember, user: GoogleUser) {
-    const domain = `@${this.config.emailDomain.toLowerCase()}`;
-    const work = member.emails
-      .find(
-        (e) => e.type === "WORK" && e.address.toLowerCase().endsWith(domain),
-      )
-      ?.address.toLowerCase();
+    const work = workEmailOn(member, this.config.emailDomain);
     const known = [user.primaryEmail, ...(user.aliases ?? [])].map((a) =>
       a.toLowerCase(),
     );
@@ -446,18 +442,6 @@ export class SyncOrchestrator {
     }
   }
 
-  private fieldModes(): FieldModes {
-    const c = this.config;
-    return {
-      name: c.syncName,
-      jobTitle: c.syncJobTitle,
-      department: c.syncDepartment,
-      workPhone: c.syncWorkPhone,
-      recoveryEmail: c.syncRecoveryEmail,
-      orgUnit: c.syncOrgUnit,
-    };
-  }
-
   private inScope(member: JustworksMember): boolean {
     const name = member.department?.name;
     if (this.config.syncDepartments === "*") return true;
@@ -467,9 +451,7 @@ export class SyncOrchestrator {
 
   /** Emails in the protected group; throws if the configured group doesn't exist. */
   private async fetchProtectedEmails(): Promise<Set<string>> {
-    const emails = new Set(
-      this.config.googleAdminEmail.map((e) => e.toLowerCase()),
-    );
+    const emails = new Set(this.config.googleAdminEmail);
     if (this.config.protectedGroup) {
       const members = await this.gws.listGroupMembers(
         this.config.protectedGroup,

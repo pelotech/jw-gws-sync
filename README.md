@@ -1,7 +1,7 @@
 # jw-gws-sync
 
-Keeps Google Workspace in step with the Justworks roster. Active employees get
-Google accounts, people who leave are suspended, and each department gets a
+Keeps Google Workspace in step with the Justworks roster. Active employees and
+contractors get Google accounts, people who leave are suspended, and each department gets a
 Google Group whose members match Justworks.
 
 ## Status
@@ -27,8 +27,9 @@ The service reads Justworks one of two ways (`JW_CLIENT_MODE`):
 Every `SYNC_INTERVAL_MINUTES` (default 60; 15 is recommended in webapp mode),
 and on each Justworks webhook in partner mode, it:
 
-1. **Reads** active and on-leave employees from Justworks, keeping only the
-   departments in `SYNC_DEPARTMENTS` (`*` for all).
+1. **Reads** active and on-leave employees from Justworks, and in webapp mode
+   contractors with a `work-email` note, keeping only the departments in
+   `SYNC_DEPARTMENTS` (`*` for all).
 2. **Reads** Google users through a service account with domain-wide
    delegation.
 3. **Links** each employee to a Google user by the Justworks ID stored on the

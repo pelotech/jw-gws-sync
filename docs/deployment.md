@@ -125,19 +125,12 @@ Every chart value is in the [chart README](../charts/jw-gws-sync/README.md).
 
 The chart's Ingress uses the `nginx` class (`ingress.className`) and serves
 TLS from the `<host>-tls` Secret. It adds no annotations of its own: to have
-cert-manager issue that certificate, name your cluster's issuer, as core-prod
-does with `letsencrypt`:
+cert-manager issue that certificate, set your cluster's issuer in
+`ingress.annotations`, as in the values example above (core-prod uses
+`letsencrypt`).
 
-```yaml
-ingress:
-  enabled: true
-  host: jw-gws-sync.example.com
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt
-```
-
-It sends every path to the service, which checks the admin password itself on everything
-except `/healthz` and the Justworks webhook (checked by its signature). Set
+It sends every path to the service, which checks the admin password itself on
+everything except `/healthz` and the Justworks webhook (checked by its signature). Set
 `ADMIN_PASSWORD` before turning the Ingress on: the page shows personal data.
 
 ### Storage

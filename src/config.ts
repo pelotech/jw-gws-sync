@@ -13,7 +13,8 @@ const nonEmptyString = z
 const fieldMode = (fallback: FieldMode) =>
   z.enum(["always", "if-empty", "create"]).default(fallback);
 
-const shape = z.object({
+/** Every setting, for loading, the admin page and the generated docs. */
+export const configShape = z.object({
   jwClientMode: z
     .enum(["partner", "webapp"])
     .default("partner")
@@ -26,10 +27,10 @@ const shape = z.object({
     .string()
     .default("")
     .describe("Required in partner mode: Justworks OAuth client ID"),
-  jwClientSecret: z
-    .string()
-    .default("")
-    .describe("Required in partner mode: Justworks OAuth client secret"),
+  jwClientSecret: z.string().default("").meta({
+    description: "Required in partner mode: Justworks OAuth client secret",
+    secret: true,
+  }),
   jwRedirectUri: z
     .string()
     .default("")
@@ -40,12 +41,11 @@ const shape = z.object({
     .string()
     .default("https://public-api.justworks.com/v1")
     .describe("Partner API base URL; override for staging"),
-  webhookSecret: z
-    .string()
-    .default("")
-    .describe(
+  webhookSecret: z.string().default("").meta({
+    description:
       "Required in partner mode: HMAC-SHA256 secret shared with Justworks for webhook signatures",
-    ),
+    secret: true,
+  }),
 
   // Webapp mode
   jwWebBaseUrl: z
@@ -58,16 +58,15 @@ const shape = z.object({
     .describe(
       "Webapp mode (required): Justworks username the service signs in as",
     ),
-  jwWebPassword: z
-    .string()
-    .default("")
-    .describe("Webapp mode (required, secret): its password"),
-  jwWebTotpSecret: z
-    .string()
-    .default("")
-    .describe(
+  jwWebPassword: z.string().default("").meta({
+    description: "Webapp mode (required, secret): its password",
+    secret: true,
+  }),
+  jwWebTotpSecret: z.string().default("").meta({
+    description:
       "Webapp mode (secret, optional): its Google Authenticator setup key; makes sign-in unattended, otherwise an admin enters the code on the admin page",
-    ),
+    secret: true,
+  }),
   jwWebCompanyId: z
     .string()
     .default("")
@@ -76,9 +75,10 @@ const shape = z.object({
     ),
 
   // Google
-  googleServiceAccountJson: nonEmptyString.describe(
-    "Service account key JSON (secret)",
-  ),
+  googleServiceAccountJson: nonEmptyString.meta({
+    description: "Service account key JSON (secret)",
+    secret: true,
+  }),
   googleAdminEmail: nonEmptyString
     .transform((v) =>
       v
@@ -208,12 +208,11 @@ const shape = z.object({
     .string()
     .default("admin")
     .describe("Username for the admin page"),
-  adminPassword: z
-    .string()
-    .default("")
-    .describe(
+  adminPassword: z.string().default("").meta({
+    description:
       "Admin page password (secret); unset leaves the page open, for local runs only",
-    ),
+    secret: true,
+  }),
 });
 
 const REQUIRED_BY_MODE = {
@@ -222,7 +221,7 @@ const REQUIRED_BY_MODE = {
   webapp: ["jwWebUsername", "jwWebPassword"],
 } as const;
 
-const configSchema = shape.superRefine((cfg, ctx) => {
+const configSchema = configShape.superRefine((cfg, ctx) => {
   for (const key of REQUIRED_BY_MODE[cfg.jwClientMode]) {
     if (!cfg[key]) {
       ctx.addIssue({
@@ -240,27 +239,16 @@ export type Config = z.infer<typeof configSchema>;
 export const envName = (key: string) =>
   key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase();
 
-/** Every environment variable loadConfig reads. */
-export const CONFIG_ENV_VARS: readonly string[] = Object.keys(shape.shape).map(
-  envName,
+/** Settings marked `secret: true`: shown on the admin page only as set or not set. */
+export const SECRET_KEYS: ReadonlySet<string> = new Set(
+  Object.entries(configShape.shape)
+    .filter(([, field]) => z.globalRegistry.get(field)?.secret === true)
+    .map(([key]) => key),
 );
-
-/** Shown on the admin page only as set or not set. */
-export const SECRET_KEYS: ReadonlySet<string> = new Set([
-  "jwClientSecret",
-  "webhookSecret",
-  "jwWebPassword",
-  "jwWebTotpSecret",
-  "googleServiceAccountJson",
-  "adminPassword",
-]);
-
-/** Every schema field, for generated docs. */
-export const configShape = shape;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const raw: Record<string, string | undefined> = {};
-  for (const key of Object.keys(shape.shape)) {
+  for (const key of Object.keys(configShape.shape)) {
     const value = env[envName(key)];
     if (value !== undefined && value !== "") {
       raw[key] = value;

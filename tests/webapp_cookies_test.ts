@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergeCookies } from "../src/webapp/cookies.ts";
+import { mergeCookies, parseSetCookie } from "../src/webapp/cookies.ts";
 
 test("mergeCookies: replaces a same-named pair in place and keeps the rest in order", () => {
   assert.equal(
@@ -30,4 +30,19 @@ test("mergeCookies: removes a cookie expired by Max-Age=0 or a past Expires", ()
 
 test("mergeCookies: values containing '=' survive", () => {
   assert.equal(mergeCookies("", ["t=abc==; Path=/"]), "t=abc==");
+});
+
+test("parseSetCookie: name, value, domain and expiry from one Set-Cookie line", () => {
+  assert.deepEqual(parseSetCookie("a=1; Path=/; Domain=.Example.com"), {
+    name: "a",
+    value: "1",
+    domain: "example.com",
+    expired: false,
+  });
+  assert.equal(parseSetCookie("a=; Max-Age=0")?.expired, true);
+  assert.equal(
+    parseSetCookie("a=; Expires=Thu, 01 Jan 1970 00:00:00 GMT")?.expired,
+    true,
+  );
+  assert.equal(parseSetCookie("garbage"), null);
 });
