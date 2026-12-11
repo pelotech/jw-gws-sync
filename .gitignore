@@ -46,3 +46,10 @@ charts/**/*.tgz
 # Build output
 dist/
 build/
+
+# direnv / nix
+.direnv
+# .envrc is needed for direnv, unlike other .env files
+!.envrc
+result
+result-*
