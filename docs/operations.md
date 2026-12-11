@@ -138,6 +138,16 @@ code wouldn't reach. A personal email added in Justworks appears once the sync
 has copied it to Google (`SYNC_RECOVERY_EMAIL`, by default while Google's is
 blank).
 
+## Error emails
+
+When a sync has errors, they're emailed from the sender (`WELCOME_EMAIL_FROM`,
+or the first `GOOGLE_ADMIN_EMAIL`) to the sender and every `GOOGLE_ADMIN_EMAIL`.
+This happens in a dry run too, so problems show up before going live. A
+failure that repeats every sync is sent once; you hear again only when the
+errors change. The email lists each error; the admin page has the full log.
+It uses the same Gmail setup as welcome emails, and a failed send logs `Error
+email failed`. Set `ERROR_EMAIL_ENABLED: "false"` to turn it off.
+
 ## Fields people can change
 
 The sync sets names, job titles, departments, the work phone and the recovery

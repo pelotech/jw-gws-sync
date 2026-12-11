@@ -136,8 +136,10 @@ export class GoogleWorkspaceClient {
     to: string,
     subject: string,
     text: string,
+    /** For alerts about the service itself, which a dry run still needs. */
+    allowInDryRun = false,
   ): Promise<void> {
-    if (this.config.dryRun)
+    if (this.config.dryRun && !allowInDryRun)
       throw new Error("DRY_RUN is on: refused to send email");
     // A line break in an address would let it add headers (e.g. a Bcc).
     if (/[\r\n]/.test(from + to)) throw new Error("Invalid email address");

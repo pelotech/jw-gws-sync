@@ -183,6 +183,7 @@ test("env var names: every config key maps to its documented name", () => {
     "DEFAULT_ORG_UNIT_PATH",
     "DRY_RUN",
     "EMAIL_DOMAIN",
+    "ERROR_EMAIL_ENABLED",
     "GOOGLE_ADMIN_EMAIL",
     "GOOGLE_CUSTOMER_ID",
     "GOOGLE_DOMAIN",

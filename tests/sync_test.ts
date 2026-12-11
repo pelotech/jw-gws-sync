@@ -200,7 +200,7 @@ test("A3: a missing protected group fails the sync before any suspension", async
   const result = await sync.fullSync();
   assert.equal(result.errors.length, 1);
   assert.match(result.errors[0].error, /404/);
-  assert.deepEqual(methods(), []);
+  assert.deepEqual(methods(), ["sendMail"]); // the error email, no suspension
 });
 
 test("A4: a linked member without a work email keeps their Google address", async () => {
@@ -284,7 +284,8 @@ test("circuit breaker: too many suspensions changes nothing", async () => {
   });
   const result = await sync.fullSync();
   assert.match(result.errors[0].error, /Circuit breaker/);
-  assert.deepEqual(methods(), []);
+  // Only the error email: no change reached Google.
+  assert.deepEqual(methods(), ["sendMail"]);
   // Nothing was applied, so nothing is reported as done.
   assert.equal(result.summary.suspended, 0);
   assert.equal(result.summary.created, 0);
@@ -533,6 +534,7 @@ test("groups: one failed add doesn't stop the department's other changes", async
   assert.deepEqual(calls, [
     { method: "addGroupMember", args: [ENG_GROUP, "ann.b@example.com"] },
     { method: "removeGroupMember", args: [ENG_GROUP, "stray@example.com"] },
+    { method: "sendMail", args: calls[2]?.args },
   ]);
   // Still reported, so the admin page doesn't call the sync clean.
   assert.equal(result.errors.length, 1);
@@ -946,4 +948,51 @@ test("welcome email: the list includes accounts matched by email but not yet sta
     sync.welcomeList.map((m) => m.primaryEmail),
     ["ann.a@example.com"],
   );
+});
+
+test("error email: a sync's errors go to the sender and admins, even in a dry run, once until they change", async () => {
+  let failing = "createUser";
+  const { sync, calls } = setup({
+    members: [jwMember("a")],
+    users: [],
+    config: {
+      dryRun: true,
+      googleAdminEmail: ["admin@example.com", "it@example.com"],
+      welcomeEmailFrom: "hr@example.com",
+    },
+    // Dry run makes no Google writes, so fail the read instead.
+    listUsers: async () => {
+      throw new Error(`${failing} failed`);
+    },
+  });
+  const sent = () => calls.filter((c) => c.method === "sendMail");
+
+  await sync.fullSync();
+  assert.equal(sent().length, 1);
+  const [from, to, subject, text] = sent()[0].args as string[];
+  assert.equal(from, "hr@example.com");
+  assert.equal(to, "hr@example.com, admin@example.com, it@example.com");
+  assert.match(subject, /sync failed/i);
+  assert.match(text, /createUser failed/);
+
+  await sync.fullSync(); // same error: no second email
+  assert.equal(sent().length, 1);
+  failing = "listUsers";
+  await sync.fullSync(); // a different one: emailed
+  assert.equal(sent().length, 2);
+});
+
+test("error email: none with ERROR_EMAIL_ENABLED=false, or when the sync succeeds", async () => {
+  const off = setup({
+    members: [jwMember("a")],
+    users: [],
+    config: { errorEmailEnabled: false },
+    fail: (method) => method === "createUser",
+  });
+  await off.sync.fullSync();
+  assert.ok(!off.methods().includes("sendMail"));
+
+  const ok = setup({ members: [], users: [] });
+  await ok.sync.fullSync();
+  assert.ok(!ok.methods().includes("sendMail"));
 });

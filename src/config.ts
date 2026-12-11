@@ -157,6 +157,12 @@ const shape = z.object({
     .string()
     .default("")
     .describe("Google Group whose members are never suspended"),
+  errorEmailEnabled: z
+    .stringbool()
+    .default(true)
+    .describe(
+      "Email a sync's errors to the sender (WELCOME_EMAIL_FROM or the first admin) and every GOOGLE_ADMIN_EMAIL, also in a dry run; sent again only when the errors change",
+    ),
   welcomeEmailEnabled: z
     .stringbool()
     .default(true)
