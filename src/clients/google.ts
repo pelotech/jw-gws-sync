@@ -1,6 +1,7 @@
 /** Google Workspace Admin Directory API client: service-account JWT auth, retries, pagination */
 
 import { createSign } from "node:crypto";
+import sharp from "sharp";
 import type { Config } from "../config.ts";
 import type { Logger } from "../logger.ts";
 import type {
@@ -21,6 +22,14 @@ const SCOPES = [
   "https://www.googleapis.com/auth/admin.directory.group.member",
 ].join(" ");
 const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
+// Its own token, so a deployment without this scope loses only the start date.
+const SCHEMA_SCOPE =
+  "https://www.googleapis.com/auth/admin.directory.userschema";
+const SCHEMA = "Justworks";
+/** Downloads above this are refused before decoding. */
+const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
+/** Google shows profile photos small; a 512px JPEG stays well under its upload limit. */
+const PHOTO_SIZE = 512;
 const GMAIL_SEND =
   "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 
@@ -103,7 +112,11 @@ export class GoogleWorkspaceClient {
   }
 
   /** Authenticated JSON request. Throws HttpError on any non-2xx, 404 included. */
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    scope = SCOPES,
+  ): Promise<T> {
     // Last line of defence: the sync logs instead of writing in a dry run, and
     // a code path that forgets to check still can't change Google.
     if (this.config.dryRun && (init.method ?? "GET") !== "GET") {
@@ -111,7 +124,7 @@ export class GoogleWorkspaceClient {
         `DRY_RUN is on: refused ${init.method} ${path.split("?")[0]}`,
       );
     }
-    const token = await this.ensureToken();
+    const token = await this.ensureToken(undefined, scope);
     const response = await fetchWithRetry(
       `${ADMIN_BASE}${path}`,
       {
@@ -200,6 +213,7 @@ export class GoogleWorkspaceClient {
     return this.listAll("/users", "users", {
       customer: this.config.googleCustomerId,
       maxResults: "500",
+      projection: "full", // includes custom schemas
     });
   }
 
@@ -219,6 +233,79 @@ export class GoogleWorkspaceClient {
     await this.request(`/users/${enc(email)}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
+    });
+  }
+
+  /** Whether the Justworks custom schema (the start date) exists. */
+  async userSchemaExists(): Promise<boolean> {
+    const schema = await unless404(
+      this.request(
+        `/customer/${enc(this.config.googleCustomerId)}/schemas/${SCHEMA}`,
+        {},
+        SCHEMA_SCOPE,
+      ),
+    );
+    return schema !== null;
+  }
+
+  async createUserSchema(): Promise<void> {
+    await this.request(
+      `/customer/${enc(this.config.googleCustomerId)}/schemas`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          schemaName: SCHEMA,
+          displayName: "Justworks",
+          fields: [
+            {
+              fieldName: "startDate",
+              displayName: "Start date",
+              fieldType: "DATE",
+              readAccessType: "ADMINS_AND_SELF",
+            },
+          ],
+        }),
+      },
+      SCHEMA_SCOPE,
+    );
+  }
+
+  /**
+   * Download an image (https), convert it to a square-cropped 512px JPEG and
+   * make it the user's photo. The bytes decide the format, not the label
+   * (S3 often says binary/octet-stream); anything unreadable uploads nothing.
+   */
+  async copyPhoto(email: string, url: string): Promise<void> {
+    if (!url.startsWith("https://")) throw new Error("Photo link isn't https");
+    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Photo download failed (${response.status})`);
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > PHOTO_MAX_BYTES) throw new Error("Photo is over 20 MB");
+    let jpeg: Buffer;
+    try {
+      jpeg = await sharp(bytes, { limitInputPixels: 50_000_000 })
+        .rotate() // follow the camera's orientation
+        .resize(PHOTO_SIZE, PHOTO_SIZE, {
+          fit: "cover",
+          withoutEnlargement: true,
+        })
+        .flatten({ background: "#ffffff" })
+        .jpeg({ quality: 85 })
+        .toBuffer();
+    } catch (err) {
+      throw new Error(
+        `Photo couldn't be read as an image (${err instanceof Error ? err.message : String(err)})`,
+      );
+    }
+    await this.request(`/users/${enc(email)}/photos/thumbnail`, {
+      method: "PUT",
+      body: JSON.stringify({
+        photoData: jpeg.toString("base64url"),
+        mimeType: "image/jpeg",
+      }),
     });
   }
 

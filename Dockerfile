@@ -1,8 +1,11 @@
-# Builds on the runner's own platform (no QEMU): the dependencies are plain JS.
+# Builds on the runner's own platform (no QEMU); sharp's native binary is
+# picked for the target CPU (glibc, as in the distroless image).
 FROM --platform=$BUILDPLATFORM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS builder
+ARG TARGETARCH
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --os=linux --libc=glibc \
+      --cpu="$(if [ "$TARGETARCH" = amd64 ]; then echo x64; else echo "$TARGETARCH"; fi)"
 
 # Distroless: node + the app only (no shell or package manager)
 FROM gcr.io/distroless/nodejs26-debian13@sha256:a307edfda334371b461bf80568737212ebe54ce19db8d52a258b97b89d9350ed

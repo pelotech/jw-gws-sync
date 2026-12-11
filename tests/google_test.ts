@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { type TestContext, test } from "node:test";
+import sharp from "sharp";
 import { GoogleWorkspaceClient } from "../src/clients/google.ts";
 import { HttpError, retryPolicy } from "../src/clients/http.ts";
 import type { Config } from "../src/config.ts";
@@ -100,10 +101,13 @@ test("listUsers: follows nextPageToken across pages", async (t) => {
     users.map((u) => u.primaryEmail),
     ["a@x", "b@x"],
   );
-  assert.equal(calls[0].path, "/users?customer=C0abc&maxResults=500");
+  assert.equal(
+    calls[0].path,
+    "/users?customer=C0abc&maxResults=500&projection=full",
+  );
   assert.equal(
     calls[1].path,
-    "/users?customer=C0abc&maxResults=500&pageToken=p2",
+    "/users?customer=C0abc&maxResults=500&projection=full&pageToken=p2",
   );
 });
 
@@ -264,4 +268,76 @@ test("sendMail: an alert may be sent in a dry run when asked", async (t) => {
   const gws = new GoogleWorkspaceClient({ ...config, dryRun: true }, silent);
   await gws.sendMail("hr@example.com", "hr@example.com", "Alert", "x", true);
   assert.equal(calls[0].path, "/gmail/v1/users/me/messages/send");
+});
+
+test("copyPhoto: converts any readable image to a small JPEG before uploading", async (t) => {
+  // S3 often labels photos binary/octet-stream; the bytes decide.
+  const webp = await sharp({
+    create: { width: 1200, height: 800, channels: 3, background: "#c33" },
+  })
+    .webp()
+    .toBuffer();
+  const { calls } = stubGoogle(t, (call) =>
+    call.path === "/a.jpg"
+      ? new Response(webp, {
+          headers: { "content-type": "binary/octet-stream" },
+        })
+      : json({}),
+  );
+  await client().copyPhoto("ann@example.com", "https://s3.amazonaws.com/a.jpg");
+  assert.equal(calls[1].path, "/users/ann%40example.com/photos/thumbnail");
+  assert.equal(calls[1].method, "PUT");
+  const body = JSON.parse(calls[1].body);
+  assert.equal(body.mimeType, "image/jpeg");
+  const meta = await sharp(Buffer.from(body.photoData, "base64url")).metadata();
+  assert.equal(meta.format, "jpeg");
+  assert.equal(Math.max(meta.width ?? 0, meta.height ?? 0), 512);
+});
+
+test("copyPhoto: something that isn't an image, or a link that isn't https, uploads nothing", async (t) => {
+  const { calls } = stubGoogle(
+    t,
+    () => new Response("<html>", { headers: { "content-type": "image/jpeg" } }),
+  );
+  await assert.rejects(
+    client().copyPhoto("ann@example.com", "https://s3.amazonaws.com/a.jpg"),
+    /couldn't be read as an image/,
+  );
+  await assert.rejects(
+    client().copyPhoto("ann@example.com", "http://s3.amazonaws.com/a.jpg"),
+    /https/,
+  );
+  assert.equal(calls.length, 1); // the download only
+});
+
+test("user schema: checked and created with the userschema scope only", async (t) => {
+  let exists = false;
+  const { calls, tokenBodies } = stubGoogle(t, (call) =>
+    call.method === "GET" && !exists ? json({}, 404) : json({}),
+  );
+  assert.equal(await client().userSchemaExists(), false);
+  await client().createUserSchema();
+  exists = true;
+  assert.equal(await client().userSchemaExists(), true);
+  assert.match(calls[0].path, /^\/customer\/.+\/schemas\/Justworks$/);
+  assert.equal(calls[1].method, "POST");
+  assert.deepEqual(JSON.parse(calls[1].body).fields, [
+    {
+      fieldName: "startDate",
+      displayName: "Start date",
+      fieldType: "DATE",
+      readAccessType: "ADMINS_AND_SELF",
+    },
+  ]);
+  const jwt = (body: URLSearchParams) =>
+    JSON.parse(
+      Buffer.from(
+        String(body.get("assertion")).split(".")[1],
+        "base64url",
+      ).toString(),
+    );
+  assert.equal(
+    jwt(tokenBodies[0]).scope,
+    "https://www.googleapis.com/auth/admin.directory.userschema",
+  );
 });

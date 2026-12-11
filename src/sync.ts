@@ -70,10 +70,20 @@ function googleFields(
     recoveryEmail: m.recoveryEmail,
     externalIds: [
       ...(existing?.externalIds?.filter(
-        (e) => e.type !== "custom" || e.customType !== "justworks_id",
+        (e) =>
+          (e.type !== "custom" || e.customType !== "justworks_id") &&
+          (e.type !== "organization" || !m.employeeId),
       ) ?? []),
       { type: "custom", customType: "justworks_id", value: m.justworksId },
+      ...(m.employeeId ? [{ type: "organization", value: m.employeeId }] : []),
     ],
+    locations: [
+      ...(existing?.locations?.filter((l) => l.type !== "desk") ?? []),
+      ...(m.location ? [{ type: "desk", area: m.location }] : []),
+    ],
+    ...(m.startDate && {
+      customSchemas: { Justworks: { startDate: m.startDate } },
+    }),
   };
 }
 
@@ -91,6 +101,9 @@ export class SyncOrchestrator {
   private config: Config;
   private logger: Logger;
   private readonly history?: SyncHistory;
+  private schemaReady = false;
+  private schemaWarned = false;
+  private readonly photoFailed = new Set<string>();
   /** Serializes full and webhook syncs so they never write Google concurrently. */
   private queue: Promise<unknown> = Promise.resolve();
   /** What each admin email last said, so a repeat every sync is sent once, across restarts too. */
@@ -220,8 +233,12 @@ export class SyncOrchestrator {
           primaryEmail: u.primaryEmail,
           recoveryEmail: u.recoveryEmail,
         }));
+      // Without the custom field, Google gets no start date.
+      const forGoogle = (await this.startDateFieldReady(canonical))
+        ? canonical
+        : canonical.map((m) => ({ ...m, startDate: undefined }));
       const planned = computeSyncActions(
-        canonical,
+        forGoogle,
         googleUsers,
         protectedEmails,
         this.config,
@@ -259,6 +276,7 @@ export class SyncOrchestrator {
             .map((u) => u.primaryEmail.toLowerCase())
             .filter((e) => !protectedEmails.has(e)),
         );
+        await this.syncPhotos(canonical, googleUsers, result);
         const groups = await this.groupManager.syncGroups(canonical, removable);
         result.errors.push(...groups.errors.map((error) => ({ error })));
         result.counts = {
@@ -332,6 +350,78 @@ export class SyncOrchestrator {
       await this.apply(action);
       return action;
     });
+  }
+
+  /**
+   * Whether start dates can be written: the Justworks custom field exists.
+   * A field made now is used from the next sync, once Google knows it. The
+   * scope is optional, so a failure is one warning per restart, not an error.
+   */
+  private async startDateFieldReady(
+    members: CanonicalMember[],
+  ): Promise<boolean> {
+    if (this.schemaReady || !members.some((m) => m.startDate)) return true;
+    try {
+      this.schemaReady = await this.gws.userSchemaExists();
+      if (this.schemaReady) return true;
+      if (this.config.dryRun) {
+        this.logger.info(
+          "[DRY RUN] Would create the Justworks start date field",
+        );
+      } else {
+        await this.gws.createUserSchema();
+        this.logger.info("Created the Justworks start date field in Google");
+      }
+    } catch (err) {
+      if (!this.schemaWarned) {
+        this.schemaWarned = true;
+        this.logger.warn(
+          "Start date field unavailable; start dates aren't synced (needs the admin.directory.userschema scope)",
+          { error: err instanceof Error ? err.message : String(err) },
+        );
+      }
+    }
+    return false;
+  }
+
+  /** Justworks photos for accounts with no Google photo yet; never replaces one. */
+  private async syncPhotos(
+    members: CanonicalMember[],
+    googleUsers: GoogleUser[],
+    result: SyncResult,
+  ): Promise<void> {
+    if (!this.config.syncPhoto) return;
+    const byEmail = new Map(
+      googleUsers.map((u) => [u.primaryEmail.toLowerCase(), u]),
+    );
+    const created = new Set(
+      result.actions.flatMap((a) =>
+        a.type === "CREATE" ? [a.member.justworksId] : [],
+      ),
+    );
+    for (const m of members) {
+      const user = byEmail.get(m.primaryEmail.toLowerCase());
+      if (!m.photoUrl || user?.thumbnailPhotoUrl || user?.suspended) continue;
+      if (!user && !created.has(m.justworksId)) continue; // its creation failed
+      if (this.config.dryRun) {
+        this.logger.info("[DRY RUN] Would copy profile photo", {
+          email: m.primaryEmail,
+        });
+        continue;
+      }
+      try {
+        await this.gws.copyPhoto(m.primaryEmail, m.photoUrl);
+        this.logger.info("Copied profile photo", { email: m.primaryEmail });
+      } catch (err) {
+        // Tried again each sync, but reported once until a restart.
+        const error = `Photo for ${m.primaryEmail}: ${err instanceof Error ? err.message : String(err)}`;
+        if (!this.photoFailed.has(m.justworksId)) {
+          this.photoFailed.add(m.justworksId);
+          result.errors.push({ error });
+        }
+        this.logger.warn("Copying profile photo failed", { error });
+      }
+    }
   }
 
   /** A linked member keeps their Google address; only new members get one generated. */
@@ -476,7 +566,11 @@ export class SyncOrchestrator {
           ...(has("recoveryEmail") && { recoveryEmail: f.recoveryEmail ?? "" }),
           ...(has("orgUnitPath") && { orgUnitPath: f.orgUnitPath }),
           ...(has("manager") && { relations: f.relations }),
-          ...(has("externalId") && { externalIds: f.externalIds }),
+          ...((has("externalId") || has("employeeId")) && {
+            externalIds: f.externalIds,
+          }),
+          ...(has("location") && { locations: f.locations }),
+          ...(has("startDate") && { customSchemas: f.customSchemas }),
           ...(has("suspended") && { suspended: false }),
         });
         this.logger.info("Updated user", {

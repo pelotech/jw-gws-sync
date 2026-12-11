@@ -192,9 +192,27 @@ fails loudly instead of writing.
   manager's Google address, which fills the directory and Gmail's org chart. A
   manager outside the sync leaves it as it is. `SYNC_MANAGER` (default
   `always`) works like the other field settings.
+- **Location, employee ID and start date** (webapp mode): the Justworks office
+  (or the country, without one) becomes the work location; the Justworks
+  employee ID becomes Google's Employee ID; the start date goes in the
+  **Justworks → Start date** custom field. The first live sync creates the
+  field and start dates are written from the sync after (it needs the `admin.directory.userschema` scope, see
+  [deployment](deployment.md#google-service-account)). Admins and the person
+  can see it. `SYNC_LOCATION`, `SYNC_EMPLOYEE_ID` and `SYNC_START_DATE`
+  (default `always`) work like the other field settings; other locations and
+  external IDs are left alone.
+- **Profile photo** (webapp mode): the Justworks photo is copied to accounts
+  that have no Google photo yet, so a photo someone chose is never replaced.
+  It's converted first: cropped square to 512 pixels and saved as a JPEG.
+  Anything that can't be read as an image (a HEIC phone photo, for one) is
+  reported once as an error for that person and nothing is uploaded; it's
+  tried again each sync, and reported again after a restart.
+  `SYNC_PHOTO: "false"` turns it off.
 - **Suspension**: a member who leaves Justworks is suspended. On-leave members
   keep their accounts, and a suspended account is only reactivated for an
-  active member.
+  active member. Suspending keeps the person's mail and files. The sync never
+  deletes an account: when you delete one in the Admin console, Google offers
+  to transfer its Drive and other data to someone else first.
 - **Department groups** (`<GROUP_PREFIX>-<department>@`, described as "Managed
   by jw-gws-sync"): membership is made to match Justworks, so people added by
   hand are removed on the next full sync, except the `GOOGLE_ADMIN_EMAIL`

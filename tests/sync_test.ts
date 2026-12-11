@@ -85,6 +85,8 @@ function setup(opts: {
   fail?: (method: string, args: unknown[]) => boolean;
   logger?: Logger;
   history?: SyncHistory;
+  /** Whether Google already has the Justworks custom schema (default yes). */
+  schema?: boolean;
 }) {
   const config = { ...baseConfig, ...opts.config } as Config;
   const groups = opts.groups ?? {};
@@ -95,6 +97,8 @@ function setup(opts: {
       if (opts.fail?.(method, args)) throw new Error(`${method} failed`);
       calls.push({ method, args });
     };
+  let schema = opts.schema ?? true;
+  let schemaChecks = 0;
   const gws = {
     listUsers: opts.listUsers ?? (async () => opts.users),
     getUser: async (email: string) =>
@@ -118,6 +122,15 @@ function setup(opts: {
     addGroupMember: record("addGroupMember"),
     removeGroupMember: record("removeGroupMember"),
     sendMail: record("sendMail"),
+    userSchemaExists: async () => {
+      schemaChecks++;
+      return schema;
+    },
+    createUserSchema: async (...args: unknown[]) => {
+      await record("createUserSchema")(...args);
+      schema = true;
+    },
+    copyPhoto: record("copyPhoto"),
   } as unknown as GoogleWorkspaceClient;
   const jw = {
     listCurrentMembers: async () => opts.members,
@@ -138,7 +151,7 @@ function setup(opts: {
     opts.history,
   );
   const methods = () => calls.map((c) => c.method);
-  return { sync, calls, methods };
+  return { sync, calls, methods, schemaChecks: () => schemaChecks };
 }
 
 test("A1: a webhook leaves the rest of the department group alone", async () => {
@@ -1309,4 +1322,178 @@ test("contractors group: limited access (international) employees go in too", as
       .map((c) => [c.method, c.args[1]]),
     [["addGroupMember", "ann.i@example.com"]],
   );
+});
+
+const PROFILE = {
+  office: "Lisbon",
+  employee_id: "E7",
+  start_date: "2026-01-05",
+};
+
+test("profile: location, employee ID and start date go to Google; other entries stay", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a", PROFILE)],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        locations: [{ type: "custom", area: "Home" }],
+        externalIds: [
+          { type: "custom", customType: "justworks_id", value: "a" },
+          { type: "custom", customType: "badge", value: "B1" },
+        ],
+      }),
+    ],
+  });
+  await sync.fullSync();
+  const update = calls.find((c) => c.method === "updateUser")
+    ?.args[1] as Record<string, unknown>;
+  assert.deepEqual(update.locations, [
+    { type: "custom", area: "Home" },
+    { type: "desk", area: "Lisbon" },
+  ]);
+  assert.deepEqual(update.externalIds, [
+    { type: "custom", customType: "badge", value: "B1" },
+    { type: "custom", customType: "justworks_id", value: "a" },
+    { type: "organization", value: "E7" },
+  ]);
+  assert.deepEqual(update.customSchemas, {
+    Justworks: { startDate: "2026-01-05" },
+  });
+});
+
+test("profile: nothing to update when Google already matches; unknown values leave Google as it is", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("a", PROFILE), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        locations: [{ type: "desk", area: "Lisbon" }],
+        externalIds: [
+          { type: "custom", customType: "justworks_id", value: "a" },
+          { type: "organization", value: "E7" },
+        ],
+        customSchemas: { Justworks: { startDate: "2026-01-05" } },
+      }),
+      googleUser("ann.b@example.com", "b", {
+        locations: [{ type: "desk", area: "Paris" }],
+      }),
+    ],
+  });
+  await sync.fullSync();
+  assert.ok(!methods().includes("updateUser"));
+});
+
+test("profile: a new account gets them too", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("n", PROFILE)],
+    users: [],
+  });
+  await sync.fullSync();
+  const created = calls.find((c) => c.method === "createUser")
+    ?.args[0] as Record<string, unknown>;
+  assert.deepEqual(created.locations, [{ type: "desk", area: "Lisbon" }]);
+  assert.deepEqual(created.customSchemas, {
+    Justworks: { startDate: "2026-01-05" },
+  });
+});
+
+test("start date: the custom field is created once, and dates are written from the next sync", async () => {
+  const live = setup({
+    members: [jwMember("n", PROFILE)],
+    users: [],
+    schema: false,
+  });
+  await live.sync.fullSync();
+  // Google may not know a field made seconds ago: this run's accounts go without it.
+  assert.deepEqual(live.methods().slice(0, 2), [
+    "createUserSchema",
+    "createUser",
+  ]);
+  const created = live.calls.find((c) => c.method === "createUser")
+    ?.args[0] as Record<string, unknown>;
+  assert.equal(created.customSchemas, undefined);
+  await live.sync.fullSync();
+  await live.sync.fullSync();
+  assert.equal(
+    live.methods().filter((m) => m === "createUserSchema").length,
+    1,
+  );
+  assert.equal(live.schemaChecks(), 2); // checked until found, then remembered
+
+  const dry = setup({
+    members: [jwMember("n", PROFILE)],
+    users: [],
+    schema: false,
+    config: { dryRun: true },
+  });
+  await dry.sync.fullSync();
+  assert.deepEqual(dry.methods(), []);
+});
+
+test("start date: without the scope, accounts are still made and it's a warning, not an error", async () => {
+  const warnings: string[] = [];
+  const { sync, calls } = setup({
+    members: [jwMember("n", PROFILE)],
+    users: [],
+    schema: false,
+    fail: (method) => method === "createUserSchema",
+    logger: { ...silent, warn: (msg: string) => warnings.push(msg) },
+  });
+  const result = await sync.fullSync();
+  await sync.fullSync();
+  assert.deepEqual(result.errors, []);
+  assert.equal(warnings.filter((w) => /start date/i.test(w)).length, 1);
+  const created = calls.find((c) => c.method === "createUser")
+    ?.args[0] as Record<string, unknown>;
+  assert.equal(created.customSchemas, undefined);
+  assert.deepEqual(created.locations, [{ type: "desk", area: "Lisbon" }]);
+});
+
+test("photo: copied only to accounts without one, never in a dry run or with SYNC_PHOTO=false", async () => {
+  const members = [
+    jwMember("a", { photo_url: "https://s3.amazonaws.com/a.jpg" }),
+    jwMember("b", { photo_url: "https://s3.amazonaws.com/b.jpg" }),
+    jwMember("c"),
+  ];
+  const users = [
+    googleUser("ann.a@example.com", "a"),
+    googleUser("ann.b@example.com", "b", {
+      thumbnailPhotoUrl: "https://lh3.example/b",
+    }),
+    googleUser("ann.c@example.com", "c"),
+  ];
+  const live = setup({ members, users });
+  await live.sync.fullSync();
+  assert.deepEqual(
+    live.calls.filter((c) => c.method === "copyPhoto").map((c) => c.args),
+    [["ann.a@example.com", "https://s3.amazonaws.com/a.jpg"]],
+  );
+  for (const config of [{ dryRun: true }, { syncPhoto: false }]) {
+    const off = setup({ members, users, config });
+    await off.sync.fullSync();
+    assert.ok(!off.methods().includes("copyPhoto"));
+  }
+});
+
+test("photo: a failed copy is an error for that person, reported once", async () => {
+  const { sync } = setup({
+    members: [jwMember("a", { photo_url: "https://s3.amazonaws.com/a.jpg" })],
+    users: [googleUser("ann.a@example.com", "a")],
+    fail: (method) => method === "copyPhoto",
+  });
+  const result = await sync.fullSync();
+  assert.deepEqual(
+    result.errors.map((e) => e.error),
+    ["Photo for ann.a@example.com: copyPhoto failed"],
+  );
+  assert.deepEqual((await sync.fullSync()).errors, []);
+});
+
+test("photo: none for an account whose creation failed", async () => {
+  const { sync, methods } = setup({
+    members: [jwMember("n", { photo_url: "https://s3.amazonaws.com/n.jpg" })],
+    users: [],
+    fail: (method) => method === "createUser",
+  });
+  const result = await sync.fullSync();
+  assert.ok(!methods().includes("copyPhoto"));
+  assert.equal(result.errors.length, 1);
 });

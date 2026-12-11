@@ -14,6 +14,12 @@ export interface CanonicalMember {
   department?: string;
   /** The manager's Google address; unset when unknown, which leaves Google's as it is. */
   manager?: string;
+  /** Unset when Justworks doesn't say, which leaves Google's as it is. */
+  location?: string;
+  employeeId?: string;
+  /** YYYY-MM-DD */
+  startDate?: string;
+  photoUrl?: string;
   /** A contractor or a limited access employee: goes in CONTRACTORS_GROUP. */
   inContractorsGroup?: boolean;
   orgUnitPath: string;
@@ -33,6 +39,9 @@ export type UserChanges = Partial<
     | "recoveryEmail"
     | "orgUnitPath"
     | "manager"
+    | "location"
+    | "employeeId"
+    | "startDate"
   >
 > & { suspended?: false; externalId?: string };
 
@@ -52,6 +61,9 @@ export type FieldModes = Pick<
   | "syncRecoveryEmail"
   | "syncOrgUnit"
   | "syncManager"
+  | "syncLocation"
+  | "syncEmployeeId"
+  | "syncStartDate"
 >;
 
 export type SyncAction =

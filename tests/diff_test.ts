@@ -20,6 +20,9 @@ const ALWAYS: FieldModes = {
   syncRecoveryEmail: "always",
   syncOrgUnit: "always",
   syncManager: "always",
+  syncLocation: "always",
+  syncEmployeeId: "always",
+  syncStartDate: "always",
 };
 
 function makeMember(overrides: Partial<JustworksMember> = {}): JustworksMember {
