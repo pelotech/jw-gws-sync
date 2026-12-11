@@ -22,7 +22,6 @@ const config = {
   }),
   googleAdminEmail: ["admin@example.com", "backup@example.com"],
   googleCustomerId: "C0abc",
-  rateLimitDelayMs: 0,
 } as Config;
 
 const silent = { info() {}, warn() {}, error() {} };

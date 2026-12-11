@@ -10,14 +10,17 @@ import {
 } from "../src/webapp/routes.ts";
 import { WebappSessionStore } from "../src/webapp/store.ts";
 
+/** A sign-in for tests that don't use it. */
+const anyLogin = stubLogin({}).login;
+
 async function newStore(): Promise<WebappSessionStore> {
   const dir = await mkdtemp(join(tmpdir(), "jw-webapp-routes-test-"));
   return new WebappSessionStore(`${dir}/session.json`);
 }
 
-test("webapp routes: GET / shows the admin page with the paste fallback", async () => {
+test("webapp routes: GET / shows the admin page with sign-in", async () => {
   const store = await newStore();
-  const handler = createWebappSessionRoutes(store);
+  const handler = createWebappSessionRoutes(store, anyLogin);
   const resp = await handler(
     new Request("http://localhost/", { method: "GET" }),
   );
@@ -28,52 +31,12 @@ test("webapp routes: GET / shows the admin page with the paste fallback", async 
   );
   assert.ok(resp);
   const body = await resp.text();
-  assert.ok(body.includes("<form"), body);
-  assert.ok(body.includes('name="cookie"'), body);
-  assert.ok(!body.includes("csrf"), body);
-  assert.ok(body.includes('name="companyId"'), body);
+  assert.match(body, /action="\/webapp-session\/login"/);
+  assert.doesNotMatch(body, /webapp-session\/save|name="cookie"/);
   assert.match(body, /pelotech/);
   assert.match(body, /Webapp/);
   assert.match(body, /Dry run/);
   assert.match(body, /No session/);
-});
-
-test("webapp routes: POST /webapp-session/save persists values", async () => {
-  const store = await newStore();
-  const handler = createWebappSessionRoutes(store);
-  const body = new URLSearchParams({
-    cookie: "_jw_session=saved",
-    companyId: "company-42",
-  });
-  const resp = await handler(
-    new Request("http://localhost/webapp-session/save", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: body.toString(),
-    }),
-  );
-  assert.deepStrictEqual(resp?.status, 302);
-  const loaded = await store.load();
-  assert.deepStrictEqual(loaded?.cookie, "_jw_session=saved");
-  assert.deepStrictEqual(loaded?.companyId, "company-42");
-});
-
-test("webapp routes: POST /webapp-session/save rejects missing fields", async () => {
-  const store = await newStore();
-  const handler = createWebappSessionRoutes(store);
-  const body = new URLSearchParams({
-    cookie: "c",
-    companyId: "",
-  });
-  const resp = await handler(
-    new Request("http://localhost/webapp-session/save", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: body.toString(),
-    }),
-  );
-  assert.deepStrictEqual(resp?.status, 400);
-  assert.deepStrictEqual(await store.load(), null);
 });
 
 test("webapp routes: POST /webapp-session/clear removes session", async () => {
@@ -82,7 +45,7 @@ test("webapp routes: POST /webapp-session/clear removes session", async () => {
     cookie: "c",
     companyId: "id",
   });
-  const handler = createWebappSessionRoutes(store);
+  const handler = createWebappSessionRoutes(store, anyLogin);
   const resp = await handler(
     new Request("http://localhost/webapp-session/clear", { method: "POST" }),
   );
@@ -91,17 +54,27 @@ test("webapp routes: POST /webapp-session/clear removes session", async () => {
 });
 
 test("webapp routes: the old page paths are gone", async () => {
-  const handler = createWebappSessionRoutes(await newStore());
+  const handler = createWebappSessionRoutes(await newStore(), anyLogin);
   for (const path of ["/webapp-session", "/webapp-session/status"]) {
     assert.equal(await handler(new Request(`http://localhost${path}`)), null);
   }
+  // Pasting a session was removed: signing in is the only way.
+  assert.equal(
+    await handler(
+      post("/webapp-session/save", { cookie: "c", companyId: "x" }),
+    ),
+    null,
+  );
 });
 
 test("webapp routes: a stored session shows when it was saved, never its values", async () => {
   const store = await newStore();
   await store.save({ cookie: "super-secret-cookie", companyId: "company-id" });
   const body = await (
-    await createWebappSessionRoutes(store)(new Request("http://localhost/"))
+    await createWebappSessionRoutes(
+      store,
+      anyLogin,
+    )(new Request("http://localhost/"))
   )?.text();
   assert.match(body ?? "", /Signed in/);
   assert.doesNotMatch(body ?? "", /super-secret-cookie|company-id/);
@@ -109,7 +82,7 @@ test("webapp routes: a stored session shows when it was saved, never its values"
 
 test("webapp routes: returns null for non-matching paths", async () => {
   const store = await newStore();
-  const handler = createWebappSessionRoutes(store);
+  const handler = createWebappSessionRoutes(store, anyLogin);
   const resp = await handler(
     new Request("http://localhost/other", { method: "GET" }),
   );
@@ -155,21 +128,6 @@ const post = (path: string, form: Record<string, string> = {}) =>
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(form).toString(),
   });
-
-test("webapp routes: the sign-in button shows only when sign-in is configured", async () => {
-  const store = await newStore();
-  const page = async (handler: ReturnType<typeof createWebappSessionRoutes>) =>
-    (await handler(new Request("http://localhost/")))?.text();
-  assert.doesNotMatch(
-    (await page(createWebappSessionRoutes(store))) ?? "",
-    /webapp-session\/login/,
-  );
-  const { login } = stubLogin({});
-  assert.match(
-    (await page(createWebappSessionRoutes(store, login))) ?? "",
-    /action="\/webapp-session\/login"/,
-  );
-});
 
 test("webapp routes: a sign-in waiting for a code shows the code form", async () => {
   const { login } = stubLogin({ pending: true });
@@ -267,15 +225,6 @@ test("webapp routes: a rejected code shows Okta's message", async () => {
   assert.equal(await store.load(), null);
 });
 
-test("webapp routes: without sign-in configured the sign-in routes don't exist", async () => {
-  const handler = createWebappSessionRoutes(await newStore());
-  assert.equal(await handler(post("/webapp-session/login")), null);
-  assert.equal(
-    await handler(post("/webapp-session/code", { code: "123456" })),
-    null,
-  );
-});
-
 const quiet = { error: () => {}, warn: () => {} };
 
 test("unattended sign-in stores the session when no code is needed", async () => {
@@ -319,7 +268,7 @@ test("unattended sign-in that fails returns false", async () => {
 test("webapp routes: the page shows the details it is given", async () => {
   const handler = createWebappSessionRoutes(
     await newStore(),
-    undefined,
+    anyLogin,
     true,
     () => "<section>DETAILS</section>",
   );
@@ -329,9 +278,21 @@ test("webapp routes: the page shows the details it is given", async () => {
 
 test("webapp routes: the page has the authenticator code helper", async () => {
   const body = await (
-    await createWebappSessionRoutes(await newStore())(
-      new Request("http://localhost/"),
-    )
+    await createWebappSessionRoutes(
+      await newStore(),
+      anyLogin,
+    )(new Request("http://localhost/"))
   )?.text();
   assert.match(body ?? "", /Get an authenticator code/);
+});
+
+test("webapp routes: the page loads nothing from other sites", async () => {
+  const body =
+    (await (
+      await createWebappSessionRoutes(
+        await newStore(),
+        anyLogin,
+      )(new Request("http://localhost/"))
+    )?.text()) ?? "";
+  assert.doesNotMatch(body, /(href|src)="https?:|url\(\s*["']?https?:|@import/);
 });

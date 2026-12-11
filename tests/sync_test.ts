@@ -18,13 +18,14 @@ const ENG_GROUP = "justworks-engineering@example.com";
 
 const baseConfig = loadConfig({
   JW_CLIENT_MODE: "webapp",
+  JW_WEB_USERNAME: "sync@example.com",
+  JW_WEB_PASSWORD: "pw",
   GOOGLE_SERVICE_ACCOUNT_JSON: "{}",
   GOOGLE_ADMIN_EMAIL: "admin@example.com",
   GOOGLE_DOMAIN: "example.com",
   GOOGLE_CUSTOMER_ID: "C123",
   EMAIL_DOMAIN: "example.com",
   DRY_RUN: "false",
-  RATE_LIMIT_DELAY_MS: "0",
 });
 
 function jwMember(
@@ -38,7 +39,6 @@ function jwMember(
     emails: [],
     phones: [],
     department: { id: "d1", name: "Engineering" },
-    employment_start_date: "2024-01-01",
     employment_status: "ACTIVE",
     ...over,
   } as JustworksMember;
@@ -533,7 +533,21 @@ test("groups: one failed add doesn't stop the department's other changes", async
     { method: "addGroupMember", args: [ENG_GROUP, "ann.b@example.com"] },
     { method: "removeGroupMember", args: [ENG_GROUP, "stray@example.com"] },
   ]);
-  assert.deepEqual(result.errors, []);
+  // Still reported, so the admin page doesn't call the sync clean.
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0].error, /ann\.a@example\.com/);
+});
+
+test("a change that fails is counted as an error, not as done", async () => {
+  const { sync } = setup({
+    members: [jwMember("a"), jwMember("n")],
+    users: [googleUser("ann.a@example.com", "a")],
+    fail: (method) => method === "createUser",
+  });
+  const result = await sync.fullSync();
+  assert.equal(result.summary.created, 0);
+  assert.equal(result.summary.errored, 1);
+  assert.equal(result.errors.length, 1);
 });
 
 test("recovery email: a new user gets the Justworks personal email", async () => {

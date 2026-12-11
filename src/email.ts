@@ -41,15 +41,10 @@ export class EmailGenerator {
   /**
    * Resolve the primary email for a Justworks member.
    *
-   * 1. Check JW member's emails for WORK type matching domain -> use it
-   * 2. Otherwise generate: normalize(givenName).normalize(familyName)@domain
-   * 3. Check Google Workspace + batchCache for conflicts
-   * 4. On conflict: try firstname.m.lastname (middle initial from preferred_name)
-   * 5. Still conflict: append numbers: firstname.lastname2, firstname.lastname3
-   * 6. Add resolved email to batchCache
+   * A work email on our domain wins. Otherwise the first free candidate (see
+   * candidates()), checked against Google and this batch, is used and remembered.
    */
   async resolveEmail(member: JustworksMember): Promise<string> {
-    // Step 1: Check for existing work email at our domain
     const workEmail = member.emails.find(
       (e) =>
         e.type === "WORK" &&
@@ -65,66 +60,37 @@ export class EmailGenerator {
       return email;
     }
 
-    // Step 2: Generate from name
-    const firstName = EmailGenerator.normalize(member.given_name);
-    const lastName = EmailGenerator.normalize(member.family_name);
-    const baseLocal = `${firstName}.${lastName}`;
-    const baseEmail = `${baseLocal}@${this.domain}`;
-
-    // Step 3: Check for conflicts
-    if (!(await this.isConflict(baseEmail))) {
-      this.batchCache.add(baseEmail);
-      this.logger.info("Resolved email from name", {
-        memberId: member.id,
-        email: baseEmail,
-      });
-      return baseEmail;
-    }
-
-    // Step 4: Try with middle initial if preferred_name provides one
-    if (member.preferred_name) {
-      const parts = member.preferred_name.trim().split(/\s+/);
-      if (parts.length >= 2) {
-        // Look for a middle initial — a single character part in the middle
-        const middleParts = parts.slice(1, -1);
-        for (const part of middleParts) {
-          const initial = part.replace(/\./g, "").toLowerCase();
-          if (initial.length === 1) {
-            const middleEmail = `${firstName}.${initial}.${lastName}@${this.domain}`;
-            if (!(await this.isConflict(middleEmail))) {
-              this.batchCache.add(middleEmail);
-              this.logger.info("Resolved email with middle initial", {
-                memberId: member.id,
-                email: middleEmail,
-              });
-              return middleEmail;
-            }
-          }
-        }
-      }
-    }
-
-    // Step 5: Append numbers
-    let counter = 2;
-    while (true) {
-      const numberedEmail = `${baseLocal}${counter}@${this.domain}`;
-      if (!(await this.isConflict(numberedEmail))) {
-        this.batchCache.add(numberedEmail);
-        this.logger.info("Resolved email with number suffix", {
+    const first = EmailGenerator.normalize(member.given_name);
+    const last = EmailGenerator.normalize(member.family_name);
+    for (const email of this.candidates(first, last, member.preferred_name)) {
+      if (!(await this.isConflict(email))) {
+        this.batchCache.add(email);
+        this.logger.info("Resolved email from name", {
           memberId: member.id,
-          email: numberedEmail,
-          counter,
+          email,
         });
-        return numberedEmail;
-      }
-      counter++;
-      // Safety valve
-      if (counter > 100) {
-        throw new Error(
-          `Unable to resolve unique email for member ${member.id} after 100 attempts`,
-        );
+        return email;
       }
     }
+    throw new Error(
+      `Unable to resolve unique email for member ${member.id} after 100 attempts`,
+    );
+  }
+
+  /** first.last, then first.m.last per middle initial in preferred_name, then first.last2 to 100. */
+  private *candidates(
+    first: string,
+    last: string,
+    preferredName?: string,
+  ): Generator<string> {
+    yield `${first}.${last}@${this.domain}`;
+    // A middle initial: a one-letter part between the first and last.
+    for (const part of preferredName?.trim().split(/\s+/).slice(1, -1) ?? []) {
+      const initial = part.replace(/\./g, "").toLowerCase();
+      if (initial.length === 1)
+        yield `${first}.${initial}.${last}@${this.domain}`;
+    }
+    for (let n = 2; n <= 100; n++) yield `${first}.${last}${n}@${this.domain}`;
   }
 
   /** Check if an email conflicts with existing Google users or batch cache. */

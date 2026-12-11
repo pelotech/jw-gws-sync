@@ -13,7 +13,7 @@ const stat = (n: number | undefined, label: string) =>
 
 const utc = (iso: string) => `${iso.slice(0, 19).replace("T", " ")} UTC`;
 
-// The only script on the page: shows a spinner while the sync runs (about 10 s).
+// Shows a spinner while the sync runs (about 10 s).
 const SYNC_NOW = `<form method="POST" action="/sync" onsubmit="this.classList.add('busy')"><button class="btn quiet" type="submit"><span class="idle">Sync now</span><span class="wait">Syncing…</span></button></form>`;
 const heading = `<div class="heading"><h2>Last sync</h2>${SYNC_NOW}</div>`;
 
@@ -46,7 +46,9 @@ function settings(config: Config): string {
         : "not set"
       : value === "" || value === undefined
         ? "(empty)"
-        : String(value);
+        : value instanceof Set
+          ? [...value].join(",")
+          : String(value);
     return `<tr><td>${envName(key)}</td>
           <td>${escapeHtml(shown)}</td></tr>`;
   });

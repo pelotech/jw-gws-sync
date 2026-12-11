@@ -2,7 +2,7 @@
 
 import { join } from "node:path";
 import { adminDetails, createSyncNowRoute } from "./src/admin_details.ts";
-import { createBasicAuth } from "./src/basic_auth.ts";
+import { createBasicAuth, rejectCrossSite } from "./src/basic_auth.ts";
 import { GoogleWorkspaceClient } from "./src/clients/google.ts";
 import { JustworksPartnerClient } from "./src/clients/justworks.ts";
 import { JustworksWebappClient } from "./src/clients/justworks_webapp.ts";
@@ -63,17 +63,14 @@ async function main(): Promise<void> {
     const store = new WebappSessionStore(
       join(config.dataDir, "jw-webapp-session.json"),
     );
-    const login =
-      config.jwWebUsername && config.jwWebPassword
-        ? new WebappLogin({
-            apiBaseUrl: config.jwWebBaseUrl,
-            username: config.jwWebUsername,
-            password: config.jwWebPassword,
-            totpSecret: config.jwWebTotpSecret || undefined,
-            companyId: config.jwWebCompanyId || undefined,
-            logger,
-          })
-        : undefined;
+    const login = new WebappLogin({
+      apiBaseUrl: config.jwWebBaseUrl,
+      username: config.jwWebUsername,
+      password: config.jwWebPassword,
+      totpSecret: config.jwWebTotpSecret,
+      companyId: config.jwWebCompanyId,
+      logger,
+    });
     jw = new JustworksWebappClient({
       baseUrl: config.jwWebBaseUrl,
       sessionProvider: () => store.load(),
@@ -82,9 +79,7 @@ async function main(): Promise<void> {
         const current = await store.load();
         if (current) await store.save({ ...current, cookie });
       },
-      reauthenticate: login
-        ? () => signInUnattended(login, store, logger)
-        : undefined,
+      reauthenticate: () => signInUnattended(login, store, logger),
       logger,
     });
     modeRoutes = (sync) => [
@@ -111,6 +106,7 @@ async function main(): Promise<void> {
   const server = startServer({
     port: config.port,
     routes: [
+      rejectCrossSite,
       ...(config.adminPassword
         ? [createBasicAuth(config.adminUsername, config.adminPassword)]
         : []),

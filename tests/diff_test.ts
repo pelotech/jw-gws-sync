@@ -28,7 +28,6 @@ function makeMember(overrides: Partial<JustworksMember> = {}): JustworksMember {
     family_name: "Doe",
     emails: [],
     phones: [],
-    employment_start_date: "2024-01-01",
     employment_status: "ACTIVE",
     ...overrides,
   };
@@ -68,7 +67,6 @@ test("toCanonical: basic member conversion", () => {
     job_title: "Engineer",
     department: { id: "d-1", name: "Engineering" },
     phones: [{ type: "WORK", number: "+1234567890" }],
-    manager: { id: "jw-mgr" },
   });
 
   const result = toCanonical(member, "john.doe@example.com", "/Employees");

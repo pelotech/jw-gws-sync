@@ -30,3 +30,21 @@ export function createBasicAuth(
     });
   };
 }
+
+/**
+ * Refuses a POST (or other write) that a browser sent from another site:
+ * browsers attach saved Basic credentials to it, so auth alone can't stop it.
+ * Requests without browser headers, like the Justworks webhook, pass.
+ */
+export const rejectCrossSite: RouteHandler = async (req) => {
+  if (req.method === "GET" || req.method === "HEAD") return null;
+  const site = req.headers.get("sec-fetch-site");
+  const origin = req.headers.get("origin");
+  const crossSite =
+    (site !== null && site !== "same-origin" && site !== "none") ||
+    // The URL is always localhost here (server.ts), so compare with Host.
+    (origin !== null && new URL(origin).host !== req.headers.get("host"));
+  return crossSite
+    ? new Response("Cross-site request refused", { status: 403 })
+    : null;
+};

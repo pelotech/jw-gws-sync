@@ -10,6 +10,7 @@
  */
 
 import type { Logger } from "../logger.ts";
+import type { WebappSession } from "./store.ts";
 import { totp } from "./totp.ts";
 
 export class LoginError extends Error {
@@ -21,7 +22,7 @@ export class LoginError extends Error {
 
 export type SignedIn = {
   status: "signed-in";
-  session: { cookie: string; companyId: string };
+  session: WebappSession;
 };
 
 export interface WebappLoginOptions {
@@ -203,7 +204,6 @@ export class WebappLogin {
     initial: IdxState,
   ): Promise<SignedIn | { status: "needs-code" }> {
     let state = initial;
-    let passwordUsed = false;
     // A challenge that comes back after we answered it was rejected; answering
     // again (same password, or a fresh code) would risk locking the account.
     const answered = new Set<string | undefined>();
@@ -225,18 +225,16 @@ export class WebappLogin {
         if (answered.has(type)) {
           throw new LoginError(`Okta rejected the ${type} answer`);
         }
-        if (type === "password" || (type === "app" && this.opts.totpSecret)) {
-          answered.add(type);
-        }
         if (type === "password") {
           this.opts.logger.info("Justworks sign-in: answering password");
-          passwordUsed = true;
+          answered.add(type);
           state = await this.idx(jar, challenge.href, {
             credentials: { passcode: this.opts.password },
             stateHandle,
           });
         } else if (type === "app" && this.opts.totpSecret) {
           this.opts.logger.info("Justworks sign-in: answering authenticator");
+          answered.add(type);
           state = await this.idx(jar, challenge.href, {
             credentials: { passcode: totp(this.opts.totpSecret, this.now()) },
             stateHandle,
@@ -265,7 +263,7 @@ export class WebappLogin {
           };
         });
         const pick =
-          (!passwordUsed &&
+          (!answered.has("password") &&
             options.find(
               (o) => o.methodType === "password" || /password/i.test(o.label),
             )) ||

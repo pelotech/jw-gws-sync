@@ -46,16 +46,9 @@ The session is saved on the volume (`/data/jw-webapp-session.json`, mode
 session cookies on every response and the service saves them, so a session
 lasts as long as Justworks allows.
 
-**Pasting a session** is the fallback, for example when sign-in fails with
-"Justworks sign-in page refused (bot check?)": the service doesn't try to get
-past Cloudflare's checks.
-
-1. Sign in to justworks.com in a browser, open DevTools → **Network**, and open
-   **People**.
-2. From any `api.payroll.justworks.com/data/...` request, copy the `Cookie` and
-   `X-Active-Company-Id` header values.
-3. On the admin page, open **Use a pasted session instead**, paste them, and
-   click **Save session**.
+If sign-in fails with "Justworks sign-in page refused (bot check?)", Cloudflare
+challenged the service. It doesn't try to get past that; try again later, and
+if it keeps happening, ask Justworks about the service's address.
 
 Only Justworks **employees** are synced. Contractors aren't yet (they have no
 work email in Justworks), and third-party admins never are.
@@ -170,7 +163,7 @@ To upgrade, change the chart version: `targetRevision` in the Argo CD
 | Browser keeps asking for a password                      | Wrong `ADMIN_USERNAME` or `ADMIN_PASSWORD`                                                       | Check both in the Secret                                   |
 | `JustworksSessionExpiredError`                           | The session expired and Okta wants a code                                                        | Sign in on the admin page, or set `JW_WEB_TOTP_SECRET`     |
 | `Justworks 403 on /data/members/…/admin-details`         | The Justworks account can't see employee profiles                                                | Give it **Company HR → Manage employees**                  |
-| "Justworks sign-in page refused (bot check?)"            | Cloudflare challenged the sign-in                                                                | Paste a session from a browser                             |
+| "Justworks sign-in page refused (bot check?)"            | Cloudflare challenged the sign-in                                                                | Try again later; ask Justworks if it persists              |
 | "OAuth flow has not been completed"                      | Partner mode was never connected                                                                 | Click **Connect to Justworks** on the admin page           |
 | OAuth redirect fails                                     | `JW_REDIRECT_URI` doesn't match the Justworks app or the ingress host                            | Make all three the same                                    |
 | Webhooks get `401`                                       | `WEBHOOK_SECRET` differs from the Justworks subscription                                         | Set the same value in both                                 |

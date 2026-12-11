@@ -165,17 +165,16 @@ export class SyncOrchestrator {
         for (const action of result.actions) {
           try {
             await this.apply(action);
+            // Counted only once applied: a failure or a tripped breaker isn't done.
+            result.summary[SUMMARY_KEY[action.type]]++;
           } catch (err) {
             const error = err instanceof Error ? err.message : String(err);
             result.errors.push({ action, error });
             this.logger.error("Action failed", { type: action.type, error });
           }
         }
-        // Counted only once applied: a tripped breaker reports nothing as done.
-        for (const action of result.actions) {
-          result.summary[SUMMARY_KEY[action.type]]++;
-        }
         const groups = await this.groupManager.syncGroups(canonical, dryRun);
+        result.errors.push(...groups.errors.map((error) => ({ error })));
         result.counts = {
           justworksFetched: all.length,
           justworksInScope: members.length,

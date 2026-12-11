@@ -1,4 +1,4 @@
-/** A captured Justworks webapp session on the data volume (bridge mode) */
+/** The Justworks webapp session on the data volume */
 
 import { JsonFileStore } from "../json_file.ts";
 

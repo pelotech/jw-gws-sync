@@ -1,4 +1,4 @@
-/** Admin page for the Justworks webapp session: sign in, or paste one (bridge mode) */
+/** Admin page for the Justworks webapp session: signing in */
 
 import {
   adminPage,
@@ -22,18 +22,6 @@ const CODE = `<form method="POST" action="/webapp-session/code">
       </form>`;
 
 const CLEAR = `<form method="POST" action="/webapp-session/clear"><button class="btn quiet" type="submit">Clear session</button></form>`;
-
-const PASTE = `<details>
-        <summary>Use a pasted session instead</summary>
-        <p class="note">From a signed-in justworks.com tab, copy the Cookie and X-Active-Company-Id headers of any api.payroll.justworks.com/data request.</p>
-        <form method="POST" action="/webapp-session/save">
-          <label for="cookie">Cookie header</label>
-          <textarea id="cookie" name="cookie" required></textarea>
-          <label for="companyId">X-Active-Company-Id</label>
-          <input id="companyId" name="companyId" required autocomplete="off">
-          <div class="actions"><button class="btn quiet" type="submit">Save session</button></div>
-        </form>
-      </details>`;
 
 type Login = Pick<WebappLogin, "start" | "submitCode" | "pending">;
 
@@ -67,7 +55,7 @@ export async function signInUnattended(
 
 export function createWebappSessionRoutes(
   store: WebappSessionStore,
-  login?: Login,
+  login: Login,
   dryRun = true,
   details?: () => string,
 ): RouteHandler {
@@ -89,9 +77,7 @@ export function createWebappSessionRoutes(
       const saved = session?.savedAt
         ? new Date(session.savedAt).toISOString().slice(0, 16).replace("T", " ")
         : "";
-      const pending = login?.pending() ?? false;
-      const buttons =
-        (login ? signIn(session !== null) : "") + (session ? CLEAR : "");
+      const pending = login.pending();
       return adminPage({
         query: url.searchParams,
         mode: "webapp",
@@ -106,32 +92,12 @@ export function createWebappSessionRoutes(
         body:
           (pending
             ? CODE
-            : buttons
-              ? `<div class="actions">${buttons}</div>`
-              : "") +
-          PASTE +
+            : `<div class="actions">${signIn(session !== null)}${session ? CLEAR : ""}</div>`) +
           TOTP_TOOL,
       });
     }
 
-    if (route === "POST /webapp-session/save") {
-      const form = await req.formData();
-      const field = (name: string) => String(form.get(name) ?? "").trim();
-      const session = {
-        cookie: field("cookie"),
-        companyId: field("companyId"),
-      };
-      if (!session.cookie || !session.companyId) {
-        return new Response("Cookie and company ID are required", {
-          status: 400,
-        });
-      }
-      await store.save(session);
-      logger.info("Webapp session saved via admin UI");
-      return redirectWith("/", "success", "Session saved");
-    }
-
-    if (login && route === "POST /webapp-session/login") {
+    if (route === "POST /webapp-session/login") {
       try {
         const result = await login.start();
         if (result.status === "needs-code") return redirect("/");
@@ -143,7 +109,7 @@ export function createWebappSessionRoutes(
       }
     }
 
-    if (login && route === "POST /webapp-session/code") {
+    if (route === "POST /webapp-session/code") {
       const code = String((await req.formData()).get("code") ?? "").trim();
       if (!/^\d{6}$/.test(code)) {
         return new Response("The code is 6 digits", { status: 400 });

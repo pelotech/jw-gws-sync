@@ -31,7 +31,7 @@ export const TOTP_TOOL = `<details>
         <summary>Get an authenticator code</summary>
         <p class="note">Paste a Google Authenticator setup key (from Okta's "Can't scan?") to see its current code, for example to finish enrolling the service's account. The key stays in this page: it isn't sent or saved.</p>
         <label for="totp-key">Setup key</label>
-        <input id="totp-key" type="password" autocomplete="off" spellcheck="false">
+        <input id="totp-key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
         <p class="totp-out" aria-live="polite"><span id="totp-code" class="code"></span> <span id="totp-left" class="note"></span></p>
       </details>
       <script>

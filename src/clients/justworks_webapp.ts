@@ -3,7 +3,7 @@
  *
  * Calls the same internal API (`api.payroll.justworks.com/data/*`) that the
  * justworks.com webapp uses, authenticated with a session cookie from
- * signing in (or pasted from an admin's browser). This is a bridge until Partner API
+ * signing in. This is a bridge until Partner API
  * credentials are issued; once they are, switch `JW_CLIENT_MODE=partner`.
  *
  * Implements `JustworksReadClient` so the sync orchestrator is agnostic to
@@ -13,13 +13,9 @@
 import type { Logger } from "../logger.ts";
 import type { JustworksMember } from "../types/justworks.ts";
 import { mergeCookies } from "../webapp/cookies.ts";
+import type { WebappSession } from "../webapp/store.ts";
 import { fetchWithRetry, httpError } from "./http.ts";
 import type { JustworksReadClient } from "./types.ts";
-
-export interface WebappSessionValues {
-  cookie: string;
-  companyId: string;
-}
 
 /** One group of the directory (employees, contractors, …), split by department. */
 interface DirectoryGroup {
@@ -31,7 +27,7 @@ interface DirectoryGroup {
  * session is available (not yet bootstrapped or cleared via the admin UI);
  * the client treats that as expired.
  */
-export type WebappSessionProvider = () => Promise<WebappSessionValues | null>;
+export type WebappSessionProvider = () => Promise<WebappSession | null>;
 
 export interface JustworksWebappClientOptions {
   baseUrl: string;
@@ -45,20 +41,12 @@ export interface JustworksWebappClientOptions {
 
 /** Thrown when the session cookie is no longer valid (401/403). */
 export class JustworksSessionExpiredError extends Error {
-  constructor(message = "Justworks session expired — sign in again") {
-    super(message);
-    this.name = "JustworksSessionExpiredError";
-  }
+  override name = "JustworksSessionExpiredError";
 }
 
 /** Thrown when the webapp returns HTML (bot-check / CAPTCHA) instead of JSON. */
 export class JustworksBotCheckError extends Error {
-  constructor(
-    message = "Justworks bot-check encountered; refresh cf_clearance",
-  ) {
-    super(message);
-    this.name = "JustworksBotCheckError";
-  }
+  override name = "JustworksBotCheckError";
 }
 
 export class JustworksWebappClient implements JustworksReadClient {
@@ -110,7 +98,7 @@ export class JustworksWebappClient implements JustworksReadClient {
 
   /** GET with session headers; surfaces session-expired and bot-check responses as typed errors. */
   private async apiRequest<T>(
-    route: string | ((session: WebappSessionValues) => string),
+    route: string | ((session: WebappSession) => string),
     retried = false,
   ): Promise<T> {
     const session = await this.sessionProvider();
@@ -161,7 +149,7 @@ export class JustworksWebappClient implements JustworksReadClient {
     return this.signingIn;
   }
 
-  private authHeaders(session: WebappSessionValues): Record<string, string> {
+  private authHeaders(session: WebappSession): Record<string, string> {
     return {
       Cookie: session.cookie,
       "X-Active-Company-Id": session.companyId,
@@ -199,18 +187,6 @@ export class JustworksWebappClient implements JustworksReadClient {
         ? { id: raw.department_id, name: raw.department_name }
         : undefined;
 
-    const manager =
-      typeof raw.manager_member_id === "string" && raw.manager_member_id
-        ? { id: raw.manager_member_id }
-        : undefined;
-
-    const office =
-      raw.office &&
-      typeof raw.office === "object" &&
-      typeof (raw.office as { name?: unknown }).name === "string"
-        ? (raw.office as { name: string }).name
-        : undefined;
-
     const status = raw.termination_status
       ? "TERMINATED"
       : raw.member_status === "active"
@@ -230,9 +206,6 @@ export class JustworksWebappClient implements JustworksReadClient {
       job_title:
         typeof raw.desk_title === "string" ? raw.desk_title : undefined,
       department,
-      manager,
-      office,
-      employment_start_date: String(raw.start_date ?? ""),
       employment_status: status,
     };
   }
