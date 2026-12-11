@@ -13,11 +13,15 @@ export type Logger = {
 const MANAGED_TAG = "Managed by jw-gws-sync";
 
 export class GroupManager {
-  constructor(
-    private gws: GoogleWorkspaceClient,
-    private config: Config,
-    private logger: Logger,
-  ) {}
+  private gws: GoogleWorkspaceClient;
+  private config: Config;
+  private logger: Logger;
+
+  constructor(gws: GoogleWorkspaceClient, config: Config, logger: Logger) {
+    this.gws = gws;
+    this.config = config;
+    this.logger = logger;
+  }
 
   /**
    * Generate group email from department name.

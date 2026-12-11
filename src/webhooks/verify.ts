@@ -39,7 +39,7 @@ export async function verifyWebhookSignature(
   const expected = await crypto.subtle.sign(
     "HMAC",
     key,
-    payload as BufferSource,
+    payload as Uint8Array<ArrayBuffer>,
   );
   const expectedHex = toHex(expected);
 
@@ -52,7 +52,7 @@ export async function verifyWebhookSignature(
   const a = fromHex(expectedHex);
   const b = fromHex(signature);
 
-  // Use Deno's timing-safe comparison
+  // Constant-time comparison
   return timingSafeEqual(a, b);
 }
 

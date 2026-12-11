@@ -20,14 +20,28 @@ export type Logger = {
 };
 
 export class SyncOrchestrator {
+  private jw: JustworksReadClient;
+  private gws: GoogleWorkspaceClient;
+  private emailGenerator: EmailGenerator;
+  private groupManager: GroupManager;
+  private config: Config;
+  private logger: Logger;
+
   constructor(
-    private jw: JustworksReadClient,
-    private gws: GoogleWorkspaceClient,
-    private emailGenerator: EmailGenerator,
-    private groupManager: GroupManager,
-    private config: Config,
-    private logger: Logger,
-  ) {}
+    jw: JustworksReadClient,
+    gws: GoogleWorkspaceClient,
+    emailGenerator: EmailGenerator,
+    groupManager: GroupManager,
+    config: Config,
+    logger: Logger,
+  ) {
+    this.jw = jw;
+    this.gws = gws;
+    this.emailGenerator = emailGenerator;
+    this.groupManager = groupManager;
+    this.config = config;
+    this.logger = logger;
+  }
 
   /** Full sync: called by scheduler. */
   async fullSync(): Promise<SyncResult> {

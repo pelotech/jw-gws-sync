@@ -21,7 +21,7 @@ import { WebappSessionStore } from "./src/webapp/store.ts";
 import { createWebhookHandler } from "./src/webhooks/handler.ts";
 
 function main(): void {
-  const buildVersion = Deno.env.get("BUILD_VERSION") ?? "dev";
+  const buildVersion = process.env.BUILD_VERSION ?? "dev";
   logger.info("Starting jw-gws-sync", { buildVersion });
 
   const config = loadConfig();
@@ -148,12 +148,12 @@ function main(): void {
     logger.info("Server stopped");
   };
 
-  Deno.addSignalListener("SIGTERM", () => {
+  process.on("SIGTERM", () => {
     shutdown().catch((err) =>
       logger.error("Shutdown error", { error: String(err) }),
     );
   });
-  Deno.addSignalListener("SIGINT", () => {
+  process.on("SIGINT", () => {
     shutdown().catch((err) =>
       logger.error("Shutdown error", { error: String(err) }),
     );

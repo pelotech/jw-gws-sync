@@ -12,11 +12,15 @@ export type Logger = {
 export class EmailGenerator {
   private batchCache: Set<string> = new Set();
 
-  constructor(
-    private domain: string,
-    private gws: GoogleWorkspaceClient,
-    private logger: Logger,
-  ) {}
+  private domain: string;
+  private gws: GoogleWorkspaceClient;
+  private logger: Logger;
+
+  constructor(domain: string, gws: GoogleWorkspaceClient, logger: Logger) {
+    this.domain = domain;
+    this.gws = gws;
+    this.logger = logger;
+  }
 
   /** Reset cache between sync runs. */
   resetBatchCache(): void {

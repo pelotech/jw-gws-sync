@@ -70,14 +70,24 @@ function pemToDer(pem: string): ArrayBuffer {
 export class GoogleWorkspaceClient {
   private cachedToken: CachedToken | null = null;
 
+  private config: Config;
+  private logger: {
+    info: (msg: string, data?: Record<string, unknown>) => void;
+    warn: (msg: string, data?: Record<string, unknown>) => void;
+    error: (msg: string, data?: Record<string, unknown>) => void;
+  };
+
   constructor(
-    private config: Config,
-    private logger: {
+    config: Config,
+    logger: {
       info: (msg: string, data?: Record<string, unknown>) => void;
       warn: (msg: string, data?: Record<string, unknown>) => void;
       error: (msg: string, data?: Record<string, unknown>) => void;
     },
-  ) {}
+  ) {
+    this.config = config;
+    this.logger = logger;
+  }
 
   /**
    * Ensure we have a valid Google access token via JWT assertion flow.

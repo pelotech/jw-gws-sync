@@ -119,7 +119,7 @@ const ENV_MAP: Record<keyof z.input<typeof configSchema>, string> = {
 export function loadConfig(): Config {
   const raw: Record<string, string | undefined> = {};
   for (const [key, envName] of Object.entries(ENV_MAP)) {
-    const value = Deno.env.get(envName);
+    const value = process.env[envName];
     if (value !== undefined && value !== "") {
       raw[key] = value;
     }

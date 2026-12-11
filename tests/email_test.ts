@@ -1,4 +1,5 @@
-import { assertEquals } from "@std/assert";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import { EmailGenerator } from "../src/email.ts";
 import type { GoogleUser } from "../src/types/google.ts";
 import type { JustworksMember } from "../src/types/justworks.ts";
@@ -55,36 +56,39 @@ const noopLogger = {
 
 // --- normalize() tests ---
 
-Deno.test("normalize: strips diacritics", () => {
-  assertEquals(EmailGenerator.normalize("José"), "jose");
-  assertEquals(EmailGenerator.normalize("François"), "francois");
-  assertEquals(EmailGenerator.normalize("Ñoño"), "nono");
+test("normalize: strips diacritics", () => {
+  assert.deepStrictEqual(EmailGenerator.normalize("José"), "jose");
+  assert.deepStrictEqual(EmailGenerator.normalize("François"), "francois");
+  assert.deepStrictEqual(EmailGenerator.normalize("Ñoño"), "nono");
 });
 
-Deno.test("normalize: replaces spaces and hyphens with dots", () => {
-  assertEquals(EmailGenerator.normalize("Mary Jane"), "mary.jane");
-  assertEquals(EmailGenerator.normalize("O'Brien-Smith"), "obrien.smith");
-  assertEquals(EmailGenerator.normalize("Anna-Marie"), "anna.marie");
+test("normalize: replaces spaces and hyphens with dots", () => {
+  assert.deepStrictEqual(EmailGenerator.normalize("Mary Jane"), "mary.jane");
+  assert.deepStrictEqual(
+    EmailGenerator.normalize("O'Brien-Smith"),
+    "obrien.smith",
+  );
+  assert.deepStrictEqual(EmailGenerator.normalize("Anna-Marie"), "anna.marie");
 });
 
-Deno.test("normalize: removes special characters", () => {
-  assertEquals(EmailGenerator.normalize("John (Jr.)"), "john.jr");
-  assertEquals(EmailGenerator.normalize("Test!!!"), "test");
+test("normalize: removes special characters", () => {
+  assert.deepStrictEqual(EmailGenerator.normalize("John (Jr.)"), "john.jr");
+  assert.deepStrictEqual(EmailGenerator.normalize("Test!!!"), "test");
 });
 
-Deno.test("normalize: handles uppercase", () => {
-  assertEquals(EmailGenerator.normalize("JOHN"), "john");
-  assertEquals(EmailGenerator.normalize("McFly"), "mcfly");
+test("normalize: handles uppercase", () => {
+  assert.deepStrictEqual(EmailGenerator.normalize("JOHN"), "john");
+  assert.deepStrictEqual(EmailGenerator.normalize("McFly"), "mcfly");
 });
 
-Deno.test("normalize: handles empty and whitespace", () => {
-  assertEquals(EmailGenerator.normalize(""), "");
-  assertEquals(EmailGenerator.normalize("  "), "");
+test("normalize: handles empty and whitespace", () => {
+  assert.deepStrictEqual(EmailGenerator.normalize(""), "");
+  assert.deepStrictEqual(EmailGenerator.normalize("  "), "");
 });
 
 // --- resolveEmail() tests ---
 
-Deno.test("resolveEmail: uses work email when matching domain", async () => {
+test("resolveEmail: uses work email when matching domain", async () => {
   const gws = makeStubGws();
   const gen = new EmailGenerator("example.com", gws as never, noopLogger);
 
@@ -96,10 +100,10 @@ Deno.test("resolveEmail: uses work email when matching domain", async () => {
   });
 
   const email = await gen.resolveEmail(member);
-  assertEquals(email, "john.doe@example.com");
+  assert.deepStrictEqual(email, "john.doe@example.com");
 });
 
-Deno.test("resolveEmail: ignores work email on different domain", async () => {
+test("resolveEmail: ignores work email on different domain", async () => {
   const gws = makeStubGws();
   const gen = new EmailGenerator("example.com", gws as never, noopLogger);
 
@@ -108,10 +112,10 @@ Deno.test("resolveEmail: ignores work email on different domain", async () => {
   });
 
   const email = await gen.resolveEmail(member);
-  assertEquals(email, "john.doe@example.com");
+  assert.deepStrictEqual(email, "john.doe@example.com");
 });
 
-Deno.test("resolveEmail: generates from name when no work email", async () => {
+test("resolveEmail: generates from name when no work email", async () => {
   const gws = makeStubGws();
   const gen = new EmailGenerator("example.com", gws as never, noopLogger);
 
@@ -122,20 +126,20 @@ Deno.test("resolveEmail: generates from name when no work email", async () => {
   });
 
   const email = await gen.resolveEmail(member);
-  assertEquals(email, "jane.smith@example.com");
+  assert.deepStrictEqual(email, "jane.smith@example.com");
 });
 
-Deno.test("resolveEmail: conflict resolution appends numbers", async () => {
+test("resolveEmail: conflict resolution appends numbers", async () => {
   const gws = makeStubGws(["john.doe@example.com"]);
   const gen = new EmailGenerator("example.com", gws as never, noopLogger);
 
   const member = makeMember({ id: "jw-002" });
 
   const email = await gen.resolveEmail(member);
-  assertEquals(email, "john.doe2@example.com");
+  assert.deepStrictEqual(email, "john.doe2@example.com");
 });
 
-Deno.test("resolveEmail: conflict resolution tries middle initial first", async () => {
+test("resolveEmail: conflict resolution tries middle initial first", async () => {
   const gws = makeStubGws(["john.doe@example.com"]);
   const gen = new EmailGenerator("example.com", gws as never, noopLogger);
 
@@ -145,10 +149,10 @@ Deno.test("resolveEmail: conflict resolution tries middle initial first", async 
   });
 
   const email = await gen.resolveEmail(member);
-  assertEquals(email, "john.m.doe@example.com");
+  assert.deepStrictEqual(email, "john.m.doe@example.com");
 });
 
-Deno.test("resolveEmail: batch cache prevents duplicates within same batch", async () => {
+test("resolveEmail: batch cache prevents duplicates within same batch", async () => {
   const gws = makeStubGws();
   const gen = new EmailGenerator("example.com", gws as never, noopLogger);
 
@@ -158,11 +162,11 @@ Deno.test("resolveEmail: batch cache prevents duplicates within same batch", asy
   const email1 = await gen.resolveEmail(member1);
   const email2 = await gen.resolveEmail(member2);
 
-  assertEquals(email1, "john.doe@example.com");
-  assertEquals(email2, "john.doe2@example.com");
+  assert.deepStrictEqual(email1, "john.doe@example.com");
+  assert.deepStrictEqual(email2, "john.doe2@example.com");
 });
 
-Deno.test("resolveEmail: resetBatchCache clears the cache", async () => {
+test("resolveEmail: resetBatchCache clears the cache", async () => {
   const gws = makeStubGws();
   const gen = new EmailGenerator("example.com", gws as never, noopLogger);
 
@@ -174,5 +178,5 @@ Deno.test("resolveEmail: resetBatchCache clears the cache", async () => {
   // Same name should now resolve to the same email since cache is cleared
   const member2 = makeMember({ id: "jw-002" });
   const email2 = await gen.resolveEmail(member2);
-  assertEquals(email2, "john.doe@example.com");
+  assert.deepStrictEqual(email2, "john.doe@example.com");
 });

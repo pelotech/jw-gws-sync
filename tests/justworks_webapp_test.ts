@@ -1,6 +1,7 @@
 /** Unit tests for the webapp-mode Justworks client. */
 
-import { assertEquals, assertRejects } from "@std/assert";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import {
   JustworksBotCheckError,
   JustworksSessionExpiredError,
@@ -44,7 +45,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-Deno.test("getMember: hits /data/members/:id/admin-details with the right auth headers", async () => {
+test("getMember: hits /data/members/:id/admin-details with the right auth headers", async () => {
   let capturedUrl = "";
   let capturedHeaders: Record<string, string> = {};
   const fakeFetch: typeof fetch = (input, init) => {
@@ -67,16 +68,19 @@ Deno.test("getMember: hits /data/members/:id/admin-details with the right auth h
 
   await client.getMember("member_01abc");
 
-  assertEquals(
+  assert.deepStrictEqual(
     capturedUrl,
     "https://api.payroll.justworks.com/data/members/member_01abc/admin-details",
   );
-  assertEquals(capturedHeaders.Cookie, "sess=abc; csrf=def");
-  assertEquals(capturedHeaders["X-CSRF-Token"], "csrf-token-value");
-  assertEquals(capturedHeaders["X-Active-Company-Id"], "company_01xyz");
+  assert.deepStrictEqual(capturedHeaders.Cookie, "sess=abc; csrf=def");
+  assert.deepStrictEqual(capturedHeaders["X-CSRF-Token"], "csrf-token-value");
+  assert.deepStrictEqual(
+    capturedHeaders["X-Active-Company-Id"],
+    "company_01xyz",
+  );
 });
 
-Deno.test("getMember: maps admin-details payload to JustworksMember shape", async () => {
+test("getMember: maps admin-details payload to JustworksMember shape", async () => {
   const fakeFetch: typeof fetch = () =>
     Promise.resolve(jsonResponse(stubAdminDetails()));
 
@@ -90,31 +94,31 @@ Deno.test("getMember: maps admin-details payload to JustworksMember shape", asyn
 
   const member = await client.getMember("member_01abc");
 
-  assertEquals(member.id, "member_01abc");
-  assertEquals(member.given_name, "Example");
-  assertEquals(member.family_name, "Employee");
-  assertEquals(member.job_title, "Sr. SWE I");
-  assertEquals(member.department?.id, "dept_eng");
-  assertEquals(member.department?.name, "Engineering");
-  assertEquals(member.manager?.id, "member_01mgr");
-  assertEquals(member.office, "Seattle, WA");
-  assertEquals(member.employment_start_date, "2026-02-02");
-  assertEquals(member.employment_status, "ACTIVE");
-  assertEquals(
+  assert.deepStrictEqual(member.id, "member_01abc");
+  assert.deepStrictEqual(member.given_name, "Example");
+  assert.deepStrictEqual(member.family_name, "Employee");
+  assert.deepStrictEqual(member.job_title, "Sr. SWE I");
+  assert.deepStrictEqual(member.department?.id, "dept_eng");
+  assert.deepStrictEqual(member.department?.name, "Engineering");
+  assert.deepStrictEqual(member.manager?.id, "member_01mgr");
+  assert.deepStrictEqual(member.office, "Seattle, WA");
+  assert.deepStrictEqual(member.employment_start_date, "2026-02-02");
+  assert.deepStrictEqual(member.employment_status, "ACTIVE");
+  assert.deepStrictEqual(
     member.emails.find((e) => e.type === "WORK")?.address,
     "example.employee@example.com",
   );
-  assertEquals(
+  assert.deepStrictEqual(
     member.emails.find((e) => e.type === "PERSONAL")?.address,
     "example.employee.personal@example.com",
   );
-  assertEquals(
+  assert.deepStrictEqual(
     member.phones.find((p) => p.type === "MOBILE")?.number,
     "5555555555",
   );
 });
 
-Deno.test("getMember: terminated member maps to TERMINATED status", async () => {
+test("getMember: terminated member maps to TERMINATED status", async () => {
   const fakeFetch: typeof fetch = () =>
     Promise.resolve(
       jsonResponse(
@@ -134,10 +138,10 @@ Deno.test("getMember: terminated member maps to TERMINATED status", async () => 
   });
 
   const member = await client.getMember("member_01abc");
-  assertEquals(member.employment_status, "TERMINATED");
+  assert.deepStrictEqual(member.employment_status, "TERMINATED");
 });
 
-Deno.test("getMember: 401 throws JustworksSessionExpiredError", async () => {
+test("getMember: 401 throws JustworksSessionExpiredError", async () => {
   const fakeFetch: typeof fetch = () =>
     Promise.resolve(new Response("Unauthorized", { status: 401 }));
 
@@ -149,13 +153,13 @@ Deno.test("getMember: 401 throws JustworksSessionExpiredError", async () => {
     fetcher: fakeFetch,
   });
 
-  await assertRejects(
+  await assert.rejects(
     () => client.getMember("member_01abc"),
     JustworksSessionExpiredError,
   );
 });
 
-Deno.test("getMember: HTML response throws JustworksBotCheckError (no retry)", async () => {
+test("getMember: HTML response throws JustworksBotCheckError (no retry)", async () => {
   let calls = 0;
   const fakeFetch: typeof fetch = () => {
     calls++;
@@ -175,14 +179,14 @@ Deno.test("getMember: HTML response throws JustworksBotCheckError (no retry)", a
     fetcher: fakeFetch,
   });
 
-  await assertRejects(
+  await assert.rejects(
     () => client.getMember("member_01abc"),
     JustworksBotCheckError,
   );
-  assertEquals(calls, 1);
+  assert.deepStrictEqual(calls, 1);
 });
 
-Deno.test("getMember: retries 429 honoring Retry-After, then succeeds", async () => {
+test("getMember: retries 429 honoring Retry-After, then succeeds", async () => {
   let calls = 0;
   const fakeFetch: typeof fetch = () => {
     calls++;
@@ -207,11 +211,11 @@ Deno.test("getMember: retries 429 honoring Retry-After, then succeeds", async ()
   });
 
   const member = await client.getMember("member_01abc");
-  assertEquals(member.id, "member_01abc");
-  assertEquals(calls, 2);
+  assert.deepStrictEqual(member.id, "member_01abc");
+  assert.deepStrictEqual(calls, 2);
 });
 
-Deno.test("getMember: retries 5xx with backoff, then succeeds", async () => {
+test("getMember: retries 5xx with backoff, then succeeds", async () => {
   let calls = 0;
   const fakeFetch: typeof fetch = () => {
     calls++;
@@ -231,10 +235,10 @@ Deno.test("getMember: retries 5xx with backoff, then succeeds", async () => {
   });
 
   await client.getMember("member_01abc");
-  assertEquals(calls, 3);
+  assert.deepStrictEqual(calls, 3);
 });
 
-Deno.test("client: sessionProvider is resolved fresh on every request", async () => {
+test("client: sessionProvider is resolved fresh on every request", async () => {
   const sessions = [
     { cookie: "c1", csrfToken: "t1", companyId: "co" },
     { cookie: "c2", csrfToken: "t2", companyId: "co" },
@@ -256,13 +260,13 @@ Deno.test("client: sessionProvider is resolved fresh on every request", async ()
   await client.getMember("m1");
   await client.getMember("m2");
 
-  assertEquals(capturedHeaders[0].Cookie, "c1");
-  assertEquals(capturedHeaders[0]["X-CSRF-Token"], "t1");
-  assertEquals(capturedHeaders[1].Cookie, "c2");
-  assertEquals(capturedHeaders[1]["X-CSRF-Token"], "t2");
+  assert.deepStrictEqual(capturedHeaders[0].Cookie, "c1");
+  assert.deepStrictEqual(capturedHeaders[0]["X-CSRF-Token"], "t1");
+  assert.deepStrictEqual(capturedHeaders[1].Cookie, "c2");
+  assert.deepStrictEqual(capturedHeaders[1]["X-CSRF-Token"], "t2");
 });
 
-Deno.test("client: throws when sessionProvider returns null (no session)", async () => {
+test("client: throws when sessionProvider returns null (no session)", async () => {
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve(null),
@@ -272,14 +276,14 @@ Deno.test("client: throws when sessionProvider returns null (no session)", async
     },
   });
 
-  await assertRejects(
+  await assert.rejects(
     () => client.getMember("m1"),
     JustworksSessionExpiredError,
     "No webapp session",
   );
 });
 
-Deno.test("listActiveMembers: two-phase fetch (list + per-member admin-details)", async () => {
+test("listActiveMembers: two-phase fetch (list + per-member admin-details)", async () => {
   const capturedUrls: string[] = [];
   const fakeFetch: typeof fetch = (input) => {
     const url = String(input);
@@ -314,11 +318,11 @@ Deno.test("listActiveMembers: two-phase fetch (list + per-member admin-details)"
 
   const members = await client.listActiveMembers();
 
-  assertEquals(members.length, 2);
-  assertEquals(members.map((m) => m.id).sort(), ["m1", "m2"]);
-  assertEquals(
+  assert.deepStrictEqual(members.length, 2);
+  assert.deepStrictEqual(members.map((m) => m.id).sort(), ["m1", "m2"]);
+  assert.deepStrictEqual(
     capturedUrls[0],
     "https://api.payroll.justworks.com/data/manage-people",
   );
-  assertEquals(capturedUrls.length, 3); // 1 list + 2 detail fetches
+  assert.deepStrictEqual(capturedUrls.length, 3); // 1 list + 2 detail fetches
 });

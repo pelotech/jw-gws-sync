@@ -1,4 +1,5 @@
-import { assertEquals } from "@std/assert";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import type { Config } from "../src/config.ts";
 import type { SyncOrchestrator } from "../src/sync.ts";
 import { createWebhookHandler } from "../src/webhooks/handler.ts";
@@ -20,7 +21,11 @@ async function computeHmac(
     false,
     ["sign"],
   );
-  const sig = await crypto.subtle.sign("HMAC", key, payload as BufferSource);
+  const sig = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    payload as Uint8Array<ArrayBuffer>,
+  );
   return Array.from(new Uint8Array(sig))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
@@ -67,16 +72,16 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
 
 // --- verifyWebhookSignature tests ---
 
-Deno.test("verifyWebhookSignature: accepts valid signature", async () => {
+test("verifyWebhookSignature: accepts valid signature", async () => {
   const secret = "my-webhook-secret";
   const payload = encoder.encode('{"event":"test"}');
   const signature = await computeHmac(payload, secret);
 
   const result = await verifyWebhookSignature(payload, signature, secret);
-  assertEquals(result, true);
+  assert.deepStrictEqual(result, true);
 });
 
-Deno.test("verifyWebhookSignature: rejects wrong signature", async () => {
+test("verifyWebhookSignature: rejects wrong signature", async () => {
   const secret = "my-webhook-secret";
   const payload = encoder.encode('{"event":"test"}');
 
@@ -84,10 +89,10 @@ Deno.test("verifyWebhookSignature: rejects wrong signature", async () => {
   const wrongSignature = await computeHmac(payload, "wrong-secret");
 
   const result = await verifyWebhookSignature(payload, wrongSignature, secret);
-  assertEquals(result, false);
+  assert.deepStrictEqual(result, false);
 });
 
-Deno.test("verifyWebhookSignature: rejects tampered payload", async () => {
+test("verifyWebhookSignature: rejects tampered payload", async () => {
   const secret = "my-webhook-secret";
   const originalPayload = encoder.encode('{"event":"test"}');
   const signature = await computeHmac(originalPayload, secret);
@@ -100,28 +105,28 @@ Deno.test("verifyWebhookSignature: rejects tampered payload", async () => {
     signature,
     secret,
   );
-  assertEquals(result, false);
+  assert.deepStrictEqual(result, false);
 });
 
-Deno.test("verifyWebhookSignature: rejects malformed hex signature", async () => {
+test("verifyWebhookSignature: rejects malformed hex signature", async () => {
   const secret = "my-webhook-secret";
   const payload = encoder.encode('{"event":"test"}');
 
   const result = await verifyWebhookSignature(payload, "not-valid-hex", secret);
-  assertEquals(result, false);
+  assert.deepStrictEqual(result, false);
 });
 
-Deno.test("verifyWebhookSignature: rejects empty signature", async () => {
+test("verifyWebhookSignature: rejects empty signature", async () => {
   const secret = "my-webhook-secret";
   const payload = encoder.encode('{"event":"test"}');
 
   const result = await verifyWebhookSignature(payload, "", secret);
-  assertEquals(result, false);
+  assert.deepStrictEqual(result, false);
 });
 
 // --- Webhook handler idempotency tests ---
 
-Deno.test("webhook handler: deduplicates identical events", async () => {
+test("webhook handler: deduplicates identical events", async () => {
   let syncCallCount = 0;
 
   const stubOrchestrator = {
@@ -154,9 +159,9 @@ Deno.test("webhook handler: deduplicates identical events", async () => {
     headers: { "x-justworks-signature": signature },
   });
   const resp1 = await handler(req1);
-  assertEquals(resp1?.status, 200);
-  const body1 = await resp1!.json();
-  assertEquals(body1.status, "accepted");
+  assert.deepStrictEqual(resp1?.status, 200);
+  const body1 = (await resp1!.json()) as Record<string, unknown>;
+  assert.deepStrictEqual(body1.status, "accepted");
 
   // Allow fire-and-forget to start
   await new Promise((r) => setTimeout(r, 50));
@@ -168,18 +173,18 @@ Deno.test("webhook handler: deduplicates identical events", async () => {
     headers: { "x-justworks-signature": signature },
   });
   const resp2 = await handler(req2);
-  assertEquals(resp2?.status, 200);
-  const body2 = await resp2!.json();
-  assertEquals(body2.status, "duplicate");
+  assert.deepStrictEqual(resp2?.status, 200);
+  const body2 = (await resp2!.json()) as Record<string, unknown>;
+  assert.deepStrictEqual(body2.status, "duplicate");
 
   // Wait for async processing
   await new Promise((r) => setTimeout(r, 100));
 
   // syncMember should have been called only once
-  assertEquals(syncCallCount, 1);
+  assert.deepStrictEqual(syncCallCount, 1);
 });
 
-Deno.test("webhook handler: returns null for non-matching routes", async () => {
+test("webhook handler: returns null for non-matching routes", async () => {
   const stubOrchestrator = {
     syncMember: () =>
       Promise.resolve({ type: "NO_CHANGE" as const, email: "" }),
@@ -193,7 +198,7 @@ Deno.test("webhook handler: returns null for non-matching routes", async () => {
     method: "GET",
   });
   const resp1 = await handler(req1);
-  assertEquals(resp1, null);
+  assert.deepStrictEqual(resp1, null);
 
   // Wrong path
   const req2 = new Request("http://localhost/other", {
@@ -201,10 +206,10 @@ Deno.test("webhook handler: returns null for non-matching routes", async () => {
     body: "{}",
   });
   const resp2 = await handler(req2);
-  assertEquals(resp2, null);
+  assert.deepStrictEqual(resp2, null);
 });
 
-Deno.test("webhook handler: returns 401 for missing signature", async () => {
+test("webhook handler: returns 401 for missing signature", async () => {
   const stubOrchestrator = {
     syncMember: () =>
       Promise.resolve({ type: "NO_CHANGE" as const, email: "" }),
@@ -218,10 +223,10 @@ Deno.test("webhook handler: returns 401 for missing signature", async () => {
     body: "{}",
   });
   const resp = await handler(req);
-  assertEquals(resp?.status, 401);
+  assert.deepStrictEqual(resp?.status, 401);
 });
 
-Deno.test("webhook handler: returns 401 for invalid signature", async () => {
+test("webhook handler: returns 401 for invalid signature", async () => {
   const stubOrchestrator = {
     syncMember: () =>
       Promise.resolve({ type: "NO_CHANGE" as const, email: "" }),
@@ -239,5 +244,5 @@ Deno.test("webhook handler: returns 401 for invalid signature", async () => {
     },
   });
   const resp = await handler(req);
-  assertEquals(resp?.status, 401);
+  assert.deepStrictEqual(resp?.status, 401);
 });

@@ -1,6 +1,7 @@
 /** Config loading tests — especially the JW_CLIENT_MODE discriminated requirements. */
 
-import { assertEquals, assertThrows } from "@std/assert";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import { loadConfig } from "../src/config.ts";
 
 /** Base env that satisfies everything except JW-mode-specific vars. */
@@ -29,22 +30,22 @@ function withEnv(env: Record<string, string>, fn: () => void): void {
     "JW_WEB_COMPANY_ID",
   ]);
   const saved: Record<string, string | undefined> = {};
-  for (const k of allKeys) saved[k] = Deno.env.get(k);
+  for (const k of allKeys) saved[k] = process.env[k];
   try {
-    for (const k of allKeys) Deno.env.delete(k);
+    for (const k of allKeys) delete process.env[k];
     for (const [k, v] of Object.entries({ ...baseEnv, ...env })) {
-      Deno.env.set(k, v);
+      process.env[k] = v;
     }
     fn();
   } finally {
     for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) Deno.env.delete(k);
-      else Deno.env.set(k, v);
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
     }
   }
 }
 
-Deno.test("partner mode (default) requires OAuth credentials", () => {
+test("partner mode (default) requires OAuth credentials", () => {
   withEnv(
     {
       JW_CLIENT_ID: "cid",
@@ -53,19 +54,19 @@ Deno.test("partner mode (default) requires OAuth credentials", () => {
     },
     () => {
       const config = loadConfig();
-      assertEquals(config.jwClientMode, "partner");
-      assertEquals(config.jwClientId, "cid");
+      assert.deepStrictEqual(config.jwClientMode, "partner");
+      assert.deepStrictEqual(config.jwClientId, "cid");
     },
   );
 });
 
-Deno.test("partner mode fails when JW_CLIENT_ID missing", () => {
+test("partner mode fails when JW_CLIENT_ID missing", () => {
   withEnv({ JW_CLIENT_MODE: "partner" }, () => {
-    assertThrows(() => loadConfig(), Error, "JW_CLIENT_ID");
+    assert.throws(() => loadConfig(), { message: /JW_CLIENT_ID/ });
   });
 });
 
-Deno.test("webapp mode requires only JW_WEB_BASE_URL; session vars are optional seeds", () => {
+test("webapp mode requires only JW_WEB_BASE_URL; session vars are optional seeds", () => {
   withEnv(
     {
       JW_CLIENT_MODE: "webapp",
@@ -74,16 +75,19 @@ Deno.test("webapp mode requires only JW_WEB_BASE_URL; session vars are optional 
     },
     () => {
       const config = loadConfig();
-      assertEquals(config.jwClientMode, "webapp");
-      assertEquals(config.jwWebBaseUrl, "https://api.payroll.justworks.com");
-      assertEquals(config.jwWebCookie, "");
-      assertEquals(config.jwWebCsrfToken, "");
-      assertEquals(config.jwWebCompanyId, "");
+      assert.deepStrictEqual(config.jwClientMode, "webapp");
+      assert.deepStrictEqual(
+        config.jwWebBaseUrl,
+        "https://api.payroll.justworks.com",
+      );
+      assert.deepStrictEqual(config.jwWebCookie, "");
+      assert.deepStrictEqual(config.jwWebCsrfToken, "");
+      assert.deepStrictEqual(config.jwWebCompanyId, "");
     },
   );
 });
 
-Deno.test("webapp mode accepts env bootstrap seeds when provided", () => {
+test("webapp mode accepts env bootstrap seeds when provided", () => {
   withEnv(
     {
       JW_CLIENT_MODE: "webapp",
@@ -94,21 +98,21 @@ Deno.test("webapp mode accepts env bootstrap seeds when provided", () => {
     },
     () => {
       const config = loadConfig();
-      assertEquals(config.jwWebCookie, "sess=abc");
-      assertEquals(config.jwWebCsrfToken, "csrf");
-      assertEquals(config.jwWebCompanyId, "company_01xyz");
+      assert.deepStrictEqual(config.jwWebCookie, "sess=abc");
+      assert.deepStrictEqual(config.jwWebCsrfToken, "csrf");
+      assert.deepStrictEqual(config.jwWebCompanyId, "company_01xyz");
     },
   );
 });
 
-Deno.test("webapp mode fails when JW_WEB_BASE_URL is missing", () => {
+test("webapp mode fails when JW_WEB_BASE_URL is missing", () => {
   withEnv(
     {
       JW_CLIENT_MODE: "webapp",
       // No JW_WEB_BASE_URL
     },
     () => {
-      assertThrows(() => loadConfig(), Error, "JW_WEB_BASE_URL");
+      assert.throws(() => loadConfig(), { message: /JW_WEB_BASE_URL/ });
     },
   );
 });

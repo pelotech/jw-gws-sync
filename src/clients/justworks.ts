@@ -13,15 +13,27 @@ const MAX_RETRIES = 3;
 const INITIAL_BACKOFF_MS = 1000;
 
 export class JustworksPartnerClient implements JustworksReadClient {
+  private config: Config;
+  private tokenStore: TokenStore;
+  private logger: {
+    info: (msg: string, data?: Record<string, unknown>) => void;
+    warn: (msg: string, data?: Record<string, unknown>) => void;
+    error: (msg: string, data?: Record<string, unknown>) => void;
+  };
+
   constructor(
-    private config: Config,
-    private tokenStore: TokenStore,
-    private logger: {
+    config: Config,
+    tokenStore: TokenStore,
+    logger: {
       info: (msg: string, data?: Record<string, unknown>) => void;
       warn: (msg: string, data?: Record<string, unknown>) => void;
       error: (msg: string, data?: Record<string, unknown>) => void;
     },
-  ) {}
+  ) {
+    this.config = config;
+    this.tokenStore = tokenStore;
+    this.logger = logger;
+  }
 
   /** Ensure we have a valid access token. Refreshes if expired. */
   private async ensureToken(): Promise<string> {
