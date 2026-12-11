@@ -35,12 +35,20 @@ export function toCanonical(
   email: string,
   defaultOrgUnit: string,
 ): CanonicalMember {
+  const personal = member.emails
+    .find((e) => e.type === "PERSONAL")
+    ?.address.trim();
+  const domain = email.slice(email.lastIndexOf("@")).toLowerCase();
   return {
     justworksId: member.id,
     givenName: member.preferred_name?.trim() || member.given_name,
     familyName: member.family_name,
     primaryEmail: email,
     workPhone: member.phones.find((p) => p.type === "WORK")?.number,
+    // An address on the account's own domain can't recover it.
+    recoveryEmail: personal?.toLowerCase().endsWith(domain)
+      ? undefined
+      : personal || undefined,
     jobTitle: member.job_title,
     department: member.department?.name,
     orgUnitPath: defaultOrgUnit,
@@ -71,6 +79,12 @@ export function computeFieldDiff(
     changes.department = member.department;
   }
   if (member.workPhone !== phone?.value) changes.workPhone = member.workPhone;
+  if (
+    member.recoveryEmail?.toLowerCase() !==
+    (googleUser.recoveryEmail || undefined)?.toLowerCase()
+  ) {
+    changes.recoveryEmail = member.recoveryEmail;
+  }
   if (member.orgUnitPath !== googleUser.orgUnitPath) {
     changes.orgUnitPath = member.orgUnitPath;
   }

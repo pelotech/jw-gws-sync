@@ -533,3 +533,91 @@ test("groups: one failed add doesn't stop the department's other changes", async
   ]);
   assert.deepEqual(result.errors, []);
 });
+
+test("recovery email: a new user gets the Justworks personal email", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        emails: [{ type: "PERSONAL", address: "ann@home.example" }],
+      }),
+    ],
+    users: [],
+  });
+  await sync.fullSync();
+  const recovery = calls
+    .filter((c) => c.method === "createUser")
+    .map((c) => (c.args[0] as { recoveryEmail?: string }).recoveryEmail);
+  assert.deepEqual(recovery, ["ann@home.example"]);
+});
+
+test("recovery email: a changed personal email is updated, a removed one cleared", async () => {
+  const changed = setup({
+    members: [
+      jwMember("a", {
+        emails: [{ type: "PERSONAL", address: "ann@new.example" }],
+      }),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        recoveryEmail: "ann@old.example",
+      }),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await changed.sync.fullSync();
+  assert.deepEqual(changed.calls, [
+    {
+      method: "updateUser",
+      args: ["ann.a@example.com", { recoveryEmail: "ann@new.example" }],
+    },
+  ]);
+
+  const removed = setup({
+    members: [jwMember("a")],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        recoveryEmail: "ann@old.example",
+      }),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await removed.sync.fullSync();
+  assert.deepEqual(removed.calls, [
+    {
+      method: "updateUser",
+      args: ["ann.a@example.com", { recoveryEmail: "" }],
+    },
+  ]);
+});
+
+test("recovery email: a case-only difference is not a change", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        emails: [{ type: "PERSONAL", address: "Ann@Home.example" }],
+      }),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        recoveryEmail: "ann@home.example",
+      }),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await sync.fullSync();
+  assert.deepEqual(calls, []);
+});
+
+test("recovery email: an address on the company domain is not used", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        emails: [{ type: "PERSONAL", address: "ann.a@example.com" }],
+      }),
+    ],
+    users: [googleUser("ann.a@example.com", "a")],
+    groups: { [ENG_GROUP]: ["ann.a@example.com"] },
+  });
+  await sync.fullSync();
+  assert.deepEqual(calls, []);
+});

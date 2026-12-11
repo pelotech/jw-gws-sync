@@ -50,6 +50,7 @@ function googleFields(m: CanonicalMember, existing?: GoogleUser) {
       ...(m.workPhone ? [{ value: m.workPhone, type: "work" }] : []),
     ],
     orgUnitPath: m.orgUnitPath,
+    recoveryEmail: m.recoveryEmail,
     externalIds: [
       ...(existing?.externalIds?.filter(
         (e) => e.type !== "custom" || e.customType !== "justworks_id",
@@ -263,6 +264,8 @@ export class SyncOrchestrator {
             organizations: f.organizations,
           }),
           ...(has("workPhone") && { phones: f.phones }),
+          // Google clears the field on an empty string; undefined would be dropped.
+          ...(has("recoveryEmail") && { recoveryEmail: f.recoveryEmail ?? "" }),
           ...(has("orgUnitPath") && { orgUnitPath: f.orgUnitPath }),
           ...(has("externalId") && { externalIds: f.externalIds }),
           ...(has("suspended") && { suspended: false }),
