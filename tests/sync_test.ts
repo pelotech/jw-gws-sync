@@ -26,7 +26,6 @@ const baseConfig = loadConfig({
   GOOGLE_CUSTOMER_ID: "C123",
   EMAIL_DOMAIN: "example.com",
   DRY_RUN: "false",
-  RATE_LIMIT_DELAY_MS: "0",
 });
 
 function jwMember(

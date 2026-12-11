@@ -51,7 +51,6 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
       GOOGLE_CUSTOMER_ID: "C123",
       EMAIL_DOMAIN: "test.com",
       DRY_RUN: "false",
-      RATE_LIMIT_DELAY_MS: "0",
     }),
     ...overrides,
   };

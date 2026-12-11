@@ -104,9 +104,6 @@ export class GoogleWorkspaceClient {
       );
     }
     const token = await this.ensureToken();
-    if (this.config.rateLimitDelayMs > 0) {
-      await new Promise((r) => setTimeout(r, this.config.rateLimitDelayMs));
-    }
     const response = await fetchWithRetry(
       `${ADMIN_BASE}${path}`,
       {

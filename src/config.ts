@@ -121,12 +121,6 @@ const shape = z.object({
     .describe(
       "Circuit breaker: more planned suspensions than this aborts the sync",
     ),
-  rateLimitDelayMs: z.coerce
-    .number()
-    .int()
-    .nonnegative()
-    .default(100)
-    .describe("Delay between Google API calls"),
   syncDepartments: z
     .string()
     .default("*")

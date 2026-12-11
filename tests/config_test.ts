@@ -151,7 +151,6 @@ test("defaults, coercion and boolean transforms", () => {
       assert.equal(cfg.syncIncludeNoDepartment, false);
       assert.equal(cfg.port, 8080);
       assert.equal(cfg.maxDeletesPerSync, 10);
-      assert.equal(cfg.rateLimitDelayMs, 100);
       assert.equal(cfg.groupPrefix, "justworks");
       assert.equal(cfg.jwBaseUrl, "https://public-api.justworks.com/v1");
     },
@@ -201,7 +200,6 @@ test("env var names: every config key maps to its documented name", () => {
     "MAX_DELETES_PER_SYNC",
     "PORT",
     "PROTECTED_GROUP",
-    "RATE_LIMIT_DELAY_MS",
     "SYNC_DEPARTMENT",
     "SYNC_DEPARTMENTS",
     "SYNC_INCLUDE_NO_DEPARTMENT",
