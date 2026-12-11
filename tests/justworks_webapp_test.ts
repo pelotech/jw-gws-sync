@@ -60,6 +60,8 @@ test("getMember: hits /data/members/:id/admin-details with the right auth header
   t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
       Promise.resolve({
@@ -90,6 +92,8 @@ test("getMember: maps admin-details payload to JustworksMember shape", async (t)
   t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
@@ -132,6 +136,8 @@ test("getMember: terminated member maps to TERMINATED status", async (t) => {
   t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
@@ -148,6 +154,8 @@ test("getMember: 401 throws JustworksSessionExpiredError", async (t) => {
   t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
       Promise.resolve({ cookie: "stale", companyId: "co" }),
@@ -175,6 +183,8 @@ test("getMember: HTML response throws JustworksBotCheckError (no retry)", async 
   t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
@@ -205,6 +215,8 @@ test("getMember: retries 429 honoring Retry-After, then succeeds", async (t) => 
   t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
@@ -228,6 +240,8 @@ test("getMember: retries 5xx with backoff, then succeeds", async (t) => {
   t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
@@ -252,6 +266,8 @@ test("client: sessionProvider is resolved fresh on every request", async (t) => 
   t.mock.method(globalThis, "fetch", fakeFetch);
 
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve(sessions[callIndex++]),
     logger: silentLogger,
@@ -269,6 +285,8 @@ test("client: throws when sessionProvider returns null (no session)", async (t) 
     throw new Error("fetch should not be called");
   });
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve(null),
     logger: silentLogger,
@@ -283,7 +301,7 @@ test("client: throws when sessionProvider returns null (no session)", async (t) 
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 
-test("listCurrentMembers: reads the company directory and keeps only employees", async (t) => {
+test("listCurrentMembers: reads employees and contractors from the directory, never admins or leavers", async (t) => {
   const capturedUrls: string[] = [];
   const group = (...ids: string[]) => ({
     count: ids.length,
@@ -313,6 +331,8 @@ test("listCurrentMembers: reads the company directory and keeps only employees",
   });
 
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co/1" }),
     logger: silentLogger,
@@ -326,6 +346,9 @@ test("listCurrentMembers: reads the company directory and keeps only employees",
   assert.deepStrictEqual(capturedUrls.slice(1), [
     "https://api.payroll.justworks.com/data/members/m1/admin-details",
     "https://api.payroll.justworks.com/data/members/m2/admin-details",
+    // A contractor without a work-email note is looked up, then skipped.
+    "https://api.payroll.justworks.com/data/members/c1/admin-notes",
+    "https://api.payroll.justworks.com/data/members/c1/admin-details",
   ]);
 });
 
@@ -336,6 +359,8 @@ test("reads send the web app's Origin and Referer", async (t) => {
     return Promise.resolve(jsonResponse(stubAdminDetails()));
   });
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
@@ -359,6 +384,8 @@ test("saveCookie gets the merged cookie header when a response rotates cookies",
   t.mock.method(globalThis, "fetch", () => Promise.resolve(responses.shift()));
   const saved: string[] = [];
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
       Promise.resolve({ cookie: "a=1; jw_gsid_prod=old", companyId: "co" }),
@@ -380,6 +407,8 @@ function reauthClient(opts: {
   const statuses = [...opts.statuses];
   const fetchMock = { calls: 0 };
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider:
       opts.session ?? (() => Promise.resolve({ cookie: "c", companyId: "co" })),
@@ -483,6 +512,8 @@ test("a first directory read with no stored session signs in and uses the new co
     );
   });
   const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: async () => session,
     reauthenticate: async () => {

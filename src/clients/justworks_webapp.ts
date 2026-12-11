@@ -13,6 +13,7 @@
 import type { Logger } from "../logger.ts";
 import type { JustworksMember } from "../types/justworks.ts";
 import { mergeCookies } from "../webapp/cookies.ts";
+import { APP_HEADERS } from "../webapp/login.ts";
 import type { WebappSession } from "../webapp/store.ts";
 import { fetchWithRetry, httpError } from "./http.ts";
 import type { JustworksReadClient } from "./types.ts";
@@ -27,19 +28,18 @@ interface DirectoryGroup {
  * session is available (not yet bootstrapped or cleared via the admin UI);
  * the client treats that as expired.
  */
-export type WebappSessionProvider = () => Promise<WebappSession | null>;
 
 export interface JustworksWebappClientOptions {
   baseUrl: string;
-  sessionProvider: WebappSessionProvider;
+  sessionProvider: () => Promise<WebappSession | null>;
   /** Persists the session cookie after Justworks rotates it (every response does). */
   saveCookie?: (cookie: string) => Promise<void>;
   /** Signs in again and stores the new session; false when that isn't possible. */
   reauthenticate?: () => Promise<boolean>;
   /** Contractors are synced only with an address on this domain in their Justworks notes. */
-  emailDomain?: string;
-  /** Title of the contractor note holding the work email (case-insensitive); default `work-email`. */
-  contractorEmailNote?: string;
+  emailDomain: string;
+  /** Title of the contractor note holding the work email (case-insensitive). */
+  contractorEmailNote: string;
   logger: Logger;
 }
 
@@ -55,10 +55,10 @@ export class JustworksBotCheckError extends Error {
 
 export class JustworksWebappClient implements JustworksReadClient {
   private readonly baseUrl: string;
-  private readonly sessionProvider: WebappSessionProvider;
+  private readonly sessionProvider: () => Promise<WebappSession | null>;
   private readonly saveCookie?: (cookie: string) => Promise<void>;
   private readonly reauthenticate?: () => Promise<boolean>;
-  private readonly emailDomain?: string;
+  private readonly emailDomain: string;
   private readonly contractorEmailNote: string;
   /** The sign-in in progress, shared by every request that needs it. */
   private signingIn?: Promise<boolean>;
@@ -70,9 +70,7 @@ export class JustworksWebappClient implements JustworksReadClient {
     this.saveCookie = opts.saveCookie;
     this.reauthenticate = opts.reauthenticate;
     this.emailDomain = opts.emailDomain;
-    this.contractorEmailNote = (opts.contractorEmailNote ?? "work-email")
-      .trim()
-      .toLowerCase();
+    this.contractorEmailNote = opts.contractorEmailNote.toLowerCase();
     this.logger = opts.logger;
   }
 
@@ -92,7 +90,7 @@ export class JustworksWebappClient implements JustworksReadClient {
         (d.members ?? []).map((m) => m.member_id),
       );
     const employeeIds = ids(directory.employees);
-    const contractorIds = this.emailDomain ? ids(directory.contractors) : [];
+    const contractorIds = ids(directory.contractors);
 
     this.logger.info("Fetched webapp member directory", {
       employees: employeeIds.length,
@@ -115,7 +113,7 @@ export class JustworksWebappClient implements JustworksReadClient {
     const { admin_notes } = await this.apiRequest<{
       admin_notes?: { title?: string; value?: string }[];
     }>(`/data/members/${encodeURIComponent(id)}/admin-notes`);
-    const domain = (this.emailDomain ?? "").replace(/[.\\]/g, "\\$&");
+    const domain = this.emailDomain.replace(/[.\\]/g, "\\$&");
     const address = (admin_notes ?? [])
       .filter((n) => n.title?.trim().toLowerCase() === this.contractorEmailNote)
       .map(
@@ -204,10 +202,7 @@ export class JustworksWebappClient implements JustworksReadClient {
     return {
       Cookie: session.cookie,
       "X-Active-Company-Id": session.companyId,
-      Accept: "application/json",
-      // The API answers the web app's own origin, as the browser sends it.
-      Origin: "https://payroll.justworks.com",
-      Referer: "https://payroll.justworks.com/",
+      ...APP_HEADERS,
     };
   }
 

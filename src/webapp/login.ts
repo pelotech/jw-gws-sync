@@ -64,8 +64,8 @@ const IDX_HEADERS = {
   "Content-Type": "application/ion+json; okta-version=1.0.0",
   Accept: "application/ion+json; okta-version=1.0.0",
 };
-/** The API issues its session to the web app's own origin, as the browser sends it. */
-const APP_HEADERS = {
+/** The API issues its session to, and answers, the web app's own origin, as the browser sends it. */
+export const APP_HEADERS = {
   Accept: "application/json",
   Origin: "https://payroll.justworks.com",
   Referer: "https://payroll.justworks.com/",
