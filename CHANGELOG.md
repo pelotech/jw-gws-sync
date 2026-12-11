@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/pelotech/jw-gws-sync/compare/v0.5.0...v0.5.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **groups:** skip group members without an email ([#32](https://github.com/pelotech/jw-gws-sync/issues/32)) ([955b01d](https://github.com/pelotech/jw-gws-sync/commit/955b01d9092c50c2c4564d53c8bfe9c1fdd797b3))
+* **sync:** add the + to work phones that carry a country code ([#33](https://github.com/pelotech/jw-gws-sync/issues/33)) ([fad4adb](https://github.com/pelotech/jw-gws-sync/commit/fad4adb6fb3766da2e7dc55a0800d135e907b3ed))
+
 ## [0.5.0](https://github.com/pelotech/jw-gws-sync/compare/v0.4.0...v0.5.0) (2026-12-11)
 
 
