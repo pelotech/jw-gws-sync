@@ -41,8 +41,8 @@ and on each Justworks webhook in partner mode, it:
    more than `MAX_DELETES_PER_SYNC` (default 10) accounts would be suspended.
    With `DRY_RUN` on (the default) it only logs what it would do.
 6. **Updates** the department groups (`<GROUP_PREFIX>-<department>@<domain>`).
-7. **Emails** each new account's sign-in steps to the person's Justworks
-   personal email, when `WELCOME_EMAIL_FROM` is set (off by default; see
+7. **Emails** each new account its sign-in steps at the recovery email (the
+   Justworks personal email), from the admin account (see
    [Welcome emails](docs/operations.md#welcome-emails)). Accounts are created
    as soon as someone appears in Justworks, before their start date.
 

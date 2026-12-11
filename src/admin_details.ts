@@ -4,8 +4,7 @@ import { escapeHtml, redirectWith } from "./admin_page.ts";
 import { type Config, configShape, envName, SECRET_KEYS } from "./config.ts";
 import type { LogEntry } from "./logger.ts";
 import type { RouteHandler } from "./server.ts";
-import type { SyncOrchestrator } from "./sync.ts";
-import type { CanonicalMember } from "./types/internal.ts";
+import type { SyncOrchestrator, WelcomeEntry } from "./sync.ts";
 
 type LastRun = SyncOrchestrator["lastRun"];
 
@@ -67,7 +66,7 @@ function log(entries: readonly LogEntry[]): string {
 }
 
 /** Who can be sent the welcome email again, with a button each. */
-function welcome(people: readonly CanonicalMember[]): string {
+function welcome(people: readonly WelcomeEntry[]): string {
   const rows = people.map(
     (
       m,
@@ -76,7 +75,7 @@ function welcome(people: readonly CanonicalMember[]): string {
           <td><form method="POST" action="/welcome-email" onsubmit="this.classList.add('busy')"><input type="hidden" name="email" value="${escapeHtml(m.primaryEmail)}"><button class="btn quiet" type="submit"><span class="idle">Send email</span><span class="wait">Sending…</span></button></form></td></tr>`,
   );
   return `<details><summary>Welcome emails</summary>
-      <p class="note">Sends the sign-in steps to the personal email in Justworks. New accounts get it on their own; use this when a personal email was added later. The list is from the last sync.</p>
+      <p class="note">Sends the sign-in steps to the recovery email in Google, where its password reset code goes. New accounts get it on their own; use this when a recovery email was added later. The list is from the last sync.</p>
       <table>${rows.join("") || "<tr><td>Nobody with a personal email yet.</td></tr>"}</table></details>`;
 }
 
@@ -85,9 +84,9 @@ export function adminDetails(
   config: Config,
   run: LastRun,
   logs: readonly LogEntry[],
-  welcomeList: readonly CanonicalMember[] = [],
+  welcomeList: readonly WelcomeEntry[] = [],
 ): string {
-  return `<div class="details">${lastSync(run)}${config.welcomeEmailFrom ? welcome(welcomeList) : ""}${settings(config)}${log(logs)}</div>`;
+  return `<div class="details">${lastSync(run)}${config.welcomeEmailEnabled ? welcome(welcomeList) : ""}${settings(config)}${log(logs)}</div>`;
 }
 
 /** POST /welcome-email: send a listed person the welcome email, then show the page. */

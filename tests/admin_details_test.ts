@@ -138,7 +138,7 @@ const ann = {
   recoveryEmail: "ann@home.example",
 } as CanonicalMember;
 
-test("details: with welcome emails on, people with a personal email get a Send email button", () => {
+test("details: people with a recovery email get a Send email button", () => {
   const on = loadConfig({ ...env, WELCOME_EMAIL_FROM: "hr@example.com" });
   const html = adminDetails(on, undefined, [], [ann]);
   assert.match(html, /Ann Lee/);
@@ -147,11 +147,10 @@ test("details: with welcome emails on, people with a personal email get a Send e
     html,
     /<form method="POST" action="\/welcome-email"[^>]*>[\s\S]*name="email" value="ann\.lee@example\.com"[\s\S]*Send email/,
   );
-  // Off: no list.
-  assert.doesNotMatch(
-    adminDetails(config, undefined, [], [ann]),
-    /welcome-email/,
-  );
+  // Also without WELCOME_EMAIL_FROM: the admin sends it.
+  assert.match(adminDetails(config, undefined, [], [ann]), /welcome-email/);
+  const off = loadConfig({ ...env, WELCOME_EMAIL_ENABLED: "false" });
+  assert.doesNotMatch(adminDetails(off, undefined, [], [ann]), /welcome-email/);
 });
 
 test("send welcome: sends to the listed person and goes back to the page", async () => {

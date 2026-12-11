@@ -94,7 +94,8 @@ env:
   SYNC_INTERVAL_MINUTES: "15"
   GOOGLE_DOMAIN: example.com
   EMAIL_DOMAIN: example.com
-  # Optional: email new accounts their sign-in steps (see operations.md)
+  # Welcome emails are on; turn them off, or send them from another user
+  # WELCOME_EMAIL_ENABLED: "false"
   # WELCOME_EMAIL_FROM: people@example.com
 ingress:
   enabled: true
@@ -141,5 +142,5 @@ again.
    **Partner:** click **Connect to Justworks** and approve.
 3. The service starts in dry run. Check the first syncs on the admin page
    (**Sync now** runs one straight away), then set `DRY_RUN: "false"`.
-4. Optional: turn on [welcome emails](operations.md#welcome-emails) for new
-   accounts.
+4. Set up [welcome emails](operations.md#welcome-emails) for new accounts;
+   until then each one logs `Welcome email failed`.

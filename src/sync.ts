@@ -67,6 +67,12 @@ function googleFields(
   };
 }
 
+/** Who a welcome email goes to: recoveryEmail is the one Google has. */
+export type WelcomeEntry = Pick<
+  CanonicalMember,
+  "givenName" | "familyName" | "primaryEmail" | "recoveryEmail"
+>;
+
 export class SyncOrchestrator {
   private jw: JustworksReadClient;
   private gws: GoogleWorkspaceClient;
@@ -78,8 +84,8 @@ export class SyncOrchestrator {
   private queue: Promise<unknown> = Promise.resolve();
   /** The last full sync, for the admin page. */
   lastRun?: { finishedAt: string; durationMs: number; result: SyncResult };
-  /** People with a Google account and a personal email, as of the last full sync. */
-  welcomeList: CanonicalMember[] = [];
+  /** Linked, active Google accounts with a recovery email in Google, as of the last full sync. */
+  welcomeList: WelcomeEntry[] = [];
 
   constructor(
     jw: JustworksReadClient,
@@ -149,9 +155,15 @@ export class SyncOrchestrator {
       for (const member of members) {
         canonical.push(await this.toCanonical(member, linked));
       }
-      this.welcomeList = canonical.filter(
-        (m) => m.recoveryEmail && linked.has(m.justworksId),
-      );
+      // Google's recovery email: the address its password reset code goes to.
+      this.welcomeList = [...linked.values()]
+        .filter((u) => u.recoveryEmail && !u.suspended)
+        .map((u) => ({
+          givenName: u.name?.givenName ?? "",
+          familyName: u.name?.familyName ?? "",
+          primaryEmail: u.primaryEmail,
+          recoveryEmail: u.recoveryEmail,
+        }));
       result.actions = computeSyncActions(
         canonical,
         googleUsers,
@@ -269,14 +281,17 @@ export class SyncOrchestrator {
 
   /** Sends a listed person the welcome email again, e.g. after their personal email was added. */
   async sendWelcome(primaryEmail: string): Promise<void> {
+    if (!this.config.welcomeEmailEnabled) {
+      throw new Error("Welcome emails are disabled (WELCOME_EMAIL_ENABLED)");
+    }
     const m = this.welcomeList.find((x) => x.primaryEmail === primaryEmail);
-    if (!m) throw new Error(`No personal email on file for ${primaryEmail}`);
+    if (!m) throw new Error(`No recovery email in Google for ${primaryEmail}`);
     await this.mailWelcome(m);
   }
 
-  /** A new account's welcome email: a failed send is logged, not fatal. */
+  /** A new account's welcome email (createUser just set this recovery email); a failed send is logged, not fatal. */
   private async welcomeNewAccount(m: CanonicalMember): Promise<void> {
-    if (!this.config.welcomeEmailFrom || !m.recoveryEmail) return;
+    if (!this.config.welcomeEmailEnabled || !m.recoveryEmail) return;
     try {
       await this.mailWelcome(m);
     } catch (err) {
@@ -287,11 +302,9 @@ export class SyncOrchestrator {
     }
   }
 
-  private async mailWelcome(m: CanonicalMember): Promise<void> {
-    if (!this.config.welcomeEmailFrom)
-      throw new Error("WELCOME_EMAIL_FROM is not set");
+  private async mailWelcome(m: WelcomeEntry): Promise<void> {
     await this.gws.sendMail(
-      this.config.welcomeEmailFrom,
+      this.config.welcomeEmailFrom || this.config.googleAdminEmail[0],
       m.recoveryEmail ?? "",
       "Your new Google account",
       welcomeText(m),
@@ -405,7 +418,7 @@ export class SyncOrchestrator {
 }
 
 /** No password in it: the person sets one through Google's recovery, using this address. */
-const welcomeText = (m: CanonicalMember) => `Hi ${m.givenName},
+const welcomeText = (m: WelcomeEntry) => `Hi ${m.givenName},
 
 Your work Google account is ready: ${m.primaryEmail}
 
