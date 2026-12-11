@@ -73,37 +73,43 @@ export function computeFieldDiff(
   const phone = googleUser.phones?.find((p) => p.type === "work");
   const { givenName, familyName } = googleUser.name;
 
-  if (member.givenName !== givenName && mayUpdate(modes.name, givenName)) {
+  if (member.givenName !== givenName && mayUpdate(modes.syncName, givenName)) {
     changes.givenName = member.givenName;
   }
-  if (member.familyName !== familyName && mayUpdate(modes.name, familyName)) {
+  if (
+    member.familyName !== familyName &&
+    mayUpdate(modes.syncName, familyName)
+  ) {
     changes.familyName = member.familyName;
   }
-  if (member.jobTitle !== org?.title && mayUpdate(modes.jobTitle, org?.title)) {
+  if (
+    member.jobTitle !== org?.title &&
+    mayUpdate(modes.syncJobTitle, org?.title)
+  ) {
     changes.jobTitle = member.jobTitle;
   }
   if (
     member.department !== org?.department &&
-    mayUpdate(modes.department, org?.department)
+    mayUpdate(modes.syncDepartment, org?.department)
   ) {
     changes.department = member.department;
   }
   if (
     member.workPhone !== phone?.value &&
-    mayUpdate(modes.workPhone, phone?.value)
+    mayUpdate(modes.syncWorkPhone, phone?.value)
   ) {
     changes.workPhone = member.workPhone;
   }
   if (
     member.recoveryEmail?.toLowerCase() !==
       (googleUser.recoveryEmail || undefined)?.toLowerCase() &&
-    mayUpdate(modes.recoveryEmail, googleUser.recoveryEmail)
+    mayUpdate(modes.syncRecoveryEmail, googleUser.recoveryEmail)
   ) {
     changes.recoveryEmail = member.recoveryEmail;
   }
   if (
     member.orgUnitPath !== googleUser.orgUnitPath &&
-    mayUpdate(modes.orgUnit, googleUser.orgUnitPath)
+    mayUpdate(modes.syncOrgUnit, googleUser.orgUnitPath)
   ) {
     changes.orgUnitPath = member.orgUnitPath;
   }

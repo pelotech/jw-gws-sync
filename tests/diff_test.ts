@@ -13,12 +13,12 @@ import type { JustworksMember } from "../src/types/justworks.ts";
 
 /** Justworks wins on every field (the sync's behavior before field settings). */
 const ALWAYS: FieldModes = {
-  name: "always",
-  jobTitle: "always",
-  department: "always",
-  workPhone: "always",
-  recoveryEmail: "always",
-  orgUnit: "always",
+  syncName: "always",
+  syncJobTitle: "always",
+  syncDepartment: "always",
+  syncWorkPhone: "always",
+  syncRecoveryEmail: "always",
+  syncOrgUnit: "always",
 };
 
 function makeMember(overrides: Partial<JustworksMember> = {}): JustworksMember {
@@ -165,8 +165,8 @@ test("computeFieldDiff: detects org unit path change", () => {
 test("computeFieldDiff: if-empty fills a blank field and keeps a set one", () => {
   const modes = {
     ...ALWAYS,
-    recoveryEmail: "if-empty",
-    workPhone: "if-empty",
+    syncRecoveryEmail: "if-empty",
+    syncWorkPhone: "if-empty",
   } as const;
   const member = makeCanonical({
     recoveryEmail: "john@home.example",
@@ -184,7 +184,11 @@ test("computeFieldDiff: if-empty fills a blank field and keeps a set one", () =>
 });
 
 test("computeFieldDiff: create leaves an existing account's field alone", () => {
-  const modes = { ...ALWAYS, orgUnit: "create", name: "create" } as const;
+  const modes = {
+    ...ALWAYS,
+    syncOrgUnit: "create",
+    syncName: "create",
+  } as const;
   const member = makeCanonical({ givenName: "Johnny", orgUnitPath: "/" });
   const gu = makeGoogleUser({ orgUnitPath: "/Contractors" });
   assert.deepStrictEqual(computeFieldDiff(member, gu, modes), {});

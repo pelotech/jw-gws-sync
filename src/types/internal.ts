@@ -1,3 +1,4 @@
+import type { Config } from "../config.ts";
 import type { GoogleUser } from "./google.ts";
 /** Internal canonical types for sync operations */
 
@@ -36,14 +37,16 @@ export type UserChanges = Partial<
  */
 export type FieldMode = "always" | "if-empty" | "create";
 
-export interface FieldModes {
-  name: FieldMode;
-  jobTitle: FieldMode;
-  department: FieldMode;
-  workPhone: FieldMode;
-  recoveryEmail: FieldMode;
-  orgUnit: FieldMode;
-}
+/** The SYNC_<FIELD> settings: who owns each field. */
+export type FieldModes = Pick<
+  Config,
+  | "syncName"
+  | "syncJobTitle"
+  | "syncDepartment"
+  | "syncWorkPhone"
+  | "syncRecoveryEmail"
+  | "syncOrgUnit"
+>;
 
 export type SyncAction =
   | { type: "CREATE"; member: CanonicalMember }

@@ -16,7 +16,6 @@ import type { Logger } from "./logger.ts";
 import type { GoogleUser } from "./types/google.ts";
 import type {
   CanonicalMember,
-  FieldModes,
   SyncAction,
   SyncResult,
 } from "./types/internal.ts";
@@ -183,7 +182,7 @@ export class SyncOrchestrator {
         canonical,
         googleUsers,
         protectedEmails,
-        this.fieldModes(),
+        this.config,
       );
 
       const suspendCount = result.actions.filter(
@@ -272,7 +271,7 @@ export class SyncOrchestrator {
           [canonical],
           googleUsers,
           new Set(),
-          this.fieldModes(),
+          this.config,
         )[0];
       }
       await this.apply(action);
@@ -441,18 +440,6 @@ export class SyncOrchestrator {
         });
         break;
     }
-  }
-
-  private fieldModes(): FieldModes {
-    const c = this.config;
-    return {
-      name: c.syncName,
-      jobTitle: c.syncJobTitle,
-      department: c.syncDepartment,
-      workPhone: c.syncWorkPhone,
-      recoveryEmail: c.syncRecoveryEmail,
-      orgUnit: c.syncOrgUnit,
-    };
   }
 
   private inScope(member: JustworksMember): boolean {
