@@ -23,7 +23,7 @@ for both modes.
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | image.repository | string | `"ghcr.io/pelotech/jw-gws-sync"` | Image repository |
 | image.tag | string | `""` | Image tag; defaults to the chart's release tag (`v<appVersion>`) |
-| ingress.annotations | object | `{"cert-manager.io/cluster-issuer":"letsencrypt"}` | Ingress annotations; cert-manager issues the certificate |
+| ingress.annotations | object | `{}` | Ingress annotations, e.g. `cert-manager.io/cluster-issuer: <issuer>` to have cert-manager issue the certificate |
 | ingress.className | string | `"nginx"` | Ingress class |
 | ingress.enabled | bool | `false` | Serve the admin page over HTTPS; set `ADMIN_PASSWORD` in the Secret first |
 | ingress.host | string | `""` | Hostname, e.g. `jw-gws-sync.pelo.tech`; the certificate goes in the `<host>-tls` Secret |
