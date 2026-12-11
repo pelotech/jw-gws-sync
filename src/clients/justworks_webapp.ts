@@ -131,6 +131,7 @@ export class JustworksWebappClient implements JustworksReadClient {
     }
     return {
       ...member,
+      is_contractor: true,
       emails: [
         { type: "WORK", address: address.toLowerCase() },
         ...member.emails.filter((e) => e.type !== "WORK"),

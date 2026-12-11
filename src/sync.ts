@@ -6,6 +6,7 @@ import type { JustworksReadClient } from "./clients/types.ts";
 import type { Config } from "./config.ts";
 import {
   computeSyncActions,
+  justworksIdOf,
   linkedUsers,
   suspendOrSkip,
   toCanonical,
@@ -232,7 +233,14 @@ export class SyncOrchestrator {
             this.logger.error("Action failed", { type: action.type, error });
           }
         }
-        const groups = await this.groupManager.syncGroups(canonical);
+        const groups = await this.groupManager.syncGroups(
+          canonical,
+          new Set(
+            googleUsers
+              .filter((u) => justworksIdOf(u))
+              .map((u) => u.primaryEmail.toLowerCase()),
+          ),
+        );
         result.errors.push(...groups.errors.map((error) => ({ error })));
         result.counts = {
           justworksFetched: all.length,

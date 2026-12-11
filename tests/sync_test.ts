@@ -1084,3 +1084,56 @@ test("manager: SYNC_MANAGER=if-empty keeps a manager Google already has", async 
   await sync.fullSync();
   assert.ok(!methods().includes("updateUser"));
 });
+
+test("all-staff group: adds new people, removes linked leavers, keeps everyone else", async () => {
+  const everyone = "everyone@example.com";
+  const { sync, calls } = setup({
+    members: [jwMember("a"), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.b@example.com", "b"),
+      googleUser("gone@example.com", "x", { suspended: true }),
+      googleUser("svc@example.com"),
+    ],
+    groups: {
+      [ENG_GROUP]: ["ann.a@example.com", "ann.b@example.com"],
+      [everyone]: [
+        "ann.a@example.com",
+        "gone@example.com",
+        "svc@example.com",
+        "admin@example.com",
+      ],
+    },
+    config: { allStaffGroup: everyone },
+  });
+  await sync.fullSync();
+  const changes = calls
+    .filter((c) => c.args[0] === everyone)
+    .map((c) => [c.method, c.args[1]]);
+  assert.deepEqual(changes, [
+    ["addGroupMember", "ann.b@example.com"],
+    ["removeGroupMember", "gone@example.com"],
+  ]);
+});
+
+test("contractors group: contractors only, created on first use; a bare name is on GOOGLE_DOMAIN", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a"), jwMember("c", { is_contractor: true })],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.c@example.com", "c"),
+    ],
+    groups: { [ENG_GROUP]: ["ann.a@example.com", "ann.c@example.com"] },
+  });
+  await sync.fullSync();
+  assert.deepEqual(
+    calls
+      .filter((c) => JSON.stringify(c.args).includes("contractors@"))
+      .map((c) => c.method),
+    ["createGroup", "addGroupMember"],
+  );
+  assert.deepEqual(calls.find((c) => c.method === "addGroupMember")?.args, [
+    "contractors@example.com",
+    "ann.c@example.com",
+  ]);
+});

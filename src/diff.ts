@@ -55,6 +55,7 @@ export function toCanonical(
     department: member.department?.name,
     orgUnitPath: defaultOrgUnit,
     isActive: member.employment_status === "ACTIVE",
+    isContractor: member.is_contractor,
   };
 }
 

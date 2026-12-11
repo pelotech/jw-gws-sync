@@ -108,6 +108,8 @@ test("getMember: maps admin-details payload to JustworksMember shape", async (t)
   assert.deepStrictEqual(member.department?.id, "dept_eng");
   assert.deepStrictEqual(member.department?.name, "Engineering");
   assert.deepStrictEqual(member.employment_status, "ACTIVE");
+  assert.deepStrictEqual(member.manager_id, "member_01mgr");
+  assert.equal(member.is_contractor, undefined);
   assert.deepStrictEqual(
     member.emails.find((e) => e.type === "WORK")?.address,
     "example.employee@example.com",
@@ -574,8 +576,11 @@ test("listCurrentMembers: a contractor's work email comes from their work-email 
   const members = await client.listCurrentMembers();
 
   assert.deepStrictEqual(
-    members.map((m) => m.id),
-    ["m1", "c1"],
+    members.map((m) => [m.id, m.is_contractor]),
+    [
+      ["m1", undefined],
+      ["c1", true],
+    ],
   );
   assert.deepStrictEqual(
     members[1].emails.find((e) => e.type === "WORK")?.address,

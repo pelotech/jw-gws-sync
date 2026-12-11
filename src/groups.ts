@@ -50,10 +50,14 @@ export class GroupManager {
    * Make each department's managed group hold exactly that department's
    * members. Pass every in-scope member: anyone not passed is removed,
    * including people added to a managed group by hand. Groups of departments
-   * that no longer exist are left as they are.
+   * that no longer exist are left as they are. The all-staff and contractors
+   * groups only add, and remove only accounts in `linkedEmails`.
    */
-  async syncGroups(members: CanonicalMember[]): Promise<GroupSyncResult> {
-    const { dryRun } = this.config;
+  async syncGroups(
+    members: CanonicalMember[],
+    /** Google accounts stamped with a Justworks ID: the only ones the extra groups may remove. */
+    linkedEmails: ReadonlySet<string> = new Set(),
+  ): Promise<GroupSyncResult> {
     // Admins stay in any group they were put in.
     const admins = new Set(this.config.googleAdminEmail);
     const result: GroupSyncResult = {
@@ -75,79 +79,122 @@ export class GroupManager {
     }
 
     const allGroups = await this.gws.listGroups();
-    const managedGroups = new Map<string, string>(); // email -> name
+    const managedGroups = new Set<string>();
     for (const group of allGroups) {
       if (group.description?.includes(MANAGED_TAG)) {
-        managedGroups.set(group.email.toLowerCase(), group.name);
+        managedGroups.add(group.email.toLowerCase());
       }
     }
 
-    for (const [department, expectedEmails] of deptMembers) {
-      const groupEmail = GroupManager.groupEmail(
+    for (const [department, expected] of deptMembers) {
+      const email = GroupManager.groupEmail(
         this.config.groupPrefix,
         department,
         this.config.googleDomain,
       );
-      const groupName = GroupManager.groupDisplayName(
-        this.config.groupPrefix,
-        department,
-      );
+      await this.syncGroup(result, {
+        email,
+        name: GroupManager.groupDisplayName(
+          this.config.groupPrefix,
+          department,
+        ),
+        description: `${department} department group. ${MANAGED_TAG}.`,
+        exists: managedGroups.has(email.toLowerCase()),
+        expected,
+        mayRemove: (m) => !admins.has(m),
+      });
+    }
 
-      try {
-        const exists = managedGroups.has(groupEmail.toLowerCase());
-        if (!exists) {
-          if (dryRun) {
-            this.logger.info("[DRY RUN] Would create group", {
-              groupEmail,
-              groupName,
-            });
-          } else {
-            await this.gws.createGroup({
-              email: groupEmail,
-              name: groupName,
-              description: `${department} department group. ${MANAGED_TAG}.`,
-            });
-            this.logger.info("Created group", { groupEmail, groupName });
-          }
-          result.groupsCreated++;
-        }
-
-        const currentMembers = new Set(
-          exists
-            ? (await this.gws.listGroupMembers(groupEmail)).map((m) =>
-                m.email.toLowerCase(),
-              )
-            : [],
-        );
-
-        for (const email of expectedEmails) {
-          if (
-            !currentMembers.has(email) &&
-            (await this.change(result, "add", groupEmail, email))
-          ) {
-            result.membersAdded++;
-          }
-        }
-        for (const email of currentMembers) {
-          if (
-            !expectedEmails.has(email) &&
-            !admins.has(email) &&
-            (await this.change(result, "remove", groupEmail, email))
-          ) {
-            result.membersRemoved++;
-          }
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        result.errors.push(`Error syncing group ${groupEmail}: ${message}`);
-        this.logger.error("Error syncing group", {
-          groupEmail,
-          error: message,
-        });
-      }
+    // Add only: members not linked to Justworks (service accounts, people
+    // outside it) stay, and so do admins.
+    const extra = [
+      [this.config.allStaffGroup, "Everyone synced from Justworks", members],
+      [
+        this.config.contractorsGroup,
+        "Contractors synced from Justworks",
+        members.filter((m) => m.isContractor),
+      ],
+    ] as const;
+    for (const [setting, description, people] of extra) {
+      if (!setting) continue;
+      const email = setting.includes("@")
+        ? setting
+        : `${setting}@${this.config.googleDomain}`;
+      const expected = new Set(people.map((m) => m.primaryEmail.toLowerCase()));
+      const exists = allGroups.some((g) => g.email.toLowerCase() === email);
+      if (!exists && expected.size === 0) continue;
+      await this.syncGroup(result, {
+        email,
+        name: email.split("@")[0],
+        description: `${description}. ${MANAGED_TAG}.`,
+        exists,
+        expected,
+        mayRemove: (m) => linkedEmails.has(m) && !admins.has(m),
+      });
     }
 
     return result;
+  }
+
+  /** Create the group if needed, add who's missing, remove who mayRemove allows. */
+  private async syncGroup(
+    result: GroupSyncResult,
+    group: {
+      email: string;
+      name: string;
+      description: string;
+      exists: boolean;
+      expected: Set<string>;
+      mayRemove: (email: string) => boolean;
+    },
+  ): Promise<void> {
+    const { email: groupEmail, name: groupName, exists, expected } = group;
+    try {
+      if (!exists) {
+        if (this.config.dryRun) {
+          this.logger.info("[DRY RUN] Would create group", {
+            groupEmail,
+            groupName,
+          });
+        } else {
+          await this.gws.createGroup({
+            email: groupEmail,
+            name: groupName,
+            description: group.description,
+          });
+          this.logger.info("Created group", { groupEmail, groupName });
+        }
+        result.groupsCreated++;
+      }
+      const current = new Set(
+        exists
+          ? (await this.gws.listGroupMembers(groupEmail)).map((m) =>
+              m.email.toLowerCase(),
+            )
+          : [],
+      );
+      for (const email of expected) {
+        if (
+          !current.has(email) &&
+          (await this.change(result, "add", groupEmail, email))
+        ) {
+          result.membersAdded++;
+        }
+      }
+      for (const email of current) {
+        if (
+          !expected.has(email) &&
+          group.mayRemove(email) &&
+          (await this.change(result, "remove", groupEmail, email))
+        ) {
+          result.membersRemoved++;
+        }
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      result.errors.push(`Error syncing group ${groupEmail}: ${message}`);
+      this.logger.error("Error syncing group", { groupEmail, error: message });
+    }
   }
 
   /**

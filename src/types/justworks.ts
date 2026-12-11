@@ -25,6 +25,8 @@ export interface JustworksMember {
   employment_status: "ACTIVE" | "TERMINATED" | "ON_LEAVE";
   /** Justworks ID of their manager (webapp mode). */
   manager_id?: string;
+  /** In the directory's contractors group (webapp mode). */
+  is_contractor?: boolean;
 }
 
 export interface JustworksTokenResponse {

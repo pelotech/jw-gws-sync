@@ -140,6 +140,22 @@ export const configShape = z.object({
     .string()
     .default("/")
     .describe("Org unit for new users"),
+  allStaffGroup: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .default("")
+    .describe(
+      "Group every synced person is added to; a name without @ is on GOOGLE_DOMAIN; empty for none. Members not linked to Justworks are never removed",
+    ),
+  contractorsGroup: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .default("contractors")
+    .describe(
+      "Group synced contractors are added to (webapp mode); a name without @ is on GOOGLE_DOMAIN; empty for none. Members not linked to Justworks are never removed",
+    ),
   groupPrefix: z
     .string()
     .default("justworks")
