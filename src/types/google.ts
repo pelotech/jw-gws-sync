@@ -27,6 +27,7 @@ export interface GoogleUser {
   };
   suspended: boolean;
   orgUnitPath: string;
+  recoveryEmail?: string;
   phones?: GooglePhone[];
   organizations?: GoogleOrganization[];
   externalIds?: GoogleExternalId[];
@@ -41,6 +42,7 @@ export interface CreateUserPayload {
   password: string;
   changePasswordAtNextLogin: boolean;
   orgUnitPath: string;
+  recoveryEmail?: string;
   phones?: GooglePhone[];
   organizations?: GoogleOrganization[];
   externalIds?: GoogleExternalId[];
@@ -54,6 +56,7 @@ export interface UpdateUserPayload {
   phones?: GooglePhone[];
   organizations?: GoogleOrganization[];
   orgUnitPath?: string;
+  recoveryEmail?: string;
   suspended?: boolean;
   externalIds?: GoogleExternalId[];
 }

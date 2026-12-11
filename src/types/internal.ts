@@ -7,6 +7,8 @@ export interface CanonicalMember {
   familyName: string;
   primaryEmail: string;
   workPhone?: string;
+  /** Justworks personal email, unless it is on the member's own domain. */
+  recoveryEmail?: string;
   jobTitle?: string;
   department?: string;
   orgUnitPath: string;
@@ -23,6 +25,7 @@ export type UserChanges = Partial<
     | "jobTitle"
     | "department"
     | "workPhone"
+    | "recoveryEmail"
     | "orgUnitPath"
   >
 > & { suspended?: false; externalId?: string };
