@@ -26,7 +26,8 @@ run-dry port="8080": image
     [ -f .env ] || { echo "no .env: copy your credentials into .env first" >&2; exit 1; }
     # Named volume keeps OAuth tokens / webapp session between runs; owned by the image's uid 1993.
     docker volume create {{ data_volume }} >/dev/null
-    docker run --rm --user 0 -v {{ data_volume }}:/data --entrypoint chown {{ image }} 1993:1993 /data
+    docker run --rm --user 0 -v {{ data_volume }}:/data {{ image }} \
+      -e 'require("node:fs").chownSync("/data", 1993, 1993)'
     # Ctrl-C stops it gracefully (docker proxies the signal); logs: docker logs jw-gws-sync-dry
     # Pass .env vars by name so multi-line values survive (docker --env-file can't parse them).
     env_args=()

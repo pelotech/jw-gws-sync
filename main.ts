@@ -131,7 +131,7 @@ async function main(): Promise<void> {
         ? [webhookHandler, oauthRoutes, webappSessionRoutes]
         : [webhookHandler, oauthRoutes],
   });
-  // Fail on a bad port (e.g. EADDRINUSE) before any sync starts, as Deno.serve did.
+  // Fail on a bad port (e.g. EADDRINUSE) before any sync starts.
   await server.ready;
 
   // Start scheduler

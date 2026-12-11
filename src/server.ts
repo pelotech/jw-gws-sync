@@ -73,7 +73,7 @@ function toRequest(req: http.IncomingMessage): Request {
 
 /** Origin from the Host header (localhost if missing or invalid), path+query from the target. */
 function requestUrl(req: http.IncomingMessage): string {
-  // Also accepts absolute-form targets ("GET http://host/path"), like Deno.serve.
+  // Also accepts absolute-form targets ("GET http://host/path").
   const target = new URL(req.url ?? "/", "http://localhost");
   const path = target.pathname + target.search;
   try {
@@ -93,7 +93,7 @@ async function handle(
   try {
     response = await route(toRequest(req), config);
   } catch (error) {
-    // Same as Deno.serve's default onError: log and answer a plain 500.
+    // Log it and answer a plain-text 500.
     logger.error("Request handler error", { error: String(error) });
     response = new Response("Internal Server Error", { status: 500 });
   }
