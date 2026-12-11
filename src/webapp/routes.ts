@@ -10,6 +10,7 @@ import { type Logger, logger } from "../logger.ts";
 import type { RouteHandler } from "../server.ts";
 import { LoginError, type WebappLogin } from "./login.ts";
 import type { WebappSessionStore } from "./store.ts";
+import { TOTP_TOOL } from "./totp_tool.ts";
 
 const signIn = (again: boolean) =>
   `<form method="POST" action="/webapp-session/login"><button class="btn" type="submit">${again ? "Sign in again" : "Sign in to Justworks"}</button></form>`;
@@ -107,7 +108,9 @@ export function createWebappSessionRoutes(
             ? CODE
             : buttons
               ? `<div class="actions">${buttons}</div>`
-              : "") + PASTE,
+              : "") +
+          PASTE +
+          TOTP_TOOL,
       });
     }
 

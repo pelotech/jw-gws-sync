@@ -326,3 +326,12 @@ test("webapp routes: the page shows the details it is given", async () => {
   const body = await (await handler(new Request("http://localhost/")))?.text();
   assert.match(body ?? "", /<section>DETAILS<\/section>/);
 });
+
+test("webapp routes: the page has the authenticator code helper", async () => {
+  const body = await (
+    await createWebappSessionRoutes(await newStore())(
+      new Request("http://localhost/"),
+    )
+  )?.text();
+  assert.match(body ?? "", /Get an authenticator code/);
+});
