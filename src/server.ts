@@ -63,7 +63,7 @@ function toRequest(req: http.IncomingMessage): Request {
     else if (value !== undefined) headers.set(name, value);
   }
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
-  return new Request(`http://${req.headers.host ?? "localhost"}${req.url}`, {
+  return new Request(requestUrl(req), {
     method: req.method,
     headers,
     body: hasBody ? (Readable.toWeb(req) as ReadableStream) : undefined,
@@ -71,10 +71,23 @@ function toRequest(req: http.IncomingMessage): Request {
   });
 }
 
+/** Origin from the Host header (localhost if missing or invalid), path+query from the target. */
+function requestUrl(req: http.IncomingMessage): string {
+  // Also accepts absolute-form targets ("GET http://host/path"), like Deno.serve.
+  const target = new URL(req.url ?? "/", "http://localhost");
+  const path = target.pathname + target.search;
+  try {
+    return new URL(path, `http://${req.headers.host ?? "localhost"}`).href;
+  } catch {
+    return new URL(path, "http://localhost").href;
+  }
+}
+
 async function handle(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   config: ServerConfig,
+  isClosing: () => boolean,
 ): Promise<void> {
   let response: Response;
   try {
@@ -86,12 +99,15 @@ async function handle(
   }
   res.statusCode = response.status;
   res.setHeaders(response.headers);
+  // Shutting down: close this keep-alive socket after the response instead of idling on it.
+  if (isClosing()) res.setHeader("connection", "close");
   res.end(Buffer.from(await response.arrayBuffer()));
 }
 
 export function startServer(config: ServerConfig): RunningServer {
+  let shutdown: Promise<void> | null = null;
   const server = http.createServer((req, res) => {
-    handle(req, res, config).catch((error) => {
+    handle(req, res, config, () => shutdown !== null).catch((error) => {
       logger.error("Response write error", { error: String(error) });
       res.destroy();
     });
@@ -100,6 +116,10 @@ export function startServer(config: ServerConfig): RunningServer {
   const ready = new Promise<number>((resolve, reject) => {
     server.once("error", reject);
     server.listen(config.port, () => {
+      server.off("error", reject);
+      server.on("error", (error) =>
+        logger.error("Server error", { error: String(error) }),
+      );
       const { port } = server.address() as AddressInfo;
       logger.info("Server started", { port });
       resolve(port);
@@ -108,11 +128,14 @@ export function startServer(config: ServerConfig): RunningServer {
 
   return {
     ready,
-    shutdown: () =>
-      new Promise<void>((resolve, reject) => {
+    shutdown: () => {
+      // Idempotent: a second SIGTERM/SIGINT waits on the same close.
+      shutdown ??= new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
         // close() waits for keep-alive sockets; drop the idle ones now.
         server.closeIdleConnections();
-      }),
+      });
+      return shutdown;
+    },
   };
 }
