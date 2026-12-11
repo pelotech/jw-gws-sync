@@ -12,6 +12,8 @@ const baseEnv: Record<string, string> = {
   GOOGLE_CUSTOMER_ID: "C01xyz",
   EMAIL_DOMAIN: "example.com",
   WEBHOOK_SECRET: "whsec",
+  JW_WEB_USERNAME: "sync@example.com",
+  JW_WEB_PASSWORD: "pw",
 };
 
 function withEnv(env: Record<string, string>, fn: () => void): void {
@@ -54,26 +56,18 @@ test("partner mode fails when JW_CLIENT_ID missing", () => {
   });
 });
 
-test("webapp mode needs nothing beyond the Google settings", () => {
-  withEnv(
-    {
-      JW_CLIENT_MODE: "webapp",
-      JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
-      // No JW_WEB_COMPANY_ID
-    },
-    () => {
-      const config = loadConfig();
-      assert.deepStrictEqual(config.jwClientMode, "webapp");
-      assert.deepStrictEqual(
-        config.jwWebBaseUrl,
-        "https://api.payroll.justworks.com",
-      );
-      assert.deepStrictEqual(config.jwWebCompanyId, "");
-      assert.deepStrictEqual(config.jwWebUsername, "");
-      assert.deepStrictEqual(config.jwWebPassword, "");
-      assert.deepStrictEqual(config.jwWebTotpSecret, "");
-    },
-  );
+test("webapp mode needs a username and password beyond the Google settings", () => {
+  const config = loadConfig({ ...baseEnv, JW_CLIENT_MODE: "webapp" });
+  assert.equal(config.jwClientMode, "webapp");
+  assert.equal(config.jwWebCompanyId, "");
+  assert.equal(config.jwWebTotpSecret, "");
+  // Signing in is the only way to get a session.
+  for (const key of ["JW_WEB_USERNAME", "JW_WEB_PASSWORD"]) {
+    assert.throws(
+      () => loadConfig({ ...baseEnv, JW_CLIENT_MODE: "webapp", [key]: "" }),
+      { message: new RegExp(key) },
+    );
+  }
 });
 
 test("webapp mode accepts a company ID", () => {

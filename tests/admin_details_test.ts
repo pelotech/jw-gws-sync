@@ -5,6 +5,7 @@ import { loadConfig } from "../src/config.ts";
 
 const env = {
   JW_CLIENT_MODE: "webapp",
+  JW_WEB_USERNAME: "sync@example.com",
   JW_WEB_PASSWORD: "hunter2",
   GOOGLE_SERVICE_ACCOUNT_JSON: '{"private_key":"KEY"}',
   GOOGLE_ADMIN_EMAIL: "admin@example.com",

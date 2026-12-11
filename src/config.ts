@@ -55,11 +55,13 @@ const shape = z.object({
   jwWebUsername: z
     .string()
     .default("")
-    .describe("Webapp mode: Justworks username the service signs in as"),
+    .describe(
+      "Webapp mode (required): Justworks username the service signs in as",
+    ),
   jwWebPassword: z
     .string()
     .default("")
-    .describe("Webapp mode (secret): its password"),
+    .describe("Webapp mode (required, secret): its password"),
   jwWebTotpSecret: z
     .string()
     .default("")
@@ -193,22 +195,20 @@ const shape = z.object({
     ),
 });
 
+const REQUIRED_BY_MODE = {
+  partner: ["jwClientId", "jwClientSecret", "jwRedirectUri", "webhookSecret"],
+  // Signing in is the only way to get a session.
+  webapp: ["jwWebUsername", "jwWebPassword"],
+} as const;
+
 const configSchema = shape.superRefine((cfg, ctx) => {
-  if (cfg.jwClientMode === "partner") {
-    const required: Array<keyof typeof cfg> = [
-      "jwClientId",
-      "jwClientSecret",
-      "jwRedirectUri",
-      "webhookSecret",
-    ];
-    for (const key of required) {
-      if (!cfg[key]) {
-        ctx.addIssue({
-          code: "custom",
-          path: [key],
-          message: `required when JW_CLIENT_MODE=partner`,
-        });
-      }
+  for (const key of REQUIRED_BY_MODE[cfg.jwClientMode]) {
+    if (!cfg[key]) {
+      ctx.addIssue({
+        code: "custom",
+        path: [key],
+        message: `required when JW_CLIENT_MODE=${cfg.jwClientMode}`,
+      });
     }
   }
 });

@@ -18,6 +18,8 @@ const ENG_GROUP = "justworks-engineering@example.com";
 
 const baseConfig = loadConfig({
   JW_CLIENT_MODE: "webapp",
+  JW_WEB_USERNAME: "sync@example.com",
+  JW_WEB_PASSWORD: "pw",
   GOOGLE_SERVICE_ACCOUNT_JSON: "{}",
   GOOGLE_ADMIN_EMAIL: "admin@example.com",
   GOOGLE_DOMAIN: "example.com",

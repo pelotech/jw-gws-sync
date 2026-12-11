@@ -3,7 +3,7 @@
  *
  * Calls the same internal API (`api.payroll.justworks.com/data/*`) that the
  * justworks.com webapp uses, authenticated with a session cookie from
- * signing in (or pasted from an admin's browser). This is a bridge until Partner API
+ * signing in. This is a bridge until Partner API
  * credentials are issued; once they are, switch `JW_CLIENT_MODE=partner`.
  *
  * Implements `JustworksReadClient` so the sync orchestrator is agnostic to
