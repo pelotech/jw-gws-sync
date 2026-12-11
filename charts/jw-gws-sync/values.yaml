@@ -1,14 +1,18 @@
-replicaCount: 1
-
 image:
+  # -- Image repository
   repository: ghcr.io/pelotech/jw-gws-sync
-  tag: latest
+  # -- Image tag; defaults to the chart's release tag (`v<appVersion>`)
+  tag: ""
+  # -- Image pull policy
   pullPolicy: IfNotPresent
 
 service:
+  # -- Service type
   type: ClusterIP
+  # -- Service port
   port: 8080
 
+# -- Container resources
 resources:
   requests:
     cpu: 100m
@@ -17,30 +21,14 @@ resources:
     cpu: 500m
     memory: 256Mi
 
+# -- Plain (non-secret) environment variables, e.g. `DRY_RUN: "true"`; see docs/configuration.md
 env: {}
-# JW_CLIENT_ID: ""
-# JW_CLIENT_SECRET: ""
-# etc.
 
+# -- Existing Secret whose keys are loaded as environment variables (credentials)
 secretName: jw-gws-sync-secrets
 
 persistence:
-  enabled: true
+  # -- Size of the /data volume (OAuth tokens, webapp session)
   size: 1Gi
+  # -- Storage class; empty uses the cluster default
   storageClass: ""
-  accessModes:
-    - ReadWriteOnce
-
-livenessProbe:
-  httpGet:
-    path: /healthz
-    port: 8080
-  initialDelaySeconds: 10
-  periodSeconds: 30
-
-readinessProbe:
-  httpGet:
-    path: /readyz
-    port: 8080
-  initialDelaySeconds: 5
-  periodSeconds: 10

@@ -30,12 +30,12 @@ mode against the internal webapp API while Partner credentials are pending — s
 | `GOOGLE_DOMAIN`               | Primary Workspace domain (e.g. `example.com`)                                                                                  |
 | `GOOGLE_CUSTOMER_ID`          | Workspace customer ID (found in Admin console → Account settings)                                                              |
 | `EMAIL_DOMAIN`                | Domain used when generating emails for new users (usually equal to `GOOGLE_DOMAIN`)                                            |
-| `WEBHOOK_SECRET`              | HMAC-SHA256 secret shared with Justworks for webhook signature verification                                                    |
+| `WEBHOOK_SECRET`              | HMAC-SHA256 secret shared with Justworks for webhook signature verification (partner mode only)                                |
 
 ## Required (webapp mode)
 
-All Google/email/webhook vars above remain required. The JW OAuth vars are not
-used in this mode.
+All Google/email vars above remain required. The JW OAuth vars and
+`WEBHOOK_SECRET` are not used in this mode.
 
 | Variable          | Purpose                                                    |
 | ----------------- | ---------------------------------------------------------- |
@@ -72,7 +72,7 @@ See `operations.md` for the cookie-capture runbook.
 | `RATE_LIMIT_DELAY_MS`         | `100`                                 | Delay between Google API calls to stay under quotas                             |
 | `DEFAULT_ORG_UNIT_PATH`       | `/`                                   | Default OU path for newly created Google users                                  |
 | `GROUP_PREFIX`                | `justworks`                           | Prefix for auto-managed department Google Groups (e.g. `justworks-engineering`) |
-| `SYNC_DEPARTMENTS`            | `*`                                   | Comma-separated allowlist of Justworks departments to sync; `*` means all       |
+| `SYNC_DEPARTMENTS`            | `*`                                   | Comma-separated, case-insensitive allowlist of departments to sync; `*` = all   |
 | `SYNC_INCLUDE_NO_DEPARTMENT`  | `true`                                | When a department allowlist is set, also include members who have no department |
 | `PROTECTED_GROUP`             | _(empty)_                             | Email of a Google Group whose members are exempt from suspension                |
 | `PORT`                        | `8080`                                | HTTP listen port                                                                |

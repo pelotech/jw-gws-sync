@@ -8,9 +8,7 @@
   "scripts": {
     "dev": "node --watch main.ts",
     "start": "node main.ts",
-    "test": "node --test --test-timeout=30000",
-    "check": "tsc --noEmit",
-    "lint": "biome ci ."
+    "test": "node --test --test-timeout=30000"
   },
   "dependencies": {
     "zod": "4.6.7"

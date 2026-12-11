@@ -2,15 +2,17 @@ name: pre-commit
 permissions:
   contents: read
 on:
-  push:
-    branches:
-      - main
   pull_request:
     branches:
       - main
+  # release.yml runs this as its ci job on every merge to main.
+  workflow_call:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # PRs share a group so a new push cancels the old run. A release run's CI gets
+  # its own group: queued runs in a shared group are cancelled, and its publish
+  # would be skipped after release-please already tagged.
+  group: pre-commit-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   pre-commit:
     runs-on: ubuntu-latest
@@ -21,8 +23,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # gitleaks scans the whole history
       - uses: $/.github/actions/nix-devshell
-        with:
-          gh-token: ${{ secrets.GITHUB_TOKEN }}
 
       - run: npm ci
 

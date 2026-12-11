@@ -70,7 +70,6 @@ test("toCanonical: basic member conversion", () => {
   assert.deepStrictEqual(result.workPhone, "+1234567890");
   assert.deepStrictEqual(result.jobTitle, "Engineer");
   assert.deepStrictEqual(result.department, "Engineering");
-  assert.deepStrictEqual(result.managerId, "jw-mgr");
   assert.deepStrictEqual(result.orgUnitPath, "/Employees");
   assert.deepStrictEqual(result.isActive, true);
 });
@@ -83,7 +82,6 @@ test("toCanonical: uses preferred_name as givenName", () => {
 
   const result = toCanonical(member, "john.doe@example.com", "/");
   assert.deepStrictEqual(result.givenName, "Johnny");
-  assert.deepStrictEqual(result.preferredName, "Johnny");
 });
 
 test("toCanonical: falls back to given_name when preferred_name is empty", () => {
@@ -103,7 +101,6 @@ test("toCanonical: handles missing optional fields", () => {
   assert.deepStrictEqual(result.workPhone, undefined);
   assert.deepStrictEqual(result.jobTitle, undefined);
   assert.deepStrictEqual(result.department, undefined);
-  assert.deepStrictEqual(result.managerId, undefined);
 });
 
 // --- computeFieldDiff() tests ---

@@ -17,11 +17,6 @@ export interface GoogleExternalId {
   value: string;
 }
 
-export interface GoogleRelation {
-  value: string;
-  type: "manager";
-}
-
 export interface GoogleUser {
   primaryEmail: string;
   name: {
@@ -33,7 +28,6 @@ export interface GoogleUser {
   phones?: GooglePhone[];
   organizations?: GoogleOrganization[];
   externalIds?: GoogleExternalId[];
-  relations?: GoogleRelation[];
 }
 
 export interface CreateUserPayload {
@@ -48,7 +42,6 @@ export interface CreateUserPayload {
   phones?: GooglePhone[];
   organizations?: GoogleOrganization[];
   externalIds?: GoogleExternalId[];
-  relations?: GoogleRelation[];
 }
 
 export interface UpdateUserPayload {
@@ -61,7 +54,6 @@ export interface UpdateUserPayload {
   orgUnitPath?: string;
   suspended?: boolean;
   externalIds?: GoogleExternalId[];
-  relations?: GoogleRelation[];
 }
 
 export interface GoogleGroup {
@@ -75,11 +67,4 @@ export interface GoogleGroupMember {
   email: string;
   role: "MEMBER" | "OWNER" | "MANAGER";
   type: "USER";
-}
-
-export interface GoogleListResponse<T> {
-  members?: T[];
-  users?: T[];
-  groups?: T[];
-  nextPageToken?: string;
 }

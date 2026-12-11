@@ -1,6 +1,3 @@
-# Tracked IDE files are left as the IDE writes them.
-exclude: ^\.idea/
-
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -48,6 +45,14 @@ repos:
       - id: helm-lint
         name: helm lint
         entry: helm lint charts/jw-gws-sync
+        language: system
+        files: ^charts/
+        pass_filenames: false
+
+      # Regenerates the chart README from values.yaml `# --` comments.
+      - id: helm-docs
+        name: helm-docs
+        entry: helm-docs --chart-search-root charts
         language: system
         files: ^charts/
         pass_filenames: false

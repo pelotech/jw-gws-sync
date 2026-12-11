@@ -1,13 +1,8 @@
 /** Email resolution for Justworks members */
 
 import type { GoogleWorkspaceClient } from "./clients/google.ts";
+import type { Logger } from "./logger.ts";
 import type { JustworksMember } from "./types/justworks.ts";
-
-export type Logger = {
-  info: (msg: string, data?: Record<string, unknown>) => void;
-  warn: (msg: string, data?: Record<string, unknown>) => void;
-  error: (msg: string, data?: Record<string, unknown>) => void;
-};
 
 export class EmailGenerator {
   private batchCache: Set<string> = new Set();

@@ -1,31 +1,17 @@
-/** Cron scheduler for periodic full syncs */
+/** Periodic full syncs */
 
+import type { Logger } from "./logger.ts";
 import type { SyncOrchestrator } from "./sync.ts";
-
-export type Logger = {
-  info: (msg: string, data?: Record<string, unknown>) => void;
-  warn: (msg: string, data?: Record<string, unknown>) => void;
-  error: (msg: string, data?: Record<string, unknown>) => void;
-};
 
 export interface SchedulerHandle {
   stop: () => void;
 }
 
-/**
- * Start a periodic full sync scheduler.
- *
- * - Uses setInterval with the configured interval
- * - Includes a lock flag to prevent overlapping syncs
- * - Catches all errors (never crashes the process)
- * - Optionally runs an immediate first sync on startup
- * - Returns a stop() handle to clear the interval
- */
+/** Run a full sync now and then every `intervalMinutes`, skipping a tick while one is still running. */
 export function startScheduler(
   syncOrchestrator: SyncOrchestrator,
   intervalMinutes: number,
   logger: Logger,
-  options: { runImmediately?: boolean } = { runImmediately: true },
 ): SchedulerHandle {
   let syncing = false;
 
@@ -34,46 +20,23 @@ export function startScheduler(
       logger.warn("Skipping scheduled sync: previous sync still running");
       return;
     }
-
     syncing = true;
     const startTime = Date.now();
     logger.info("Scheduled sync starting");
-
-    try {
-      const result = await syncOrchestrator.fullSync();
-      const durationMs = Date.now() - startTime;
-      logger.info("Scheduled sync completed", {
-        durationMs,
-        created: result.summary.created,
-        updated: result.summary.updated,
-        suspended: result.summary.suspended,
-        skipped: result.summary.skipped,
-        unchanged: result.summary.unchanged,
-        errored: result.summary.errored,
-        dryRun: result.dryRun,
-      });
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      const durationMs = Date.now() - startTime;
-      logger.error("Scheduled sync failed", { error: message, durationMs });
-    } finally {
+    // fullSync reports failures in result.errors rather than throwing.
+    const result = await syncOrchestrator.fullSync().finally(() => {
       syncing = false;
-    }
+    });
+    logger.info("Scheduled sync completed", {
+      durationMs: Date.now() - startTime,
+      dryRun: result.dryRun,
+      ...result.summary,
+    });
   }
 
-  // Run immediately if configured
-  if (options.runImmediately !== false) {
-    runSync().catch(() => {}); // errors already logged inside runSync
-  }
-
-  const intervalMs = intervalMinutes * 60 * 1000;
-  const intervalId = setInterval(runSync, intervalMs);
-
-  logger.info("Scheduler started", {
-    intervalMinutes,
-    intervalMs,
-    runImmediately: options.runImmediately !== false,
-  });
+  runSync();
+  const intervalId = setInterval(runSync, intervalMinutes * 60 * 1000);
+  logger.info("Scheduler started", { intervalMinutes });
 
   return {
     stop: () => {

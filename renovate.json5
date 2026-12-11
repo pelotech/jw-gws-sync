@@ -68,12 +68,5 @@
       ],
       groupName: 'container images',
     },
-    {
-      description: 'Our own image: release-please owns its version',
-      matchPackageNames: [
-        'ghcr.io/pelotech/jw-gws-sync',
-      ],
-      enabled: false,
-    },
   ],
 }

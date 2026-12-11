@@ -164,3 +164,70 @@ test("invalid number is reported with its env name", () => {
     },
   );
 });
+
+test("env var names: every config key maps to its documented name", () => {
+  assert.deepStrictEqual([...CONFIG_ENV_VARS].sort(), [
+    "DEFAULT_ORG_UNIT_PATH",
+    "DRY_RUN",
+    "EMAIL_DOMAIN",
+    "GOOGLE_ADMIN_EMAIL",
+    "GOOGLE_CUSTOMER_ID",
+    "GOOGLE_DOMAIN",
+    "GOOGLE_SERVICE_ACCOUNT_JSON",
+    "GROUP_PREFIX",
+    "JW_BASE_URL",
+    "JW_CLIENT_ID",
+    "JW_CLIENT_MODE",
+    "JW_CLIENT_SECRET",
+    "JW_REDIRECT_URI",
+    "JW_WEB_BASE_URL",
+    "JW_WEB_COMPANY_ID",
+    "JW_WEB_COOKIE",
+    "JW_WEB_CSRF_TOKEN",
+    "MAX_DELETES_PER_SYNC",
+    "PORT",
+    "PROTECTED_GROUP",
+    "RATE_LIMIT_DELAY_MS",
+    "SYNC_DEPARTMENTS",
+    "SYNC_INCLUDE_NO_DEPARTMENT",
+    "SYNC_INTERVAL_MINUTES",
+    "TOKEN_STORAGE_PATH",
+    "WEBAPP_SESSION_STORAGE_PATH",
+    "WEBHOOK_SECRET",
+  ]);
+});
+
+test("WEBHOOK_SECRET is required in partner mode only", () => {
+  const partner = {
+    JW_CLIENT_ID: "id",
+    JW_CLIENT_SECRET: "s",
+    JW_REDIRECT_URI: "r",
+    WEBHOOK_SECRET: "",
+  };
+  withEnv(partner, () => {
+    assert.throws(() => loadConfig(), { message: /WEBHOOK_SECRET/ });
+  });
+  withEnv(
+    {
+      JW_CLIENT_MODE: "webapp",
+      JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
+      WEBHOOK_SECRET: "",
+    },
+    () => assert.equal(loadConfig().webhookSecret, ""),
+  );
+});
+
+test("SYNC_DEPARTMENTS is parsed once into a lowercase set", () => {
+  const partner = {
+    JW_CLIENT_ID: "id",
+    JW_CLIENT_SECRET: "s",
+    JW_REDIRECT_URI: "r",
+  };
+  withEnv({ ...partner, SYNC_DEPARTMENTS: " Engineering, Sales " }, () => {
+    assert.deepStrictEqual(
+      loadConfig().syncDepartments,
+      new Set(["engineering", "sales"]),
+    );
+  });
+  withEnv(partner, () => assert.equal(loadConfig().syncDepartments, "*"));
+});

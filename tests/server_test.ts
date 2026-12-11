@@ -9,12 +9,11 @@ import {
 } from "../src/server.ts";
 
 async function withServer(
-  opts: { ready?: boolean; routes?: RouteHandler[] },
+  opts: { routes?: RouteHandler[] },
   fn: (base: string) => Promise<void>,
 ): Promise<void> {
   const server: RunningServer = startServer({
     port: 0,
-    checkReady: () => opts.ready ?? true,
     routes: opts.routes,
   });
   const port = await server.ready;
@@ -33,12 +32,26 @@ test("GET /healthz returns 200 {status:ok}", async () => {
   });
 });
 
-test("GET /readyz returns 503 when checkReady is false", async () => {
-  await withServer({ ready: false }, async (base) => {
-    const res = await fetch(`${base}/readyz`);
-    assert.equal(res.status, 503);
-    assert.deepStrictEqual(await res.json(), { status: "not ready" });
+test("a body over 1 MiB gets 413 without reaching the routes", async () => {
+  let reached = false;
+  const echo: RouteHandler = async () => {
+    reached = true;
+    return new Response("ok");
+  };
+  await withServer({ routes: [echo] }, async (base) => {
+    const res = await fetch(`${base}/webhooks/justworks`, {
+      method: "POST",
+      body: new Uint8Array(1024 * 1024 + 1),
+    });
+    assert.equal(res.status, 413);
+    assert.equal(reached, false);
+    const ok = await fetch(`${base}/webhooks/justworks`, {
+      method: "POST",
+      body: new Uint8Array(1024 * 1024),
+    });
+    assert.equal(ok.status, 200);
   });
+  assert.ok(reached);
 });
 
 test("unknown path returns 404", async () => {
@@ -98,7 +111,7 @@ test("keeps multiple set-cookie headers", async () => {
 });
 
 test("shutdown resolves with an idle keep-alive client", async () => {
-  const server = startServer({ port: 0, checkReady: () => true });
+  const server = startServer({ port: 0 });
   const port = await server.ready;
   const agent = new http.Agent({ keepAlive: true });
   await new Promise<void>((resolve, reject) => {
@@ -157,7 +170,6 @@ test("shutdown finishes promptly with an in-flight keep-alive request", async ()
   };
   const server = startServer({
     port: 0,
-    checkReady: () => true,
     routes: [slow],
   });
   const port = await server.ready;
@@ -184,7 +196,7 @@ test("shutdown finishes promptly with an in-flight keep-alive request", async ()
 });
 
 test("shutdown can be called twice (second SIGTERM)", async () => {
-  const server = startServer({ port: 0, checkReady: () => true });
+  const server = startServer({ port: 0 });
   await server.ready;
   await Promise.all([server.shutdown(), server.shutdown()]);
   await server.shutdown();

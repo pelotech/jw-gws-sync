@@ -38,6 +38,10 @@ run-dry port="8080": image
       -e WEBAPP_SESSION_STORAGE_PATH=/data/jw-webapp-session.json \
       {{ image }}
 
+# Scan an image for HIGH/CRITICAL vulnerabilities that have a fix (CI gates releases on this)
+scan ref=image:
+    trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed {{ ref }}
+
 # Lint the Helm chart and render it
 chart:
     helm lint charts/jw-gws-sync

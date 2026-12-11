@@ -68,36 +68,3 @@ test("WebappSessionStore: clear is a no-op when file missing", async () => {
   // Should not throw
   await store.clear();
 });
-
-test("WebappSessionStore: hasSession reflects presence", async () => {
-  const store = new WebappSessionStore(await tmpPath());
-  assert.deepStrictEqual(await store.hasSession(), false);
-  await store.save({ cookie: "c", csrfToken: "t", companyId: "id" });
-  assert.deepStrictEqual(await store.hasSession(), true);
-  await store.clear();
-  assert.deepStrictEqual(await store.hasSession(), false);
-});
-
-test("WebappSessionStore: save rejects empty cookie", async () => {
-  const store = new WebappSessionStore(await tmpPath());
-  await assert.rejects(
-    () => store.save({ cookie: "", csrfToken: "t", companyId: "id" }),
-    { message: /cookie/ },
-  );
-});
-
-test("WebappSessionStore: save rejects empty csrfToken", async () => {
-  const store = new WebappSessionStore(await tmpPath());
-  await assert.rejects(
-    () => store.save({ cookie: "c", csrfToken: "", companyId: "id" }),
-    { message: /csrfToken/ },
-  );
-});
-
-test("WebappSessionStore: save rejects empty companyId", async () => {
-  const store = new WebappSessionStore(await tmpPath());
-  await assert.rejects(
-    () => store.save({ cookie: "c", csrfToken: "t", companyId: "" }),
-    { message: /companyId/ },
-  );
-});

@@ -2,51 +2,26 @@
 
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { Readable } from "node:stream";
 import { logger } from "./logger.ts";
 
 export type RouteHandler = (req: Request) => Promise<Response | null>;
 
 export interface ServerConfig {
   port: number;
-  checkReady: () => Promise<boolean> | boolean;
   routes?: RouteHandler[];
 }
 
-function handleHealthz(): Response {
-  return Response.json({ status: "ok" });
-}
-
-async function handleReadyz(
-  checkReady: () => Promise<boolean> | boolean,
-): Promise<Response> {
-  const ready = await checkReady();
-  if (ready) {
-    return Response.json({ status: "ready" });
-  }
-  return Response.json({ status: "not ready" }, { status: 503 });
-}
+const MAX_BODY_BYTES = 1024 * 1024;
 
 async function route(req: Request, config: ServerConfig): Promise<Response> {
   const url = new URL(req.url);
-
   if (req.method === "GET" && url.pathname === "/healthz") {
-    return handleHealthz();
+    return Response.json({ status: "ok" });
   }
-
-  if (req.method === "GET" && url.pathname === "/readyz") {
-    return await handleReadyz(config.checkReady);
+  for (const handler of config.routes ?? []) {
+    const response = await handler(req);
+    if (response !== null) return response;
   }
-
-  if (config.routes) {
-    for (const handler of config.routes) {
-      const response = await handler(req);
-      if (response !== null) {
-        return response;
-      }
-    }
-  }
-
   return Response.json({ error: "not found" }, { status: 404 });
 }
 
@@ -56,31 +31,33 @@ export interface RunningServer {
   shutdown(): Promise<void>;
 }
 
-function toRequest(req: http.IncomingMessage): Request {
+/** The whole body, or null past MAX_BODY_BYTES (the rest is drained, not kept). */
+async function readBody(req: http.IncomingMessage): Promise<Buffer | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+  }
+  return size > MAX_BODY_BYTES ? null : Buffer.concat(chunks);
+}
+
+function toRequest(
+  req: http.IncomingMessage,
+  body: Buffer | undefined,
+): Request {
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
     if (Array.isArray(value)) for (const v of value) headers.append(name, v);
     else if (value !== undefined) headers.set(name, value);
   }
-  const hasBody = req.method !== "GET" && req.method !== "HEAD";
-  return new Request(requestUrl(req), {
+  // Path and query only: routes never use the Host (redirects are relative).
+  // Also accepts absolute-form targets ("GET http://host/path").
+  return new Request(new URL(req.url ?? "/", "http://localhost"), {
     method: req.method,
     headers,
-    body: hasBody ? (Readable.toWeb(req) as ReadableStream) : undefined,
-    duplex: "half",
+    body,
   });
-}
-
-/** Origin from the Host header (localhost if missing or invalid), path+query from the target. */
-function requestUrl(req: http.IncomingMessage): string {
-  // Also accepts absolute-form targets ("GET http://host/path").
-  const target = new URL(req.url ?? "/", "http://localhost");
-  const path = target.pathname + target.search;
-  try {
-    return new URL(path, `http://${req.headers.host ?? "localhost"}`).href;
-  } catch {
-    return new URL(path, "http://localhost").href;
-  }
 }
 
 async function handle(
@@ -91,7 +68,12 @@ async function handle(
 ): Promise<void> {
   let response: Response;
   try {
-    response = await route(toRequest(req), config);
+    const hasBody = req.method !== "GET" && req.method !== "HEAD";
+    const body = hasBody ? await readBody(req) : undefined;
+    response =
+      body === null
+        ? Response.json({ error: "payload too large" }, { status: 413 })
+        : await route(toRequest(req, body), config);
   } catch (error) {
     // Log it and answer a plain-text 500.
     logger.error("Request handler error", { error: String(error) });

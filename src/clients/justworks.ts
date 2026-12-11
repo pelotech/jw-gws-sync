@@ -1,193 +1,131 @@
-/** Justworks Partner API client with token management, retries, and pagination */
+/** Justworks Partner API client: OAuth tokens (refreshed on expiry or 401), retries, pagination */
 
 import type { Config } from "../config.ts";
-import type { TokenStore } from "../oauth/store.ts";
+import type { Logger } from "../logger.ts";
+import type { StoredTokens, TokenStore } from "../oauth/store.ts";
 import type {
   JustworksListResponse,
   JustworksMember,
   JustworksTokenResponse,
 } from "../types/justworks.ts";
+import { fetchWithRetry, httpError } from "./http.ts";
 import type { JustworksReadClient } from "./types.ts";
 
-const MAX_RETRIES = 3;
-const INITIAL_BACKOFF_MS = 1000;
+/**
+ * POST to Justworks' token endpoint: an authorization-code exchange or a
+ * refresh. A refresh response may omit refresh_token; the old one stays valid.
+ */
+export async function requestTokens(
+  config: Config,
+  params: Record<string, string>,
+): Promise<StoredTokens> {
+  const tokenUrl = `${config.jwBaseUrl.replace(/\/v1$/, "")}/oauth/token`;
+  const response = await fetch(tokenUrl, {
+    method: "POST",
+    body: new URLSearchParams({
+      client_id: config.jwClientId,
+      client_secret: config.jwClientSecret,
+      ...params,
+    }),
+  });
+  if (!response.ok) throw await httpError("Justworks token", response);
+
+  const data = (await response.json()) as Partial<JustworksTokenResponse>;
+  const refreshToken = data.refresh_token ?? params.refresh_token;
+  if (!data.access_token || !refreshToken || !data.expires_in) {
+    throw new Error("Justworks token response is missing fields");
+  }
+  return {
+    accessToken: data.access_token,
+    refreshToken,
+    expiresAt: Date.now() + data.expires_in * 1000,
+  };
+}
 
 export class JustworksPartnerClient implements JustworksReadClient {
   private config: Config;
   private tokenStore: TokenStore;
-  private logger: {
-    info: (msg: string, data?: Record<string, unknown>) => void;
-    warn: (msg: string, data?: Record<string, unknown>) => void;
-    error: (msg: string, data?: Record<string, unknown>) => void;
-  };
+  private logger: Logger;
 
-  constructor(
-    config: Config,
-    tokenStore: TokenStore,
-    logger: {
-      info: (msg: string, data?: Record<string, unknown>) => void;
-      warn: (msg: string, data?: Record<string, unknown>) => void;
-      error: (msg: string, data?: Record<string, unknown>) => void;
-    },
-  ) {
+  constructor(config: Config, tokenStore: TokenStore, logger: Logger) {
     this.config = config;
     this.tokenStore = tokenStore;
     this.logger = logger;
   }
 
-  /** Ensure we have a valid access token. Refreshes if expired. */
-  private async ensureToken(): Promise<string> {
-    const tokens = await this.tokenStore.load();
+  private async refresh(refreshToken: string): Promise<StoredTokens> {
+    this.logger.info("Refreshing Justworks access token");
+    const tokens = await requestTokens(this.config, {
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    });
+    await this.tokenStore.save(tokens);
+    return tokens;
+  }
+
+  private get(path: string, accessToken: string): Promise<Response> {
+    return fetchWithRetry(
+      `${this.config.jwBaseUrl}${path}`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+        },
+      },
+      this.logger,
+      "Justworks API",
+    );
+  }
+
+  /** GET with a valid token; a 401 (token revoked early) refreshes once and retries. */
+  private async request<T>(path: string): Promise<T> {
+    let tokens = await this.tokenStore.load();
     if (tokens === null) {
       throw new Error(
         "No tokens available — OAuth flow has not been completed",
       );
     }
-
-    if (this.tokenStore.isValid(tokens)) {
-      return tokens.accessToken;
+    if (!this.tokenStore.isValid(tokens)) {
+      tokens = await this.refresh(tokens.refreshToken);
     }
-
-    this.logger.info("Access token expired, refreshing");
-    await this.refreshToken(tokens.refreshToken);
-
-    const refreshed = await this.tokenStore.load();
-    if (refreshed === null) {
-      throw new Error("Token store empty after refresh");
+    let response = await this.get(path, tokens.accessToken);
+    if (response.status === 401) {
+      await response.body?.cancel();
+      tokens = await this.refresh(tokens.refreshToken);
+      response = await this.get(path, tokens.accessToken);
     }
-    return refreshed.accessToken;
+    if (!response.ok) throw await httpError("Justworks API", response);
+    return (await response.json()) as T;
   }
 
-  /** Refresh the access token using the refresh token. */
-  private async refreshToken(refreshToken: string): Promise<void> {
-    const body = new URLSearchParams({
-      grant_type: "refresh_token",
-      client_id: this.config.jwClientId,
-      client_secret: this.config.jwClientSecret,
-      refresh_token: refreshToken,
-    });
-
-    const tokenUrl = `${this.config.jwBaseUrl.replace(/\/v1$/, "")}/oauth/token`;
-    const response = await fetch(tokenUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: body.toString(),
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      this.logger.error("Token refresh failed", {
-        status: response.status,
-        body: text,
-      });
-      throw new Error(`Token refresh failed: ${response.status} ${text}`);
-    }
-
-    const data = (await response.json()) as JustworksTokenResponse;
-
-    await this.tokenStore.save({
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
-      expiresAt: Date.now() + data.expires_in * 1000,
-    });
-
-    this.logger.info("Token refreshed successfully");
-  }
-
-  /** Generic fetch wrapper with auth header, retries on 429/5xx, and exponential backoff. */
-  private async apiRequest<T>(path: string, options?: RequestInit): Promise<T> {
-    const url = `${this.config.jwBaseUrl}${path}`;
-
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      const token = await this.ensureToken();
-      const response = await fetch(url, {
-        ...options,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/json",
-          ...options?.headers,
-        },
-      });
-
-      if (response.ok) {
-        return (await response.json()) as T;
-      }
-
-      const isRetryable = response.status === 429 || response.status >= 500;
-      if (!isRetryable || attempt === MAX_RETRIES) {
-        const text = await response.text();
-        throw new Error(
-          `Justworks API error: ${response.status} ${response.statusText} — ${text}`,
+  /** Active and on-leave members (on-leave people keep their accounts). */
+  async listCurrentMembers(): Promise<JustworksMember[]> {
+    const statuses = ["ACTIVE", "ON_LEAVE"];
+    // Keyed by id: a member whose status changes mid-paging must not be listed twice.
+    const byId = new Map<string, JustworksMember>();
+    for (const status of statuses) {
+      let cursor: string | undefined;
+      do {
+        const params = new URLSearchParams({ employment_status: status });
+        if (cursor) params.set("cursor", cursor);
+        const page = await this.request<JustworksListResponse<JustworksMember>>(
+          `/members?${params}`,
         );
-      }
-
-      // Determine backoff delay
-      let delayMs = INITIAL_BACKOFF_MS * 2 ** attempt;
-      if (response.status === 429) {
-        const retryAfter = response.headers.get("Retry-After");
-        if (retryAfter) {
-          const retryAfterMs = parseInt(retryAfter, 10) * 1000;
-          if (!Number.isNaN(retryAfterMs) && retryAfterMs > 0) {
-            delayMs = retryAfterMs;
+        for (const member of page.data) {
+          // Don't trust the filter alone: anyone else listed would never be suspended.
+          if (statuses.includes(member.employment_status)) {
+            byId.set(member.id, member);
           }
         }
-      }
-
-      this.logger.warn("Retrying Justworks API request", {
-        path,
-        status: response.status,
-        attempt: attempt + 1,
-        delayMs,
-      });
-
-      // Consume body to free connection
-      await response.text();
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+        cursor = page.pagination.next_cursor;
+      } while (cursor);
     }
-
-    // Unreachable, but satisfies the compiler
-    throw new Error("Exhausted retries");
-  }
-
-  /** List all active members, handling pagination via next_cursor. */
-  async listActiveMembers(): Promise<JustworksMember[]> {
-    const members: JustworksMember[] = [];
-    let cursor: string | undefined;
-
-    do {
-      const params = new URLSearchParams({ employment_status: "ACTIVE" });
-      if (cursor) {
-        params.set("cursor", cursor);
-      }
-
-      const response = await this.apiRequest<
-        JustworksListResponse<JustworksMember>
-      >(`/members?${params.toString()}`);
-
-      members.push(...response.data);
-      cursor = response.pagination.next_cursor;
-
-      this.logger.info("Fetched members page", {
-        count: response.data.length,
-        total: members.length,
-        hasMore: cursor !== undefined,
-      });
-    } while (cursor);
-
+    const members = [...byId.values()];
+    this.logger.info("Fetched Justworks members", { count: members.length });
     return members;
   }
 
-  /** Get a single member by ID. */
-  async getMember(id: string): Promise<JustworksMember> {
-    return await this.apiRequest<JustworksMember>(`/members/${id}`);
+  getMember(id: string): Promise<JustworksMember> {
+    return this.request<JustworksMember>(`/members/${encodeURIComponent(id)}`);
   }
 }
-
-/**
- * Backwards-compatible alias.
- *
- * The class was renamed from `JustworksClient` to `JustworksPartnerClient` when
- * the read-client interface was introduced; keep this alias so any caller that
- * still references the old name continues to compile until it's updated.
- */
-export { JustworksPartnerClient as JustworksClient };
