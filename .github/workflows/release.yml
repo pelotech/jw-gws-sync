@@ -23,20 +23,18 @@ jobs:
       release_version: ${{ steps.release.outputs.version }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      # Release PRs opened with GITHUB_TOKEN don't trigger CI. A GitHub App
-      # token does: set vars.RELEASE_APP_ID and secrets.RELEASE_APP_PRIVATE_KEY.
+      # The org's release-please app: unlike GITHUB_TOKEN, its release PRs trigger CI.
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app-token
-        if: vars.RELEASE_APP_ID != ''
         with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          app-id: ${{ vars.ORG_RELEASE_PLEASE_CLIENT_ID }}
+          private-key: ${{ secrets.ORG_RELEASE_PLEASE_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
       - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         id: release
         with:
-          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
