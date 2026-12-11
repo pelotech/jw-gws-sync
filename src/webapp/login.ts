@@ -10,6 +10,7 @@
  */
 
 import type { Logger } from "../logger.ts";
+import type { WebappSession } from "./store.ts";
 import { totp } from "./totp.ts";
 
 export class LoginError extends Error {
@@ -21,7 +22,7 @@ export class LoginError extends Error {
 
 export type SignedIn = {
   status: "signed-in";
-  session: { cookie: string; companyId: string };
+  session: WebappSession;
 };
 
 export interface WebappLoginOptions {

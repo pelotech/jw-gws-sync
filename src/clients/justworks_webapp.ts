@@ -13,13 +13,9 @@
 import type { Logger } from "../logger.ts";
 import type { JustworksMember } from "../types/justworks.ts";
 import { mergeCookies } from "../webapp/cookies.ts";
+import type { WebappSession } from "../webapp/store.ts";
 import { fetchWithRetry, httpError } from "./http.ts";
 import type { JustworksReadClient } from "./types.ts";
-
-export interface WebappSessionValues {
-  cookie: string;
-  companyId: string;
-}
 
 /** One group of the directory (employees, contractors, …), split by department. */
 interface DirectoryGroup {
@@ -31,7 +27,7 @@ interface DirectoryGroup {
  * session is available (not yet bootstrapped or cleared via the admin UI);
  * the client treats that as expired.
  */
-export type WebappSessionProvider = () => Promise<WebappSessionValues | null>;
+export type WebappSessionProvider = () => Promise<WebappSession | null>;
 
 export interface JustworksWebappClientOptions {
   baseUrl: string;
@@ -110,7 +106,7 @@ export class JustworksWebappClient implements JustworksReadClient {
 
   /** GET with session headers; surfaces session-expired and bot-check responses as typed errors. */
   private async apiRequest<T>(
-    route: string | ((session: WebappSessionValues) => string),
+    route: string | ((session: WebappSession) => string),
     retried = false,
   ): Promise<T> {
     const session = await this.sessionProvider();
@@ -161,7 +157,7 @@ export class JustworksWebappClient implements JustworksReadClient {
     return this.signingIn;
   }
 
-  private authHeaders(session: WebappSessionValues): Record<string, string> {
+  private authHeaders(session: WebappSession): Record<string, string> {
     return {
       Cookie: session.cookie,
       "X-Active-Company-Id": session.companyId,
