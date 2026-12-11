@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadConfig } from "../src/config.ts";
+import { CONFIG_ENV_VARS, loadConfig } from "../src/config.ts";
 
 /** Base env that satisfies everything except JW-mode-specific vars. */
 const baseEnv: Record<string, string> = {
@@ -15,20 +15,8 @@ const baseEnv: Record<string, string> = {
 };
 
 function withEnv(env: Record<string, string>, fn: () => void): void {
-  const keys = Object.keys({ ...baseEnv, ...env });
-  // Include every env var the schema might read so we start from a clean slate.
-  const allKeys = new Set([
-    ...keys,
-    "JW_CLIENT_ID",
-    "JW_CLIENT_SECRET",
-    "JW_REDIRECT_URI",
-    "JW_BASE_URL",
-    "JW_CLIENT_MODE",
-    "JW_WEB_BASE_URL",
-    "JW_WEB_COOKIE",
-    "JW_WEB_CSRF_TOKEN",
-    "JW_WEB_COMPANY_ID",
-  ]);
+  // Start from a clean slate: every var the config reads, even if the shell (.env via direnv) sets it.
+  const allKeys = new Set(CONFIG_ENV_VARS);
   const saved: Record<string, string | undefined> = {};
   for (const k of allKeys) saved[k] = process.env[k];
   try {
@@ -144,12 +132,6 @@ test("defaults, coercion and boolean transforms", () => {
       JW_REDIRECT_URI: "r",
       SYNC_INTERVAL_MINUTES: "15",
       SYNC_INCLUDE_NO_DEPARTMENT: "false",
-      // blank = unset, so defaults apply even if the shell (.env via direnv) sets them
-      JW_CLIENT_MODE: "",
-      DRY_RUN: "",
-      PORT: "",
-      MAX_DELETES_PER_SYNC: "",
-      JW_BASE_URL: "",
     },
     () => {
       const cfg = loadConfig();
@@ -159,6 +141,8 @@ test("defaults, coercion and boolean transforms", () => {
       assert.equal(cfg.syncIncludeNoDepartment, false);
       assert.equal(cfg.port, 8080);
       assert.equal(cfg.maxDeletesPerSync, 10);
+      assert.equal(cfg.rateLimitDelayMs, 100);
+      assert.equal(cfg.groupPrefix, "justworks");
       assert.equal(cfg.jwBaseUrl, "https://public-api.justworks.com/v1");
     },
   );
