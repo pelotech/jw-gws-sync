@@ -38,7 +38,7 @@ phone and push factors aren't supported.
   current code (the form stays open for 5 minutes; a wrong code can be
   retried). When the session expires, the service starts a new sign-in on its
   own and waits on the page for the code; until someone enters it, syncs fail
-  with `JustworksSessionExpiredError`.
+  with `Justworks 401 on … — sign in again`.
 - **Accounts without MFA** sign in on their own, with no code.
 
 The session is saved on the volume (`/data/jw-webapp-session.json`, mode
@@ -55,7 +55,9 @@ never are. Justworks has no work email for a contractor, so add a note to their
 Justworks profile (**Notes**) titled `work-email` (`CONTRACTOR_EMAIL_NOTE`,
 case-insensitive) whose text is their address on `EMAIL_DOMAIN`, e.g.
 `ana@example.com`. Addresses in other notes are ignored. A contractor without
-that note is skipped and logged (`Contractor skipped: no work email note`). Removing the note later suspends their account, like a departure.
+that note is skipped and logged (`Contractor skipped: no work email note`).
+Removing the note later suspends their account, like a departure. Contractors
+are synced in webapp mode only.
 
 **Changing the address.** Get the note right before the first live sync. Once
 an account is linked (stamped with the person's Justworks ID on its first live
@@ -67,7 +69,6 @@ console (Google keeps the old address as an alias, and the link holds), or
 add the new address as an alias. Before an account is linked, a changed
 address is looked up fresh: if no Google account has it, a new one is created
 and the old one is left as is.
-Contractors are synced in webapp mode only.
 
 ## Connecting to Justworks (partner mode)
 
@@ -232,7 +233,7 @@ To upgrade, change the chart version: `targetRevision` in the Argo CD
 | Symptom                                                                       | Likely cause                                                                                     | Fix                                                                     |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
 | Browser keeps asking for a password                                           | Wrong `ADMIN_USERNAME` or `ADMIN_PASSWORD`                                                       | Check both in the Secret                                                |
-| `JustworksSessionExpiredError`                                                | The session expired and Okta wants a code                                                        | Sign in on the admin page, or set `JW_WEB_TOTP_SECRET`                  |
+| `Justworks 401 on … — sign in again` or `No webapp session available`         | The session expired and Okta wants a code                                                        | Sign in on the admin page, or set `JW_WEB_TOTP_SECRET`                  |
 | `Justworks 403 on /data/members/…/admin-details`                              | The Justworks account can't see employee profiles                                                | Give it **Company HR → Manage employees**                               |
 | "Justworks sign-in page refused (bot check?)"                                 | Cloudflare challenged the sign-in                                                                | Try again later; ask Justworks if it persists                           |
 | "OAuth flow has not been completed"                                           | Partner mode was never connected                                                                 | Click **Connect to Justworks** on the admin page                        |
