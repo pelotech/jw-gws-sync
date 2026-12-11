@@ -56,6 +56,17 @@ Justworks profile (**Notes**) titled `work-email` (`CONTRACTOR_EMAIL_NOTE`,
 case-insensitive) whose text is their address on `EMAIL_DOMAIN`, e.g.
 `ana@example.com`. Addresses in other notes are ignored. A contractor without
 that note is skipped and logged (`Contractor skipped: no work email note`). Removing the note later suspends their account, like a departure.
+
+**Changing the address.** Get the note right before the first live sync. Once
+an account is linked (stamped with the person's Justworks ID on its first live
+update), the sync finds it by that ID and never renames it. A different
+address in the note, or in an employee's Justworks work email, is then
+ignored, and each sync logs `Work email in Justworks differs from the linked
+Google account; not renamed`. To change it, rename the account in the Admin
+console (Google keeps the old address as an alias, and the link holds), or
+add the new address as an alias. Before an account is linked, a changed
+address is looked up fresh: if no Google account has it, a new one is created
+and the old one is left as is.
 Contractors are synced in webapp mode only.
 
 ## Connecting to Justworks (partner mode)
@@ -208,17 +219,18 @@ To upgrade, change the chart version: `targetRevision` in the Argo CD
 
 ## Common issues
 
-| Symptom                                                  | Likely cause                                                                                     | Fix                                                        |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| Browser keeps asking for a password                      | Wrong `ADMIN_USERNAME` or `ADMIN_PASSWORD`                                                       | Check both in the Secret                                   |
-| `JustworksSessionExpiredError`                           | The session expired and Okta wants a code                                                        | Sign in on the admin page, or set `JW_WEB_TOTP_SECRET`     |
-| `Justworks 403 on /data/members/…/admin-details`         | The Justworks account can't see employee profiles                                                | Give it **Company HR → Manage employees**                  |
-| "Justworks sign-in page refused (bot check?)"            | Cloudflare challenged the sign-in                                                                | Try again later; ask Justworks if it persists              |
-| "OAuth flow has not been completed"                      | Partner mode was never connected                                                                 | Click **Connect to Justworks** on the admin page           |
-| OAuth redirect fails                                     | `JW_REDIRECT_URI` doesn't match the Justworks app or the ingress host                            | Make all three the same                                    |
-| Webhooks get `401`                                       | `WEBHOOK_SECRET` differs from the Justworks subscription                                         | Set the same value in both                                 |
-| Expected people aren't synced                            | `SYNC_DEPARTMENTS` leaves them out, or `SYNC_INCLUDE_NO_DEPARTMENT=false`                        | Check both                                                 |
-| Sync fails with a 404 on the protected group             | `PROTECTED_GROUP` names a group that doesn't exist                                               | Fix the group address                                      |
-| Google `401 unauthorized_client` or `403 Not Authorized` | Delegation scopes missing, delegation not active yet, or the first `GOOGLE_ADMIN_EMAIL` is wrong | Check domain-wide delegation; changes can take a few hours |
-| Sync stops with "Circuit breaker"                        | More suspensions than `MAX_DELETES_PER_SYNC`                                                     | Find the cause before raising the limit                    |
-| `Welcome email failed`                                   | Missing `gmail.send` scope, Gmail API off, or the sender isn't a Workspace user with Gmail       | Fix the setup, then send that person the steps by hand     |
+| Symptom                                                                       | Likely cause                                                                                     | Fix                                                                     |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Browser keeps asking for a password                                           | Wrong `ADMIN_USERNAME` or `ADMIN_PASSWORD`                                                       | Check both in the Secret                                                |
+| `JustworksSessionExpiredError`                                                | The session expired and Okta wants a code                                                        | Sign in on the admin page, or set `JW_WEB_TOTP_SECRET`                  |
+| `Justworks 403 on /data/members/…/admin-details`                              | The Justworks account can't see employee profiles                                                | Give it **Company HR → Manage employees**                               |
+| "Justworks sign-in page refused (bot check?)"                                 | Cloudflare challenged the sign-in                                                                | Try again later; ask Justworks if it persists                           |
+| "OAuth flow has not been completed"                                           | Partner mode was never connected                                                                 | Click **Connect to Justworks** on the admin page                        |
+| OAuth redirect fails                                                          | `JW_REDIRECT_URI` doesn't match the Justworks app or the ingress host                            | Make all three the same                                                 |
+| Webhooks get `401`                                                            | `WEBHOOK_SECRET` differs from the Justworks subscription                                         | Set the same value in both                                              |
+| Expected people aren't synced                                                 | `SYNC_DEPARTMENTS` leaves them out, or `SYNC_INCLUDE_NO_DEPARTMENT=false`                        | Check both                                                              |
+| Sync fails with a 404 on the protected group                                  | `PROTECTED_GROUP` names a group that doesn't exist                                               | Fix the group address                                                   |
+| Google `401 unauthorized_client` or `403 Not Authorized`                      | Delegation scopes missing, delegation not active yet, or the first `GOOGLE_ADMIN_EMAIL` is wrong | Check domain-wide delegation; changes can take a few hours              |
+| Sync stops with "Circuit breaker"                                             | More suspensions than `MAX_DELETES_PER_SYNC`                                                     | Find the cause before raising the limit                                 |
+| `Welcome email failed`                                                        | Missing `gmail.send` scope, Gmail API off, or the sender isn't a Workspace user with Gmail       | Fix the setup, then send that person the steps by hand                  |
+| `Work email in Justworks differs from the linked Google account; not renamed` | The address changed in Justworks (or a contractor's note) after the account was linked           | Rename the account in the Admin console, or add the address as an alias |

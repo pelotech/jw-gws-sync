@@ -273,10 +273,31 @@ export class SyncOrchestrator {
     member: JustworksMember,
     linked: Map<string, GoogleUser>,
   ): Promise<CanonicalMember> {
+    const user = linked.get(member.id);
+    if (user) this.warnIfWorkEmailMoved(member, user);
     const email =
-      linked.get(member.id)?.primaryEmail.toLowerCase() ??
+      user?.primaryEmail.toLowerCase() ??
       (await this.emailGenerator.resolveEmail(member));
     return toCanonical(member, email, this.config.defaultOrgUnitPath);
+  }
+
+  /** Accounts are never renamed: flag a Justworks work email that's neither the address nor an alias. */
+  private warnIfWorkEmailMoved(member: JustworksMember, user: GoogleUser) {
+    const domain = `@${this.config.emailDomain.toLowerCase()}`;
+    const work = member.emails
+      .find(
+        (e) => e.type === "WORK" && e.address.toLowerCase().endsWith(domain),
+      )
+      ?.address.toLowerCase();
+    const known = [user.primaryEmail, ...(user.aliases ?? [])].map((a) =>
+      a.toLowerCase(),
+    );
+    if (work && !known.includes(work)) {
+      this.logger.warn(
+        "Work email in Justworks differs from the linked Google account; not renamed",
+        { justworksId: member.id, google: user.primaryEmail, justworks: work },
+      );
+    }
   }
 
   /** Sends a listed person the welcome email again, e.g. after their personal email was added. */

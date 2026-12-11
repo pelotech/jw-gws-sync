@@ -892,3 +892,32 @@ test("welcome email: a failed resend is reported to the page", async () => {
     /sendMail failed/,
   );
 });
+
+test("a linked account keeps its address when the Justworks work email changes, with a warning", async () => {
+  const warnings: string[] = [];
+  const logger = {
+    info: () => {},
+    error: () => {},
+    warn: (msg: string) => warnings.push(msg),
+  };
+  const member = (id: string, address: string) =>
+    jwMember(id, { emails: [{ type: "WORK", address }] });
+  const { sync, methods } = setup({
+    members: [
+      member("a", "ana.new@example.com"),
+      member("b", "bob.alias@example.com"),
+    ],
+    users: [
+      googleUser("ana@example.com", "a"),
+      googleUser("bob@example.com", "b", {
+        aliases: ["bob.alias@example.com"],
+      }),
+    ],
+    logger,
+  });
+  await sync.fullSync();
+  assert.ok(!methods().includes("createUser"));
+  assert.deepEqual(warnings, [
+    "Work email in Justworks differs from the linked Google account; not renamed",
+  ]);
+});

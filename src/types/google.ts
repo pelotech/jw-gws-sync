@@ -27,6 +27,7 @@ export interface GoogleUser {
   };
   suspended: boolean;
   orgUnitPath: string;
+  aliases?: string[];
   recoveryEmail?: string;
   phones?: GooglePhone[];
   organizations?: GoogleOrganization[];
