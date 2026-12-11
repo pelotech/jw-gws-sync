@@ -85,6 +85,28 @@ Once partner mode has run well, the webapp code can go: `src/webapp/`,
 `src/clients/justworks_webapp.ts`, the `jwWeb*` settings and their docs, and
 the webapp branch in `main.ts`.
 
+## Welcome emails
+
+With `WELCOME_EMAIL_FROM` set, each account the sync creates gets an email at
+the Justworks personal email: its new address and how to set a password. No
+password is sent; the person uses Google's **Forgot password?**, and the code
+goes to the personal email, which the sync set as the account's recovery email.
+
+To turn it on:
+
+1. In the Admin console, allow users to recover their own password: **Security
+   → Authentication → Account recovery → User account recovery**.
+2. Check it by hand: create a test user with a recovery email, then try
+   **Forgot password?** for it at accounts.google.com.
+3. Add the `gmail.send` scope and enable the Gmail API (see
+   [deployment](deployment.md#google-service-account)).
+4. Set `WELCOME_EMAIL_FROM` to a Workspace **user** with Gmail, such as
+   `people@<domain>` (not a group: the service sends as that user).
+
+Nothing is sent in a dry run, for accounts that already exist, or to members
+without a personal email. A failed send logs `Welcome email failed`; the
+account is still created, so send the steps by hand.
+
 ## Dry run
 
 `DRY_RUN` is on unless it's set to `"false"`. In a dry run the service reads
@@ -171,3 +193,4 @@ To upgrade, change the chart version: `targetRevision` in the Argo CD
 | Sync fails with a 404 on the protected group             | `PROTECTED_GROUP` names a group that doesn't exist                                               | Fix the group address                                      |
 | Google `401 unauthorized_client` or `403 Not Authorized` | Delegation scopes missing, delegation not active yet, or the first `GOOGLE_ADMIN_EMAIL` is wrong | Check domain-wide delegation; changes can take a few hours |
 | Sync stops with "Circuit breaker"                        | More suspensions than `MAX_DELETES_PER_SYNC`                                                     | Find the cause before raising the limit                    |
+| `Welcome email failed`                                   | Missing `gmail.send` scope, Gmail API off, or `WELCOME_EMAIL_FROM` isn't a Workspace user        | Fix the setup, then send that person the steps by hand     |

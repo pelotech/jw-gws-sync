@@ -150,6 +150,14 @@ const shape = z.object({
     .string()
     .default("")
     .describe("Google Group whose members are never suspended"),
+  welcomeEmailFrom: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .default("")
+    .describe(
+      "Workspace user that emails each new account's sign-in steps to the Justworks personal email; empty sends none (needs the gmail.send scope)",
+    ),
   syncName: fieldMode("always").describe(
     "First and last name of existing accounts (see Field settings)",
   ),

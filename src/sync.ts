@@ -262,6 +262,26 @@ export class SyncOrchestrator {
     return toCanonical(member, email, this.config.defaultOrgUnitPath);
   }
 
+  /** Tells a new account how to set its password; a failed send is logged, not fatal. */
+  private async sendWelcome(m: CanonicalMember): Promise<void> {
+    const from = this.config.welcomeEmailFrom;
+    if (!from || !m.recoveryEmail) return;
+    try {
+      await this.gws.sendMail(
+        from,
+        m.recoveryEmail,
+        "Your new Google account",
+        welcomeText(m),
+      );
+      this.logger.info("Sent welcome email", { email: m.primaryEmail });
+    } catch (err) {
+      this.logger.error("Welcome email failed", {
+        email: m.primaryEmail,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   /** Execute one action, or only log it in dry-run mode. */
   private async apply(action: SyncAction): Promise<void> {
     if (action.type === "NO_CHANGE") return;
@@ -293,6 +313,7 @@ export class SyncOrchestrator {
           email: m.primaryEmail,
           justworksId: m.justworksId,
         });
+        await this.sendWelcome(m);
         break;
       }
       case "UPDATE": {
@@ -365,3 +386,16 @@ export class SyncOrchestrator {
     return emails;
   }
 }
+
+/** No password in it: the person sets one through Google's recovery, using this address. */
+const welcomeText = (m: CanonicalMember) => `Hi ${m.givenName},
+
+Your work Google account is ready: ${m.primaryEmail}
+
+To set your password:
+1. Go to https://accounts.google.com and enter ${m.primaryEmail}.
+2. Choose "Forgot password?".
+3. Google sends a code to this email address. Enter it, then choose a password.
+
+This email was sent automatically when your account was created.
+`;

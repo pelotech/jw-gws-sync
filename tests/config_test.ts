@@ -210,6 +210,7 @@ test("env var names: every config key maps to its documented name", () => {
     "SYNC_RECOVERY_EMAIL",
     "SYNC_WORK_PHONE",
     "WEBHOOK_SECRET",
+    "WELCOME_EMAIL_FROM",
   ]);
 });
 

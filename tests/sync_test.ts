@@ -110,6 +110,7 @@ function setup(opts: {
     createGroup: record("createGroup"),
     addGroupMember: record("addGroupMember"),
     removeGroupMember: record("removeGroupMember"),
+    sendMail: record("sendMail"),
   } as unknown as GoogleWorkspaceClient;
   const jw = {
     listCurrentMembers: async () => opts.members,
@@ -774,4 +775,52 @@ test("an admin account is never removed from a department group", async () => {
   });
   await sync.fullSync();
   assert.ok(!calls.some((c) => c.method === "removeGroupMember"));
+});
+
+const newHire = () =>
+  jwMember("a", {
+    emails: [{ type: "PERSONAL", address: "ann@home.example" }],
+  });
+
+test("welcome email: a new account is announced at the personal email", async () => {
+  const { sync, calls, methods } = setup({
+    members: [newHire()],
+    users: [],
+    config: { welcomeEmailFrom: "hr@example.com" },
+  });
+  await sync.fullSync();
+  assert.ok(methods().indexOf("sendMail") > methods().indexOf("createUser"));
+  const sent = calls.find((c) => c.method === "sendMail");
+  const [from, to, subject, text] = (sent?.args ?? []) as string[];
+  assert.equal(from, "hr@example.com");
+  assert.equal(to, "ann@home.example");
+  assert.match(subject, /Google account/);
+  assert.match(text, /ann\.a@example\.com/);
+  assert.match(text, /Forgot password/);
+  assert.doesNotMatch(text, /password: /i); // never a password in the email
+});
+
+test("welcome email: none unless WELCOME_EMAIL_FROM is set and there's a personal email", async () => {
+  const off = setup({ members: [newHire()], users: [] });
+  await off.sync.fullSync();
+  const noPersonal = setup({
+    members: [jwMember("a")],
+    users: [],
+    config: { welcomeEmailFrom: "hr@example.com" },
+  });
+  await noPersonal.sync.fullSync();
+  assert.ok(!off.methods().includes("sendMail"));
+  assert.ok(!noPersonal.methods().includes("sendMail"));
+  assert.ok(noPersonal.methods().includes("createUser"));
+});
+
+test("welcome email: a failed send leaves the account created", async () => {
+  const { sync } = setup({
+    members: [newHire()],
+    users: [],
+    config: { welcomeEmailFrom: "hr@example.com" },
+    fail: (method) => method === "sendMail",
+  });
+  const result = await sync.fullSync();
+  assert.equal(result.summary.created, 1);
 });
