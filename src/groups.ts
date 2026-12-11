@@ -2,8 +2,7 @@
 
 import type { GoogleWorkspaceClient } from "./clients/google.ts";
 import type { Config } from "./config.ts";
-import type { CanonicalMember } from "./types/internal.ts";
-import type { GroupSyncResult } from "./types/internal.ts";
+import type { CanonicalMember, GroupSyncResult } from "./types/internal.ts";
 
 export type Logger = {
   info: (msg: string, data?: Record<string, unknown>) => void;
@@ -80,9 +79,9 @@ export class GroupManager {
       if (!deptMembers.has(member.department)) {
         deptMembers.set(member.department, new Set());
       }
-      deptMembers.get(member.department)!.add(
-        member.primaryEmail.toLowerCase(),
-      );
+      deptMembers
+        .get(member.department)!
+        .add(member.primaryEmail.toLowerCase());
     }
 
     // Step 2: Get existing managed groups

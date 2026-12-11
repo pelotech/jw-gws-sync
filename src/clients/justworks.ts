@@ -55,8 +55,7 @@ export class JustworksPartnerClient implements JustworksReadClient {
       refresh_token: refreshToken,
     });
 
-    const tokenUrl = this.config.jwBaseUrl.replace(/\/v1$/, "") +
-      "/oauth/token";
+    const tokenUrl = `${this.config.jwBaseUrl.replace(/\/v1$/, "")}/oauth/token`;
     const response = await fetch(tokenUrl, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -72,7 +71,7 @@ export class JustworksPartnerClient implements JustworksReadClient {
       throw new Error(`Token refresh failed: ${response.status} ${text}`);
     }
 
-    const data = await response.json() as JustworksTokenResponse;
+    const data = (await response.json()) as JustworksTokenResponse;
 
     await this.tokenStore.save({
       accessToken: data.access_token,
@@ -92,14 +91,14 @@ export class JustworksPartnerClient implements JustworksReadClient {
       const response = await fetch(url, {
         ...options,
         headers: {
-          "Authorization": `Bearer ${token}`,
-          "Accept": "application/json",
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
           ...options?.headers,
         },
       });
 
       if (response.ok) {
-        return await response.json() as T;
+        return (await response.json()) as T;
       }
 
       const isRetryable = response.status === 429 || response.status >= 500;
@@ -111,12 +110,12 @@ export class JustworksPartnerClient implements JustworksReadClient {
       }
 
       // Determine backoff delay
-      let delayMs = INITIAL_BACKOFF_MS * Math.pow(2, attempt);
+      let delayMs = INITIAL_BACKOFF_MS * 2 ** attempt;
       if (response.status === 429) {
         const retryAfter = response.headers.get("Retry-After");
         if (retryAfter) {
           const retryAfterMs = parseInt(retryAfter, 10) * 1000;
-          if (!isNaN(retryAfterMs) && retryAfterMs > 0) {
+          if (!Number.isNaN(retryAfterMs) && retryAfterMs > 0) {
             delayMs = retryAfterMs;
           }
         }
@@ -151,9 +150,7 @@ export class JustworksPartnerClient implements JustworksReadClient {
 
       const response = await this.apiRequest<
         JustworksListResponse<JustworksMember>
-      >(
-        `/members?${params.toString()}`,
-      );
+      >(`/members?${params.toString()}`);
 
       members.push(...response.data);
       cursor = response.pagination.next_cursor;

@@ -45,7 +45,7 @@ export class TokenStore {
       await Deno.mkdir(dir, { recursive: true });
     }
 
-    const tmpPath = this.storagePath + ".tmp";
+    const tmpPath = `${this.storagePath}.tmp`;
     await Deno.writeTextFile(tmpPath, JSON.stringify(tokens, null, 2), {
       mode: 0o600,
     });

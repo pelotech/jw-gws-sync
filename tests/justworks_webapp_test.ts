@@ -44,40 +44,37 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-Deno.test(
-  "getMember: hits /data/members/:id/admin-details with the right auth headers",
-  async () => {
-    let capturedUrl = "";
-    let capturedHeaders: Record<string, string> = {};
-    const fakeFetch: typeof fetch = (input, init) => {
-      capturedUrl = String(input);
-      capturedHeaders = (init?.headers ?? {}) as Record<string, string>;
-      return Promise.resolve(jsonResponse(stubAdminDetails()));
-    };
+Deno.test("getMember: hits /data/members/:id/admin-details with the right auth headers", async () => {
+  let capturedUrl = "";
+  let capturedHeaders: Record<string, string> = {};
+  const fakeFetch: typeof fetch = (input, init) => {
+    capturedUrl = String(input);
+    capturedHeaders = (init?.headers ?? {}) as Record<string, string>;
+    return Promise.resolve(jsonResponse(stubAdminDetails()));
+  };
 
-    const client = new JustworksWebappClient({
-      baseUrl: "https://api.payroll.justworks.com",
-      sessionProvider: () =>
-        Promise.resolve({
-          cookie: "sess=abc; csrf=def",
-          csrfToken: "csrf-token-value",
-          companyId: "company_01xyz",
-        }),
-      logger: silentLogger,
-      fetcher: fakeFetch,
-    });
+  const client = new JustworksWebappClient({
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () =>
+      Promise.resolve({
+        cookie: "sess=abc; csrf=def",
+        csrfToken: "csrf-token-value",
+        companyId: "company_01xyz",
+      }),
+    logger: silentLogger,
+    fetcher: fakeFetch,
+  });
 
-    await client.getMember("member_01abc");
+  await client.getMember("member_01abc");
 
-    assertEquals(
-      capturedUrl,
-      "https://api.payroll.justworks.com/data/members/member_01abc/admin-details",
-    );
-    assertEquals(capturedHeaders["Cookie"], "sess=abc; csrf=def");
-    assertEquals(capturedHeaders["X-CSRF-Token"], "csrf-token-value");
-    assertEquals(capturedHeaders["X-Active-Company-Id"], "company_01xyz");
-  },
-);
+  assertEquals(
+    capturedUrl,
+    "https://api.payroll.justworks.com/data/members/member_01abc/admin-details",
+  );
+  assertEquals(capturedHeaders.Cookie, "sess=abc; csrf=def");
+  assertEquals(capturedHeaders["X-CSRF-Token"], "csrf-token-value");
+  assertEquals(capturedHeaders["X-Active-Company-Id"], "company_01xyz");
+});
 
 Deno.test("getMember: maps admin-details payload to JustworksMember shape", async () => {
   const fakeFetch: typeof fetch = () =>
@@ -119,12 +116,14 @@ Deno.test("getMember: maps admin-details payload to JustworksMember shape", asyn
 
 Deno.test("getMember: terminated member maps to TERMINATED status", async () => {
   const fakeFetch: typeof fetch = () =>
-    Promise.resolve(jsonResponse(
-      stubAdminDetails({
-        member_status: "inactive",
-        termination_status: "voluntary",
-      }),
-    ));
+    Promise.resolve(
+      jsonResponse(
+        stubAdminDetails({
+          member_status: "inactive",
+          termination_status: "voluntary",
+        }),
+      ),
+    );
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
@@ -140,9 +139,7 @@ Deno.test("getMember: terminated member maps to TERMINATED status", async () => 
 
 Deno.test("getMember: 401 throws JustworksSessionExpiredError", async () => {
   const fakeFetch: typeof fetch = () =>
-    Promise.resolve(
-      new Response("Unauthorized", { status: 401 }),
-    );
+    Promise.resolve(new Response("Unauthorized", { status: 401 }));
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
@@ -259,9 +256,9 @@ Deno.test("client: sessionProvider is resolved fresh on every request", async ()
   await client.getMember("m1");
   await client.getMember("m2");
 
-  assertEquals(capturedHeaders[0]["Cookie"], "c1");
+  assertEquals(capturedHeaders[0].Cookie, "c1");
   assertEquals(capturedHeaders[0]["X-CSRF-Token"], "t1");
-  assertEquals(capturedHeaders[1]["Cookie"], "c2");
+  assertEquals(capturedHeaders[1].Cookie, "c2");
   assertEquals(capturedHeaders[1]["X-CSRF-Token"], "t2");
 });
 
@@ -289,18 +286,22 @@ Deno.test("listActiveMembers: two-phase fetch (list + per-member admin-details)"
     capturedUrls.push(url);
 
     if (url.endsWith("/data/manage-people")) {
-      return Promise.resolve(jsonResponse({
-        members: [
-          { member_id: "m1", member_status: "active" },
-          { member_id: "m2", member_status: "active" },
-          { member_id: "m3", member_status: "inactive" },
-        ],
-      }));
+      return Promise.resolve(
+        jsonResponse({
+          members: [
+            { member_id: "m1", member_status: "active" },
+            { member_id: "m2", member_status: "active" },
+            { member_id: "m3", member_status: "inactive" },
+          ],
+        }),
+      );
     }
     const id = url.match(/members\/(m\d)\/admin-details/)?.[1] ?? "m?";
-    return Promise.resolve(jsonResponse(
-      stubAdminDetails({ member_id: id, first_name: id.toUpperCase() }),
-    ));
+    return Promise.resolve(
+      jsonResponse(
+        stubAdminDetails({ member_id: id, first_name: id.toUpperCase() }),
+      ),
+    );
   };
 
   const client = new JustworksWebappClient({

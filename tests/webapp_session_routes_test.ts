@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { WebappSessionStore } from "../src/webapp/store.ts";
 import { createWebappSessionRoutes } from "../src/webapp/routes.ts";
+import { WebappSessionStore } from "../src/webapp/store.ts";
 
 async function newStore(): Promise<WebappSessionStore> {
   const dir = await Deno.makeTempDir({ prefix: "jw-webapp-routes-test-" });
@@ -108,7 +108,8 @@ Deno.test("webapp routes: GET /webapp-session/status shows has_session without l
   // Must not leak the values
   const raw = JSON.stringify(body2);
   if (
-    raw.includes("super-secret-cookie") || raw.includes("super-secret-csrf")
+    raw.includes("super-secret-cookie") ||
+    raw.includes("super-secret-csrf")
   ) {
     throw new Error(`status endpoint leaked session values: ${raw}`);
   }

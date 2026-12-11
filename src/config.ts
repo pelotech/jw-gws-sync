@@ -4,83 +4,85 @@ import { z } from "zod";
 
 const nonEmptyString = z.string().min(1, "must not be empty");
 
-const configSchema = z.object({
-  // Justworks client mode — selects which read client the orchestrator uses.
-  jwClientMode: z.enum(["partner", "webapp"]).default("partner"),
+const configSchema = z
+  .object({
+    // Justworks client mode — selects which read client the orchestrator uses.
+    jwClientMode: z.enum(["partner", "webapp"]).default("partner"),
 
-  // Partner (OAuth) mode vars — validated conditionally below.
-  jwClientId: z.string().default(""),
-  jwClientSecret: z.string().default(""),
-  jwRedirectUri: z.string().default(""),
-  jwBaseUrl: z.string().default("https://public-api.justworks.com/v1"),
+    // Partner (OAuth) mode vars — validated conditionally below.
+    jwClientId: z.string().default(""),
+    jwClientSecret: z.string().default(""),
+    jwRedirectUri: z.string().default(""),
+    jwBaseUrl: z.string().default("https://public-api.justworks.com/v1"),
 
-  // Webapp (session-cookie) mode vars — validated conditionally below.
-  jwWebBaseUrl: z.string().default(""),
-  jwWebCookie: z.string().default(""),
-  jwWebCsrfToken: z.string().default(""),
-  jwWebCompanyId: z.string().default(""),
+    // Webapp (session-cookie) mode vars — validated conditionally below.
+    jwWebBaseUrl: z.string().default(""),
+    jwWebCookie: z.string().default(""),
+    jwWebCsrfToken: z.string().default(""),
+    jwWebCompanyId: z.string().default(""),
 
-  // Google
-  googleServiceAccountJson: nonEmptyString,
-  googleAdminEmail: nonEmptyString,
-  googleDomain: nonEmptyString,
-  googleCustomerId: nonEmptyString,
+    // Google
+    googleServiceAccountJson: nonEmptyString,
+    googleAdminEmail: nonEmptyString,
+    googleDomain: nonEmptyString,
+    googleCustomerId: nonEmptyString,
 
-  // Sync
-  emailDomain: nonEmptyString,
-  syncIntervalMinutes: z.coerce.number().int().positive().default(60),
-  dryRun: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
-  maxDeletesPerSync: z.coerce.number().int().positive().default(10),
-  rateLimitDelayMs: z.coerce.number().int().nonnegative().default(100),
-  defaultOrgUnitPath: z.string().default("/"),
-  groupPrefix: z.string().default("justworks"),
-  syncDepartments: z.string().default("*"),
-  syncIncludeNoDepartment: z
-    .enum(["true", "false"])
-    .default("true")
-    .transform((v) => v === "true"),
-  protectedGroup: z.string().default(""),
+    // Sync
+    emailDomain: nonEmptyString,
+    syncIntervalMinutes: z.coerce.number().int().positive().default(60),
+    dryRun: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    maxDeletesPerSync: z.coerce.number().int().positive().default(10),
+    rateLimitDelayMs: z.coerce.number().int().nonnegative().default(100),
+    defaultOrgUnitPath: z.string().default("/"),
+    groupPrefix: z.string().default("justworks"),
+    syncDepartments: z.string().default("*"),
+    syncIncludeNoDepartment: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    protectedGroup: z.string().default(""),
 
-  // Server
-  webhookSecret: nonEmptyString,
-  port: z.coerce.number().int().positive().max(65535).default(8080),
+    // Server
+    webhookSecret: nonEmptyString,
+    port: z.coerce.number().int().positive().max(65535).default(8080),
 
-  // Storage
-  tokenStoragePath: z.string().default("/data/jw-tokens.json"),
-  webappSessionStoragePath: z
-    .string()
-    .default("/data/jw-webapp-session.json"),
-}).superRefine((cfg, ctx) => {
-  if (cfg.jwClientMode === "partner") {
-    const required: Array<keyof typeof cfg> = [
-      "jwClientId",
-      "jwClientSecret",
-      "jwRedirectUri",
-    ];
-    for (const key of required) {
-      if (!cfg[key]) {
+    // Storage
+    tokenStoragePath: z.string().default("/data/jw-tokens.json"),
+    webappSessionStoragePath: z
+      .string()
+      .default("/data/jw-webapp-session.json"),
+  })
+  .superRefine((cfg, ctx) => {
+    if (cfg.jwClientMode === "partner") {
+      const required: Array<keyof typeof cfg> = [
+        "jwClientId",
+        "jwClientSecret",
+        "jwRedirectUri",
+      ];
+      for (const key of required) {
+        if (!cfg[key]) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [key],
+            message: `required when JW_CLIENT_MODE=partner`,
+          });
+        }
+      }
+    } else {
+      // Only the base URL is required up front. Cookie / CSRF / company ID
+      // can be supplied either via env seeds or via the /webapp-session admin UI.
+      if (!cfg.jwWebBaseUrl) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: [key],
-          message: `required when JW_CLIENT_MODE=partner`,
+          path: ["jwWebBaseUrl"],
+          message: `required when JW_CLIENT_MODE=webapp`,
         });
       }
     }
-  } else {
-    // Only the base URL is required up front. Cookie / CSRF / company ID
-    // can be supplied either via env seeds or via the /webapp-session admin UI.
-    if (!cfg.jwWebBaseUrl) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["jwWebBaseUrl"],
-        message: `required when JW_CLIENT_MODE=webapp`,
-      });
-    }
-  }
-});
+  });
 
 export type Config = z.infer<typeof configSchema>;
 

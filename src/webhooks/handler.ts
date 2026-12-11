@@ -1,7 +1,7 @@
 /** Webhook handler for Justworks events */
 
-import type { SyncOrchestrator } from "../sync.ts";
 import type { Config } from "../config.ts";
+import type { SyncOrchestrator } from "../sync.ts";
 import { verifyWebhookSignature } from "./verify.ts";
 
 export type Logger = {
@@ -136,20 +136,23 @@ export function createWebhookHandler(
     });
 
     // Respond 200 immediately, process async (fire-and-forget)
-    syncOrchestrator.syncMember(memberId).then((action) => {
-      logger.info("Webhook sync completed", {
-        type: event.type,
-        memberId,
-        actionType: action.type,
+    syncOrchestrator
+      .syncMember(memberId)
+      .then((action) => {
+        logger.info("Webhook sync completed", {
+          type: event.type,
+          memberId,
+          actionType: action.type,
+        });
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        logger.error("Webhook sync failed", {
+          type: event.type,
+          memberId,
+          error: message,
+        });
       });
-    }).catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err);
-      logger.error("Webhook sync failed", {
-        type: event.type,
-        memberId,
-        error: message,
-      });
-    });
 
     return Response.json({ status: "accepted" });
   };

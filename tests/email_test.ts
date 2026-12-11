@@ -5,9 +5,7 @@ import type { JustworksMember } from "../src/types/justworks.ts";
 
 // --- Helpers ---
 
-function makeMember(
-  overrides: Partial<JustworksMember> = {},
-): JustworksMember {
+function makeMember(overrides: Partial<JustworksMember> = {}): JustworksMember {
   return {
     id: "jw-001",
     given_name: "John",

@@ -1,8 +1,5 @@
 {
-  "exclude": [
-    "charts/",
-    ".github/"
-  ],
+  "exclude": ["charts/", ".github/"],
   "fmt": {
     "exclude": ["CHANGELOG.md"]
   },

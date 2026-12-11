@@ -139,7 +139,7 @@ export class JustworksWebappClient implements JustworksReadClient {
       }
 
       if (response.ok) {
-        return await response.json() as T;
+        return (await response.json()) as T;
       }
 
       const isRetryable = response.status === 429 || response.status >= 500;
@@ -150,12 +150,12 @@ export class JustworksWebappClient implements JustworksReadClient {
         );
       }
 
-      let delayMs = this.initialBackoffMs * Math.pow(2, attempt);
+      let delayMs = this.initialBackoffMs * 2 ** attempt;
       if (response.status === 429) {
         const retryAfter = response.headers.get("Retry-After");
         if (retryAfter !== null) {
           const retryAfterMs = parseInt(retryAfter, 10) * 1000;
-          if (!isNaN(retryAfterMs) && retryAfterMs >= 0) {
+          if (!Number.isNaN(retryAfterMs) && retryAfterMs >= 0) {
             delayMs = retryAfterMs;
           }
         }
@@ -179,10 +179,10 @@ export class JustworksWebappClient implements JustworksReadClient {
 
   private authHeaders(session: WebappSessionValues): Record<string, string> {
     return {
-      "Cookie": session.cookie,
+      Cookie: session.cookie,
       "X-CSRF-Token": session.csrfToken,
       "X-Active-Company-Id": session.companyId,
-      "Accept": "application/json",
+      Accept: "application/json",
     };
   }
 
@@ -207,40 +207,42 @@ export class JustworksWebappClient implements JustworksReadClient {
       phones.push({ type: "PERSONAL", number: raw.phone_home });
     }
 
-    const department = typeof raw.department_id === "string" &&
-        typeof raw.department_name === "string"
-      ? { id: raw.department_id, name: raw.department_name }
-      : undefined;
+    const department =
+      typeof raw.department_id === "string" &&
+      typeof raw.department_name === "string"
+        ? { id: raw.department_id, name: raw.department_name }
+        : undefined;
 
-    const manager = typeof raw.manager_member_id === "string" &&
-        raw.manager_member_id
-      ? { id: raw.manager_member_id }
-      : undefined;
+    const manager =
+      typeof raw.manager_member_id === "string" && raw.manager_member_id
+        ? { id: raw.manager_member_id }
+        : undefined;
 
-    const office = raw.office && typeof raw.office === "object" &&
-        typeof (raw.office as { name?: unknown }).name === "string"
-      ? (raw.office as { name: string }).name
-      : undefined;
+    const office =
+      raw.office &&
+      typeof raw.office === "object" &&
+      typeof (raw.office as { name?: unknown }).name === "string"
+        ? (raw.office as { name: string }).name
+        : undefined;
 
     const status = raw.termination_status
       ? "TERMINATED"
       : raw.member_status === "active"
-      ? "ACTIVE"
-      : "ON_LEAVE";
+        ? "ACTIVE"
+        : "ON_LEAVE";
 
     return {
       id: String(raw.member_id ?? ""),
       given_name: String(raw.first_name ?? ""),
       family_name: String(raw.last_name ?? ""),
-      preferred_name: typeof raw.preferred_name === "string" &&
-          raw.preferred_name
-        ? raw.preferred_name
-        : undefined,
+      preferred_name:
+        typeof raw.preferred_name === "string" && raw.preferred_name
+          ? raw.preferred_name
+          : undefined,
       emails,
       phones,
-      job_title: typeof raw.desk_title === "string"
-        ? raw.desk_title
-        : undefined,
+      job_title:
+        typeof raw.desk_title === "string" ? raw.desk_title : undefined,
       department,
       manager,
       office,

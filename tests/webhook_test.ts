@@ -1,8 +1,8 @@
 import { assertEquals } from "@std/assert";
-import { verifyWebhookSignature } from "../src/webhooks/verify.ts";
-import { createWebhookHandler } from "../src/webhooks/handler.ts";
-import type { SyncOrchestrator } from "../src/sync.ts";
 import type { Config } from "../src/config.ts";
+import type { SyncOrchestrator } from "../src/sync.ts";
+import { createWebhookHandler } from "../src/webhooks/handler.ts";
+import { verifyWebhookSignature } from "../src/webhooks/verify.ts";
 
 // --- Helpers ---
 

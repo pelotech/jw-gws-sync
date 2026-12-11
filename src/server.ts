@@ -48,9 +48,8 @@ async function route(req: Request, config: ServerConfig): Promise<Response> {
 }
 
 export function startServer(config: ServerConfig): Deno.HttpServer {
-  const server = Deno.serve(
-    { port: config.port, onListen: () => {} },
-    (req) => route(req, config),
+  const server = Deno.serve({ port: config.port, onListen: () => {} }, (req) =>
+    route(req, config),
   );
 
   logger.info("Server started", { port: config.port });

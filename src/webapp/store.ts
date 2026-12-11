@@ -59,7 +59,7 @@ export class WebappSessionStore {
       savedAt: Date.now(),
     };
 
-    const tmpPath = this.storagePath + ".tmp";
+    const tmpPath = `${this.storagePath}.tmp`;
     await Deno.writeTextFile(tmpPath, JSON.stringify(payload, null, 2), {
       mode: 0o600,
     });

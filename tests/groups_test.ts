@@ -41,10 +41,7 @@ Deno.test("groupDisplayName: formats correctly", () => {
 });
 
 Deno.test("groupDisplayName: capitalizes prefix", () => {
-  assertEquals(
-    GroupManager.groupDisplayName("jw", "Sales"),
-    "Jw Sales",
-  );
+  assertEquals(GroupManager.groupDisplayName("jw", "Sales"), "Jw Sales");
 });
 
 Deno.test("groupDisplayName: preserves department casing", () => {

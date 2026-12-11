@@ -91,8 +91,7 @@ export class EmailGenerator {
         for (const part of middleParts) {
           const initial = part.replace(/\./g, "").toLowerCase();
           if (initial.length === 1) {
-            const middleEmail =
-              `${firstName}.${initial}.${lastName}@${this.domain}`;
+            const middleEmail = `${firstName}.${initial}.${lastName}@${this.domain}`;
             if (!(await this.isConflict(middleEmail))) {
               this.batchCache.add(middleEmail);
               this.logger.info("Resolved email with middle initial", {

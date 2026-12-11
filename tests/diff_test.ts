@@ -4,15 +4,13 @@ import {
   computeSyncActions,
   toCanonical,
 } from "../src/diff.ts";
-import type { CanonicalMember } from "../src/types/internal.ts";
 import type { GoogleUser } from "../src/types/google.ts";
+import type { CanonicalMember } from "../src/types/internal.ts";
 import type { JustworksMember } from "../src/types/justworks.ts";
 
 // --- Helpers ---
 
-function makeMember(
-  overrides: Partial<JustworksMember> = {},
-): JustworksMember {
+function makeMember(overrides: Partial<JustworksMember> = {}): JustworksMember {
   return {
     id: "jw-001",
     given_name: "John",
@@ -39,9 +37,7 @@ function makeCanonical(
   };
 }
 
-function makeGoogleUser(
-  overrides: Partial<GoogleUser> = {},
-): GoogleUser {
+function makeGoogleUser(overrides: Partial<GoogleUser> = {}): GoogleUser {
   return {
     primaryEmail: "john.doe@example.com",
     name: { givenName: "John", familyName: "Doe" },
