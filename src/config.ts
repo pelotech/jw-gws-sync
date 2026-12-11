@@ -231,7 +231,9 @@ export const configShape = z.object({
   dataDir: z
     .string()
     .default("/data")
-    .describe("Directory for stored OAuth tokens and the Justworks session"),
+    .describe(
+      "Directory for stored OAuth tokens, the Justworks session and the sync history",
+    ),
   adminUsername: z
     .string()
     .default("admin")

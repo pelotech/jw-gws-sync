@@ -2,7 +2,8 @@
 
 Keeps Google Workspace in step with the Justworks roster. Active employees and
 contractors get Google accounts, people who leave are suspended, and each department gets a
-Google Group whose members match Justworks.
+Google Group whose members match Justworks. Contractors, the contractors group
+and managers need webapp mode, the mode that signs in to Justworks.
 
 ## Status
 
@@ -50,7 +51,8 @@ and on each Justworks webhook in partner mode, it:
    as soon as someone appears in Justworks, before their start date.
 
 The admin page at `https://<host>/` shows the connection, the last sync's
-numbers and the recent log, and has buttons to sign in and to sync now.
+numbers, the sync history, who can be sent a welcome email again, every
+setting and the recent log, and has buttons to sign in and to sync now.
 
 ## Quickstart (webapp mode)
 

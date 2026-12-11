@@ -19,10 +19,11 @@ It shows:
   suspended and skipped
 - Justworks and Google counts: employees in scope, Google users, accounts
   linked to Justworks, and group changes
-- **History**: the last 100 syncs, newest first, each opening to who changed,
+- **Welcome emails**: who can be sent their sign-in steps again
+- **History**: the last 100 full syncs (not webhook syncs), newest first, each opening to who changed,
   which fields, and its errors (no field values). A run that repeats the one
   before it isn't listed again, so a dry run every few minutes doesn't fill it.
-- every setting, with secrets shown only as set or not set
+- every setting with its description, secrets shown only as set or not set
 - the last 200 log lines
 
 **Sync now** runs a full sync straight away (dry run still applies). History is
@@ -148,22 +149,25 @@ blank).
 When a sync has errors, they're emailed from the sender (`WELCOME_EMAIL_FROM`,
 or the first `GOOGLE_ADMIN_EMAIL`) to the sender and every `GOOGLE_ADMIN_EMAIL`.
 When it creates, updates or suspends accounts, the same people get a summary:
-one line per account, with the fields that changed (no values). Both happen in
-a dry run too, so problems and plans show up before going live. Each is sent
-again only when it changes, so a failure or a dry-run plan that repeats every
-sync is sent once. Group membership changes aren't in the summary; the admin
-page has the full log. They use the same Gmail setup as welcome emails, and a
-failed send logs `Admin email (errors) failed` or `Admin email (changes)
-failed`. Set `ERROR_EMAIL_ENABLED: "false"` or `CHANGE_EMAIL_ENABLED: "false"`
-to turn one off.
+one line per account, with the fields that changed (no values); failed changes
+are in the error email instead. Both happen in a dry run too, so problems and
+plans show up before going live: **the first dry run emails the whole plan**.
+Each is sent again only when it changes, also across restarts (the last one
+sent is read from the history), so a failure or a dry-run plan that repeats
+every sync is sent once. Webhook syncs and group membership changes aren't
+emailed; the admin page has the full log. They use the same Gmail setup as
+welcome emails, and a failed send logs `Admin email (errors) failed` or `Admin
+email (changes) failed`. `ADMIN_EMAILS` picks them: `errors,changes` (the
+default), `errors`, `changes`, or `none`.
 
 ## Fields people can change
 
-The sync sets names, job titles, departments, the work phone and the recovery
-email. To stop people overriding the ones Justworks manages, in the Admin
+The sync sets names, job titles, departments, the work phone, the recovery
+email and the manager. To stop people overriding the ones Justworks manages, in the Admin
 console go to **Directory → Users → More options → Allow users to edit
 profile** and clear **Name** and **Other personal info**. Job title and
-department are admin-only already. People can always change their own
+department are admin-only already; so is the manager, which people can't edit
+in their own profile. People can always change their own
 recovery email in their Google Account; Google has no setting to lock it.
 
 ## Dry run
@@ -195,14 +199,15 @@ fails loudly instead of writing.
   by jw-gws-sync"): membership is made to match Justworks, so people added by
   hand are removed on the next full sync, except the `GOOGLE_ADMIN_EMAIL`
   addresses.
-- **Everyone and contractors groups**: `ALL_STAFF_GROUP` (off unless set, e.g.
-  `everyone`) gets every synced person; `CONTRACTORS_GROUP` (default
-  `contractors`, webapp mode) gets synced contractors. A name without `@` is on
-  `GOOGLE_DOMAIN`, and a missing group is created. These groups only add: the
-  sync removes only accounts linked to Justworks that no longer belong (people
-  who left, or an employee in the contractors group). Anyone else you add, such
-  as a service account or someone outside Justworks, stays, and so do the
-  `GOOGLE_ADMIN_EMAIL` addresses. Set either to `""` to turn it off.
+- **Everyone and contractors groups**: `ALL_STAFF_GROUP` (e.g. `everyone`) gets
+  every synced person; `CONTRACTORS_GROUP` (e.g. `contractors`, webapp mode
+  only) gets synced contractors. Both are off unless set. A name without `@` is
+  on `GOOGLE_DOMAIN`, and a missing group is created. **An existing group is
+  used as it is**, so these groups only add: the sync removes only accounts
+  linked to Justworks that no longer belong (people who left, or an employee
+  in the contractors group). Anyone else in it, such as a service account,
+  someone outside Justworks, a `PROTECTED_GROUP` member, someone outside
+  `SYNC_DEPARTMENTS` or a `GOOGLE_ADMIN_EMAIL` address, stays.
 
 ## Safety limits
 

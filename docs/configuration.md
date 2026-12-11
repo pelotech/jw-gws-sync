@@ -62,7 +62,7 @@ Generated from the schema; edit the descriptions in `src/config.ts` and run
 | `SYNC_ORG_UNIT`               | `create`                              | Org unit of existing accounts                                                                                                                                                                                                    |
 | `SYNC_MANAGER`                | `always`                              | Manager of existing accounts (webapp mode); a manager outside the sync is left as it is                                                                                                                                          |
 | `PORT`                        | `8080`                                | HTTP port                                                                                                                                                                                                                        |
-| `DATA_DIR`                    | `/data`                               | Directory for stored OAuth tokens and the Justworks session                                                                                                                                                                      |
+| `DATA_DIR`                    | `/data`                               | Directory for stored OAuth tokens, the Justworks session and the sync history                                                                                                                                                    |
 | `ADMIN_USERNAME`              | `admin`                               | Username for the admin page                                                                                                                                                                                                      |
 | `ADMIN_PASSWORD`              | _(empty)_                             | Admin page password (secret); unset leaves the page open, for local runs only                                                                                                                                                    |
 
@@ -87,8 +87,9 @@ variables decide what happens to accounts that already exist:
 
 ## Notes
 
-- **Booleans** (`DRY_RUN`, `SYNC_INCLUDE_NO_DEPARTMENT`) accept `true`/`false`,
+- **Booleans** (`DRY_RUN`, `SYNC_INCLUDE_NO_DEPARTMENT`, `WELCOME_EMAIL_ENABLED`) accept `true`/`false`,
   `1`/`0`, `yes`/`no` and `on`/`off`.
 - **Numeric variables** are coerced from strings, so `"60"` and `60` both work.
 - **An empty string is treated as unset.** If you provide `GOOGLE_DOMAIN=""`,
-  validation fails the same way as omitting it.
+  validation fails the same way as omitting it, and an empty value can't turn
+  off a setting with a default (use `ADMIN_EMAILS=none`).
