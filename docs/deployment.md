@@ -1,36 +1,18 @@
 # Deployment
 
-This guide walks an operator from zero to a running `jw-gws-sync` in a
-Kubernetes cluster.
+From nothing to `jw-gws-sync` running in Kubernetes.
 
-## Prerequisites
+## Google service account
 
-### 1. Justworks OAuth application
+The service signs in to Google as a service account that acts as a Workspace
+admin (domain-wide delegation).
 
-The service acts on behalf of a Justworks Partner app. You need:
-
-- **Client ID** → `JW_CLIENT_ID`
-- **Client Secret** → `JW_CLIENT_SECRET`
-- **Redirect URI** → `JW_REDIRECT_URI` — must match the URL you'll expose via
-  ingress. Pattern: `https://<host>/oauth/callback`.
-
-Create the app in the Justworks Partner Portal. Refer to Justworks' own partner
-API docs for the current UI and required scopes — the service uses the members
-API and webhook subscriptions.
-
-### 2. Google Workspace service account with domain-wide delegation
-
-The service authenticates to Google as a service account that impersonates a
-workspace admin.
-
-1. In Google Cloud Console, create a service account in a project that has the
-   **Admin SDK API** enabled.
-2. Download its key as JSON → this entire file is the value of
+1. In Google Cloud, create a service account in a project with the **Admin SDK
+   API** enabled, and download a JSON key. The whole file is
    `GOOGLE_SERVICE_ACCOUNT_JSON`.
-3. In the service account details, enable **domain-wide delegation** and copy
-   the **client ID**.
-4. In the Google Workspace Admin console → **Security → API controls →
-   Domain-wide delegation**, add the client ID with these three scopes:
+2. Copy the service account's **client ID**. In the Google Workspace Admin
+   console, go to **Security → API controls → Domain-wide delegation** and add
+   it with these scopes:
 
    ```
    https://www.googleapis.com/auth/admin.directory.user
@@ -38,96 +20,80 @@ workspace admin.
    https://www.googleapis.com/auth/admin.directory.group.member
    ```
 
-5. Choose a super-admin user for the service to impersonate →
-   `GOOGLE_ADMIN_EMAIL`. Add any other admins after it, comma-separated, to keep
-   them from ever being suspended.
-6. Note the workspace domain (e.g. `example.com`) → `GOOGLE_DOMAIN` and
-   `EMAIL_DOMAIN`.
-7. Note the customer ID (Admin console → Account → Account settings) →
-   `GOOGLE_CUSTOMER_ID`.
+3. `GOOGLE_ADMIN_EMAIL`: the super admin the service acts as. Add other admins
+   after it, comma-separated: none of them is ever suspended or removed from a
+   group.
+4. `GOOGLE_DOMAIN` and `EMAIL_DOMAIN`: the Workspace domain, e.g. `example.com`.
+5. `GOOGLE_CUSTOMER_ID`: **Admin console → Account → Account settings**, or
+   `my_customer`.
 
-### 3. Webhook HMAC secret
+## Justworks access
 
-Generate a strong random secret (e.g. `openssl rand -hex 32`) and:
+### Webapp mode
 
-- Set it as `WEBHOOK_SECRET` in the service.
-- Configure the same value in the Justworks webhook subscription settings.
+Create a Third Party Admin for the service with only the **Manage employees**
+permission, and enroll Google Authenticator. The steps are in the README:
+[A Justworks account for the service](../README.md#a-justworks-account-for-the-service).
+That gives `JW_WEB_USERNAME`, `JW_WEB_PASSWORD` and `JW_WEB_TOTP_SECRET`.
 
-The service verifies the `x-justworks-signature` header on every incoming
-webhook using HMAC-SHA256. Mismatches return `401`.
+Set `JW_CLIENT_MODE: webapp` and `SYNC_INTERVAL_MINUTES: "15"`: there are no
+webhooks in this mode, so the schedule is the only trigger.
 
-### 4. Persistent storage
+### Partner mode
 
-The service persists the Justworks OAuth refresh token at `/data/jw-tokens.json`
-so the connection survives pod restarts. The Helm chart always provisions a
-`ReadWriteOnce` PVC (`persistence.size`, default `1Gi`) mounted at `/data`; the
-pod's `fsGroup` makes it writable by the service's uid 1993.
+1. Create an app in the Justworks Partner Portal. It needs the members API and
+   webhook subscriptions. You get `JW_CLIENT_ID` and `JW_CLIENT_SECRET`, and set
+   its redirect URI to `https://<host>/oauth/callback` (`JW_REDIRECT_URI`).
+2. Generate a webhook secret (`openssl rand -hex 32`), set it as
+   `WEBHOOK_SECRET`, and enter the same value in the Justworks webhook
+   subscription. Requests to `/webhooks/justworks` with a wrong signature get a
+   `401`.
 
-## Kubernetes Secret
+## Credentials
 
-Create a secret named `jw-gws-sync-secrets` (overridable via `values.yaml` →
-`secretName`). Every key is injected as an env var of the same name. The keys
-depend on `JW_CLIENT_MODE` (set it in `values.yaml` → `env:`).
+Every credential becomes an environment variable of the same name. There are
+two ways to supply them.
 
-Webapp mode (`JW_CLIENT_MODE: webapp`, the service signs in to Justworks):
-
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: jw-gws-sync-secrets
-type: Opaque
-stringData:
-  # Justworks sign-in
-  JW_WEB_USERNAME: "sync@example.com"
-  JW_WEB_PASSWORD: "..."
-  JW_WEB_TOTP_SECRET: "..." # optional: signs in again on its own when MFA is on
-
-  # Admin page (basic auth; the user defaults to "admin")
-  ADMIN_PASSWORD: "<long random string>"
-
-  # Google
-  GOOGLE_SERVICE_ACCOUNT_JSON: |
-    { ... full service-account JSON ... }
-  # The service acts as the first; none of them is ever suspended
-  GOOGLE_ADMIN_EMAIL: "admin@example.com,backup-admin@example.com"
-  GOOGLE_DOMAIN: "example.com"
-  GOOGLE_CUSTOMER_ID: "C0123abc4"
-
-  # Sync target
-  EMAIL_DOMAIN: "example.com"
-```
-
-Or let the chart create it: put the same keys under `secrets:` in the values,
-for example in a file encrypted with helm-secrets (sops), and the chart renders
-`secretName` from them and restarts the pod when they change:
+**From values** (what core-prod does): put them under `secrets:` in a values
+file encrypted with sops and decrypted by helm-secrets in Argo CD. The chart
+creates the Secret and restarts the pod when it changes.
 
 ```yaml
 secrets:
+  # Justworks (webapp mode)
   JW_WEB_USERNAME: "..."
   JW_WEB_PASSWORD: "..."
+  JW_WEB_TOTP_SECRET: "..."
+  # Admin page (basic auth; the user is ADMIN_USERNAME, default "admin")
+  ADMIN_PASSWORD: "<long random string>"
+  # Google
+  GOOGLE_SERVICE_ACCOUNT_JSON: "{ ... the whole key file ... }"
+  GOOGLE_ADMIN_EMAIL: "admin@example.com,backup-admin@example.com"
+  GOOGLE_CUSTOMER_ID: "C0123abc4"
 ```
 
-Partner mode (the default) replaces the Justworks sign-in keys with the Partner
-API ones and adds the webhook secret:
+**From an existing Secret**: create `jw-gws-sync-secrets` (or set
+`secretName`) with the same keys under `stringData`, and leave `secrets` empty.
 
-```yaml
-stringData:
-  JW_CLIENT_ID: "..."
-  JW_CLIENT_SECRET: "..."
-  JW_REDIRECT_URI: "https://jw-gws-sync.example.com/oauth/callback"
-  WEBHOOK_SECRET: "<32-byte hex>"
-```
+In partner mode, replace the three `JW_WEB_*` keys with `JW_CLIENT_ID`,
+`JW_CLIENT_SECRET`, `JW_REDIRECT_URI` and `WEBHOOK_SECRET`.
 
-The Justworks session and Partner tokens are kept on the `/data` volume, which
-`helm uninstall` deletes: after reinstalling, sign in (or connect) again from
-the admin page.
-
-Non-secret tuning values (e.g. `SYNC_INTERVAL_MINUTES`, `DRY_RUN`) can go in the
-same secret or be set via `values.yaml` → `env:`. See
-[`configuration.md`](configuration.md) for the full list.
+Settings that aren't secret go under `env:`. Every variable is listed in
+[`configuration.md`](configuration.md).
 
 ## Install the chart
+
+```yaml
+# values.yaml
+env:
+  JW_CLIENT_MODE: webapp
+  SYNC_INTERVAL_MINUTES: "15"
+  GOOGLE_DOMAIN: example.com
+  EMAIL_DOMAIN: example.com
+ingress:
+  enabled: true
+  host: jw-gws-sync.example.com
+```
 
 <!-- x-release-please-start-version -->
 
@@ -141,38 +107,31 @@ helm install jw-gws-sync \
 
 <!-- x-release-please-end -->
 
-The service starts in dry run (`DRY_RUN` defaults to `true`): it logs what it
-would change and writes nothing to Google. Every value is listed in the
-[chart README](../charts/jw-gws-sync/README.md). To go live once the dry-run
-logs look right:
+In Argo CD, point an `Application` at the same chart with these values and the
+encrypted values file; core-prod's is
+`clusters-gitops/core-prod/jw-gws-sync/install.yaml` in the infrastructure repo.
+Every chart value is in the [chart README](../charts/jw-gws-sync/README.md).
 
-```yaml
-env:
-  DRY_RUN: "false"
-```
+### Ingress
 
-## Ingress / external URL
+The chart's Ingress uses the `nginx` class and gets a certificate from
+cert-manager's `letsencrypt` issuer, like the other pelo.tech services. It sends
+every path to the service, which checks the admin password itself on everything
+except `/healthz` and the Justworks webhook (checked by its signature). Set
+`ADMIN_PASSWORD` before turning the Ingress on: the page shows personal data.
 
-Turn on the chart's Ingress (nginx class, certificate from cert-manager's
-`letsencrypt` issuer, as the other pelo.tech services do), and set
-`ADMIN_PASSWORD` in the Secret first: the admin page asks for it.
+### Storage
 
-```yaml
-ingress:
-  enabled: true
-  host: jw-gws-sync.pelo.tech
-```
+A 1Gi `ReadWriteOnce` volume (`persistence.size`) is mounted at `/data`. It
+holds the Justworks session (webapp) or OAuth tokens (partner), so they survive
+restarts. `helm uninstall` deletes it; after a reinstall, sign in or connect
+again.
 
-It routes every path to the service, which handles the rest:
+## After deploying
 
-- The admin page, `https://<host>/`, and its actions need the admin password.
-- Partner mode: Justworks POSTs to `https://<host>/webhooks/justworks` (checked
-  by its signature, not the password), and `JW_REDIRECT_URI` must be
-  `https://<host>/oauth/callback`.
-
-## Post-deploy
-
-Syncs fail until the OAuth bootstrap is complete. Follow
-[`operations.md → First-run OAuth bootstrap`](operations.md#first-run-oauth-bootstrap).
-
-Review the first dry-run sync's logs before setting `DRY_RUN=false`.
+1. Open `https://<host>/` and sign in with `admin` and `ADMIN_PASSWORD`.
+2. **Webapp:** with `JW_WEB_TOTP_SECRET` set, the service signs in on its own;
+   otherwise click **Sign in to Justworks** and enter the code.
+   **Partner:** click **Connect to Justworks** and approve.
+3. The service starts in dry run. Check the first syncs on the admin page
+   (**Sync now** runs one straight away), then set `DRY_RUN: "false"`.
