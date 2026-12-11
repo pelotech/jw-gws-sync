@@ -2,7 +2,12 @@
 
 import { z } from "zod";
 
-const nonEmptyString = z.string().min(1, "must not be empty");
+// Keep zod 3's "Required" wording for unset vars in the startup error.
+const nonEmptyString = z
+  .string({
+    error: (iss) => (iss.input === undefined ? "Required" : undefined),
+  })
+  .min(1, "must not be empty");
 
 const configSchema = z
   .object({
@@ -65,7 +70,7 @@ const configSchema = z
       for (const key of required) {
         if (!cfg[key]) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: "custom",
             path: [key],
             message: `required when JW_CLIENT_MODE=partner`,
           });
@@ -76,7 +81,7 @@ const configSchema = z
       // can be supplied either via env seeds or via the /webapp-session admin UI.
       if (!cfg.jwWebBaseUrl) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["jwWebBaseUrl"],
           message: `required when JW_CLIENT_MODE=webapp`,
         });
