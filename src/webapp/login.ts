@@ -10,6 +10,7 @@
  */
 
 import type { Logger } from "../logger.ts";
+import { parseSetCookie } from "./cookies.ts";
 import type { WebappSession } from "./store.ts";
 import { totp } from "./totp.ts";
 
@@ -81,26 +82,18 @@ class CookieJar {
 
   store(url: URL, response: Response): void {
     for (const line of response.headers.getSetCookie()) {
-      const [pair, ...attrs] = line.split(";");
-      const eq = pair.indexOf("=");
-      if (eq <= 0) continue;
-      const name = pair.slice(0, eq).trim();
-      const domainAttr = attrs
-        .map((a) => a.trim())
-        .find((a) => a.toLowerCase().startsWith("domain="));
-      const domain = domainAttr
-        ? domainAttr.slice(7).replace(/^\./, "").toLowerCase()
-        : url.hostname;
+      const cookie = parseSetCookie(line);
+      if (!cookie) continue;
+      const domain = cookie.domain ?? url.hostname;
       this.cookies = this.cookies.filter(
-        (c) => !(c.name === name && c.domain === domain),
+        (c) => !(c.name === cookie.name && c.domain === domain),
       );
-      const expired = attrs.some((a) => /^\s*max-age\s*=\s*(0|-)/i.test(a));
-      if (!expired) {
+      if (!cookie.expired) {
         this.cookies.push({
-          name,
-          value: pair.slice(eq + 1).trim(),
+          name: cookie.name,
+          value: cookie.value,
           domain,
-          hostOnly: !domainAttr,
+          hostOnly: !cookie.domain,
         });
       }
     }
