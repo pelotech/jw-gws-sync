@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { adminDetails, createSyncNowRoute } from "../src/admin_details.ts";
 import { loadConfig } from "../src/config.ts";
 
-const config = loadConfig({
+const env = {
   JW_CLIENT_MODE: "webapp",
   JW_WEB_PASSWORD: "hunter2",
   GOOGLE_SERVICE_ACCOUNT_JSON: '{"private_key":"KEY"}',
@@ -11,7 +11,8 @@ const config = loadConfig({
   GOOGLE_DOMAIN: "example.com",
   GOOGLE_CUSTOMER_ID: "C123",
   EMAIL_DOMAIN: "example.com",
-});
+};
+const config = loadConfig(env);
 
 test("details: settings show every variable, secrets only as set or not", () => {
   const html = adminDetails(config, undefined, []);
@@ -20,6 +21,15 @@ test("details: settings show every variable, secrets only as set or not", () => 
   assert.match(html, /JW_WEB_PASSWORD<\/td>\s*<td>set</);
   assert.match(html, /JW_WEB_TOTP_SECRET<\/td>\s*<td>not set</);
   assert.doesNotMatch(html, /hunter2|KEY/);
+});
+
+test("details: a department list is shown as the names", () => {
+  const html = adminDetails(
+    loadConfig({ ...env, SYNC_DEPARTMENTS: "Eng, Ops" }),
+    undefined,
+    [],
+  );
+  assert.match(html, /SYNC_DEPARTMENTS<\/td>\s*<td>eng,ops</);
 });
 
 test("details: before the first sync it says so", () => {

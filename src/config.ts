@@ -55,9 +55,7 @@ const shape = z.object({
   jwWebUsername: z
     .string()
     .default("")
-    .describe(
-      "Webapp mode (secret): Justworks username the service signs in as",
-    ),
+    .describe("Webapp mode: Justworks username the service signs in as"),
   jwWebPassword: z
     .string()
     .default("")

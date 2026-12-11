@@ -1,5 +1,6 @@
 /** One JSON record in one file: atomic owner-only writes; missing or incomplete reads as null. */
 
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { logger } from "./logger.ts";
@@ -33,7 +34,8 @@ export class JsonFileStore<T extends object> {
 
   async save(data: T): Promise<void> {
     await mkdir(dirname(this.path), { recursive: true });
-    const tmp = `${this.path}.tmp`;
+    // Unique per save: two saves at once mustn't share a temp file.
+    const tmp = `${this.path}.${randomUUID()}.tmp`;
     await writeFile(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
     await rename(tmp, this.path);
   }

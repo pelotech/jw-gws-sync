@@ -66,3 +66,13 @@ test("WebappSessionStore: clear is a no-op when file missing", async () => {
   // Should not throw
   await store.clear();
 });
+
+test("WebappSessionStore: two saves at once both succeed", async () => {
+  // e.g. a cookie rotation landing while an admin signs in.
+  const store = new WebappSessionStore(await tmpPath());
+  await Promise.all([
+    store.save({ cookie: "a=1", companyId: "c" }),
+    store.save({ cookie: "a=2", companyId: "c" }),
+  ]);
+  assert.match((await store.load())?.cookie ?? "", /^a=[12]$/);
+});

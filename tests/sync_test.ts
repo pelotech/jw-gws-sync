@@ -533,7 +533,21 @@ test("groups: one failed add doesn't stop the department's other changes", async
     { method: "addGroupMember", args: [ENG_GROUP, "ann.b@example.com"] },
     { method: "removeGroupMember", args: [ENG_GROUP, "stray@example.com"] },
   ]);
-  assert.deepEqual(result.errors, []);
+  // Still reported, so the admin page doesn't call the sync clean.
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0].error, /ann\.a@example\.com/);
+});
+
+test("a change that fails is counted as an error, not as done", async () => {
+  const { sync } = setup({
+    members: [jwMember("a"), jwMember("n")],
+    users: [googleUser("ann.a@example.com", "a")],
+    fail: (method) => method === "createUser",
+  });
+  const result = await sync.fullSync();
+  assert.equal(result.summary.created, 0);
+  assert.equal(result.summary.errored, 1);
+  assert.equal(result.errors.length, 1);
 });
 
 test("recovery email: a new user gets the Justworks personal email", async () => {

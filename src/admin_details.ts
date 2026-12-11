@@ -46,7 +46,9 @@ function settings(config: Config): string {
         : "not set"
       : value === "" || value === undefined
         ? "(empty)"
-        : String(value);
+        : value instanceof Set
+          ? [...value].join(",")
+          : String(value);
     return `<tr><td>${envName(key)}</td>
           <td>${escapeHtml(shown)}</td></tr>`;
   });
