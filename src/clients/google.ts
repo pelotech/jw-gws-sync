@@ -96,6 +96,13 @@ export class GoogleWorkspaceClient {
 
   /** Authenticated JSON request. Throws HttpError on any non-2xx, 404 included. */
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    // Last line of defence: the sync logs instead of writing in a dry run, and
+    // a code path that forgets to check still can't change Google.
+    if (this.config.dryRun && (init.method ?? "GET") !== "GET") {
+      throw new Error(
+        `DRY_RUN is on: refused ${init.method} ${path.split("?")[0]}`,
+      );
+    }
     const token = await this.ensureToken();
     if (this.config.rateLimitDelayMs > 0) {
       await new Promise((r) => setTimeout(r, this.config.rateLimitDelayMs));

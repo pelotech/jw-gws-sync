@@ -10,7 +10,7 @@ Justworks to Google Workspace sync service
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| env | object | `{}` | Plain (non-secret) environment variables, e.g. `DRY_RUN: "true"`; see docs/configuration.md |
+| env | object | `{}` | Plain (non-secret) environment variables; see docs/configuration.md. The service runs in dry run until `DRY_RUN: "false"` is set here. |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | image.repository | string | `"ghcr.io/pelotech/jw-gws-sync"` | Image repository |
 | image.tag | string | `""` | Image tag; defaults to the chart's release tag (`v<appVersion>`) |

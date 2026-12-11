@@ -184,3 +184,32 @@ test("token: one signed JWT exchange is reused across calls", async (t) => {
       .verify(publicKey, signature, "base64url"),
   );
 });
+
+test("dry run: every write is refused before it reaches Google; reads still work", async (t) => {
+  const { calls } = stubGoogle(t, () => json({ users: [] }));
+  const gws = new GoogleWorkspaceClient({ ...config, dryRun: true }, silent);
+  const writes: Array<[string, () => Promise<unknown>]> = [
+    ["createUser", () => gws.createUser({} as never)],
+    ["updateUser", () => gws.updateUser("a@example.com", {})],
+    ["suspendUser", () => gws.suspendUser("a@example.com")],
+    ["createGroup", () => gws.createGroup({} as never)],
+    [
+      "addGroupMember",
+      () => gws.addGroupMember("g@example.com", "a@example.com"),
+    ],
+    [
+      "removeGroupMember",
+      () => gws.removeGroupMember("g@example.com", "a@example.com"),
+    ],
+  ];
+  for (const [name, write] of writes) {
+    await assert.rejects(write, /DRY_RUN/, name);
+  }
+  assert.equal(calls.length, 0);
+
+  await gws.listUsers();
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ["GET"],
+  );
+});

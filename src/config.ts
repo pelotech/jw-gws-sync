@@ -34,9 +34,10 @@ const shape = z.object({
   // Sync
   emailDomain: nonEmptyString,
   syncIntervalMinutes: z.coerce.number().int().positive().default(60),
+  // On unless explicitly "false": nothing is written to Google by accident.
   dryRun: z
     .enum(["true", "false"])
-    .default("false")
+    .default("true")
     .transform((v) => v === "true"),
   maxDeletesPerSync: z.coerce.number().int().positive().default(10),
   rateLimitDelayMs: z.coerce.number().int().nonnegative().default(100),
