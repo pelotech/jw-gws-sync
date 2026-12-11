@@ -12,6 +12,7 @@ import {
 } from "./diff.ts";
 import { type EmailGenerator, workEmailOn } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
+import { errorLines, historyEntry, type SyncHistory } from "./history.ts";
 import type { Logger } from "./logger.ts";
 import type { GoogleUser } from "./types/google.ts";
 import type {
@@ -85,6 +86,7 @@ export class SyncOrchestrator {
   private config: Config;
   private logger: Logger;
   /** Serializes full and webhook syncs so they never write Google concurrently. */
+  private readonly history?: SyncHistory;
   private queue: Promise<unknown> = Promise.resolve();
   /** The errors last emailed, so a failure that repeats every sync is sent once. */
   private emailedErrors = "";
@@ -100,7 +102,9 @@ export class SyncOrchestrator {
     groupManager: GroupManager,
     config: Config,
     logger: Logger,
+    history?: SyncHistory,
   ) {
+    this.history = history;
     this.jw = jw;
     this.gws = gws;
     this.emailGenerator = emailGenerator;
@@ -125,6 +129,19 @@ export class SyncOrchestrator {
         durationMs: Date.now() - started,
         result,
       };
+      await this.history
+        ?.record(
+          historyEntry(
+            result,
+            this.lastRun.finishedAt,
+            this.lastRun.durationMs,
+          ),
+        )
+        .catch((err: unknown) =>
+          this.logger.error("Saving sync history failed", {
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
       await this.emailErrors(result);
       return result;
     });
@@ -335,13 +352,7 @@ export class SyncOrchestrator {
 
   /** Emails new or changed sync errors to the sender and admins; a failed send is only logged. */
   private async emailErrors(result: SyncResult): Promise<void> {
-    const text = result.errors
-      .map(({ action, error }) =>
-        action
-          ? `${action.type} ${"email" in action ? action.email : action.member.primaryEmail}: ${error}`
-          : error,
-      )
-      .join("\n");
+    const text = errorLines(result).join("\n");
     if (text === this.emailedErrors) return;
     this.emailedErrors = text;
     if (!text || !this.config.errorEmailEnabled) return;

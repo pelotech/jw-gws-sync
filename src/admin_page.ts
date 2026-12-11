@@ -125,6 +125,10 @@ export function adminPage(o: AdminPageOptions): Response {
     .log li.error { border-left-color: var(--red); }
     .log time { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
     .log .data { color: #6b6b6b; }
+    .history { list-style: none; padding: 0.75rem 0 0; max-height: 28rem; overflow-y: auto; font-size: 0.875rem; }
+    .history > li { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
+    .details .history summary { font: 500 0.875rem/1.45 var(--body); color: var(--ink); padding: 0; }
+    .history ul { margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.8125rem; overflow-wrap: anywhere; }
     @media (max-width: 34rem) {
       .bridge { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
       .link { flex: none; width: 0; height: 1.75rem; min-width: 0; border-top: 0; border-left: 3px dashed var(--line); margin-left: 0.5rem; }

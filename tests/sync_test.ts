@@ -1,6 +1,9 @@
 /** SyncOrchestrator against in-memory Justworks and Google fakes. */
 
 import assert from "node:assert/strict";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { GoogleWorkspaceClient } from "../src/clients/google.ts";
 import { HttpError } from "../src/clients/http.ts";
@@ -8,6 +11,7 @@ import type { JustworksReadClient } from "../src/clients/types.ts";
 import { type Config, loadConfig } from "../src/config.ts";
 import { EmailGenerator } from "../src/email.ts";
 import { GroupManager } from "../src/groups.ts";
+import { SyncHistory } from "../src/history.ts";
 import type { Logger } from "../src/logger.ts";
 import { SyncOrchestrator } from "../src/sync.ts";
 import type { GoogleUser } from "../src/types/google.ts";
@@ -78,6 +82,7 @@ function setup(opts: {
   onGetMember?: () => void;
   fail?: (method: string, args: unknown[]) => boolean;
   logger?: Logger;
+  history?: SyncHistory;
 }) {
   const config = { ...baseConfig, ...opts.config } as Config;
   const groups = opts.groups ?? {};
@@ -128,6 +133,7 @@ function setup(opts: {
     new GroupManager(gws, config, silent),
     config,
     opts.logger ?? silent,
+    opts.history,
   );
   const methods = () => calls.map((c) => c.method);
   return { sync, calls, methods };
@@ -996,4 +1002,25 @@ test("error email: none with ERROR_EMAIL_ENABLED=false, or when the sync succeed
   const ok = setup({ members: [], users: [] });
   await ok.sync.fullSync();
   assert.ok(!ok.methods().includes("sendMail"));
+});
+
+test("history: each full sync is recorded, with who changed and which fields", async () => {
+  const history = new SyncHistory(
+    join(await mkdtemp(join(tmpdir(), "sync-history-")), "history.json"),
+  );
+  const { sync } = setup({
+    members: [jwMember("a", { job_title: "CTO" }), jwMember("n")],
+    users: [googleUser("ann.a@example.com", "a")],
+    history,
+  });
+  await sync.fullSync();
+  const [run] = await history.list();
+  assert.equal(run.dryRun, false);
+  assert.deepEqual(
+    run.changes.map((c) => [c.type, c.email, c.fields]),
+    [
+      ["UPDATE", "ann.a@example.com", ["jobTitle"]],
+      ["CREATE", "ann.n@example.com", undefined],
+    ],
+  );
 });

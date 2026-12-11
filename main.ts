@@ -14,6 +14,7 @@ import type { JustworksReadClient } from "./src/clients/types.ts";
 import { loadConfig } from "./src/config.ts";
 import { EmailGenerator } from "./src/email.ts";
 import { GroupManager } from "./src/groups.ts";
+import { SyncHistory } from "./src/history.ts";
 import { logger, recentLogs } from "./src/logger.ts";
 import { createOAuthRoutes } from "./src/oauth/routes.ts";
 import { TokenStore } from "./src/oauth/store.ts";
@@ -50,10 +51,22 @@ async function main(): Promise<void> {
   });
 
   const gws = new GoogleWorkspaceClient(config, logger);
+  const history = new SyncHistory(join(config.dataDir, "history.json"));
+  await history
+    .list()
+    .catch((err: unknown) =>
+      logger.error("Reading sync history failed", { error: String(err) }),
+    );
   let jw: JustworksReadClient;
   let modeRoutes: (sync: SyncOrchestrator) => RouteHandler[];
   const details = (sync: SyncOrchestrator) => () =>
-    adminDetails(config, sync.lastRun, recentLogs(), sync.welcomeList);
+    adminDetails(
+      config,
+      sync.lastRun,
+      recentLogs(),
+      sync.welcomeList,
+      history.recent(),
+    );
   if (config.jwClientMode === "webapp") {
     logger.warn("Using Justworks webapp (bridge) mode", {
       note: "Webhooks are Partner-API-only; the scheduler is the only trigger.",
@@ -107,6 +120,7 @@ async function main(): Promise<void> {
     new GroupManager(gws, config, logger),
     config,
     logger,
+    history,
   );
 
   const server = startServer({

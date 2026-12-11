@@ -188,3 +188,41 @@ test("send welcome: sends to the listed person and goes back to the page", async
     /error=.*DRY_RUN/,
   );
 });
+
+test("details: History lists past syncs, newest first, each with its changes", () => {
+  const html = adminDetails(
+    config,
+    undefined,
+    [],
+    [],
+    [
+      {
+        finishedAt: "2026-12-11T11:00:00.000Z",
+        durationMs: 2000,
+        dryRun: true,
+        summary: {
+          created: 0,
+          updated: 1,
+          suspended: 0,
+          skipped: 0,
+          unchanged: 0,
+          errored: 1,
+        },
+        changes: [
+          {
+            type: "UPDATE",
+            email: "ann@example.com",
+            fields: ["jobTitle", "manager"],
+          },
+        ],
+        errors: ["Justworks 401 on /x — sign in again"],
+      },
+    ],
+  );
+  assert.match(html, /<summary>History<\/summary>/);
+  assert.match(html, /2026-12-11 11:00:00 UTC/);
+  assert.match(html, /dry run/);
+  assert.match(html, /UPDATE ann@example\.com: jobTitle, manager/);
+  assert.match(html, /Justworks 401 on \/x/);
+  assert.match(adminDetails(config, undefined, []), /No syncs recorded yet/);
+});

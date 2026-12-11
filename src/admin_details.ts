@@ -2,6 +2,7 @@
 
 import { escapeHtml, redirectWith } from "./admin_page.ts";
 import { type Config, configShape, envName, SECRET_KEYS } from "./config.ts";
+import type { HistoryEntry } from "./history.ts";
 import type { LogEntry } from "./logger.ts";
 import type { RouteHandler } from "./server.ts";
 import type { SyncOrchestrator, WelcomeEntry } from "./sync.ts";
@@ -65,6 +66,29 @@ function log(entries: readonly LogEntry[]): string {
   return `<details open><summary>Recent log</summary><ol class="log">${lines.join("") || "<li>Nothing logged yet.</li>"}</ol></details>`;
 }
 
+/** Past syncs, newest first; each opens to its changes and errors. */
+function history(entries: readonly HistoryEntry[]): string {
+  const runs = entries.map((e) => {
+    const s = e.summary;
+    const counts = Object.entries(s)
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => `${n} ${k}`)
+      .join(", ");
+    const lines = [
+      ...e.changes.map(
+        (c) =>
+          `${c.type} ${c.email}${c.fields ? `: ${c.fields.join(", ")}` : ""}`,
+      ),
+      ...e.errors.map((x) => `Error: ${x}`),
+    ];
+    return `<li><details><summary>${utc(e.finishedAt)}${e.dryRun ? ", dry run" : ""}: ${escapeHtml(counts || "no changes")}</summary>
+          <ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("") || "<li>Nothing changed.</li>"}</ul></details></li>`;
+  });
+  return `<details><summary>History</summary>
+      <p class="note">The last 100 syncs, kept across restarts. A run that repeats the one before it isn't listed again.</p>
+      <ol class="history">${runs.join("") || "<li>No syncs recorded yet.</li>"}</ol></details>`;
+}
+
 /** Who can be sent the welcome email again, with a button each. */
 function welcome(people: readonly WelcomeEntry[]): string {
   const rows = people.map(
@@ -85,8 +109,9 @@ export function adminDetails(
   run: LastRun,
   logs: readonly LogEntry[],
   welcomeList: readonly WelcomeEntry[] = [],
+  past: readonly HistoryEntry[] = [],
 ): string {
-  return `<div class="details">${lastSync(run)}${config.welcomeEmailEnabled ? welcome(welcomeList) : ""}${settings(config)}${log(logs)}</div>`;
+  return `<div class="details">${lastSync(run)}${config.welcomeEmailEnabled ? welcome(welcomeList) : ""}${history(past)}${settings(config)}${log(logs)}</div>`;
 }
 
 /** POST /welcome-email: send a listed person the welcome email, then show the page. */
