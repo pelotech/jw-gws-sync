@@ -2,8 +2,9 @@
 
 Keeps Google Workspace in step with the Justworks roster. Active employees and
 contractors get Google accounts, people who leave are suspended, and each department gets a
-Google Group whose members match Justworks. Contractors, the contractors group
-and managers need webapp mode, the mode that signs in to Justworks.
+Google Group whose members match Justworks. Contractors, the contractors group,
+managers, locations, employee IDs, start dates and photos need webapp mode, the
+mode that signs in to Justworks.
 
 ## Status
 

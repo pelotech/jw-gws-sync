@@ -20,9 +20,14 @@ admin (domain-wide delegation).
    https://www.googleapis.com/auth/admin.directory.group.member
    ```
 
-   For [welcome emails](operations.md#welcome-emails), also add
-   `https://www.googleapis.com/auth/gmail.send` and enable the **Gmail API** in
-   the same Google Cloud project.
+   Two more are optional:
+   - `https://www.googleapis.com/auth/admin.directory.userschema` lets the
+     sync create the **Justworks** custom field that holds each start date.
+     Without it, everything else still syncs; each sync reports `Start date
+     field: …`.
+   - `https://www.googleapis.com/auth/gmail.send` is for
+     [welcome emails](operations.md#welcome-emails) and admin emails; also
+     enable the **Gmail API** in the same Google Cloud project.
 
 3. `GOOGLE_ADMIN_EMAIL`: the super admin the service acts as. Add other admins
    after it, comma-separated: none of them is ever suspended or removed from a

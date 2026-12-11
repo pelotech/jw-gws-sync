@@ -21,6 +21,12 @@ const SCOPES = [
   "https://www.googleapis.com/auth/admin.directory.group.member",
 ].join(" ");
 const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
+// Its own token, so a deployment without this scope loses only the start date.
+const SCHEMA_SCOPE =
+  "https://www.googleapis.com/auth/admin.directory.userschema";
+const SCHEMA = "Justworks";
+const PHOTO_TYPES = new Set(["image/jpeg", "image/png"]);
+const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 const GMAIL_SEND =
   "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 
@@ -103,7 +109,11 @@ export class GoogleWorkspaceClient {
   }
 
   /** Authenticated JSON request. Throws HttpError on any non-2xx, 404 included. */
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    scope = SCOPES,
+  ): Promise<T> {
     // Last line of defence: the sync logs instead of writing in a dry run, and
     // a code path that forgets to check still can't change Google.
     if (this.config.dryRun && (init.method ?? "GET") !== "GET") {
@@ -111,7 +121,7 @@ export class GoogleWorkspaceClient {
         `DRY_RUN is on: refused ${init.method} ${path.split("?")[0]}`,
       );
     }
-    const token = await this.ensureToken();
+    const token = await this.ensureToken(undefined, scope);
     const response = await fetchWithRetry(
       `${ADMIN_BASE}${path}`,
       {
@@ -200,6 +210,7 @@ export class GoogleWorkspaceClient {
     return this.listAll("/users", "users", {
       customer: this.config.googleCustomerId,
       maxResults: "500",
+      projection: "full", // includes custom schemas
     });
   }
 
@@ -219,6 +230,62 @@ export class GoogleWorkspaceClient {
     await this.request(`/users/${enc(email)}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
+    });
+  }
+
+  /** Whether the Justworks custom schema (the start date) exists. */
+  async userSchemaExists(): Promise<boolean> {
+    const schema = await unless404(
+      this.request(
+        `/customer/${enc(this.config.googleCustomerId)}/schemas/${SCHEMA}`,
+        {},
+        SCHEMA_SCOPE,
+      ),
+    );
+    return schema !== null;
+  }
+
+  async createUserSchema(): Promise<void> {
+    await this.request(
+      `/customer/${enc(this.config.googleCustomerId)}/schemas`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          schemaName: SCHEMA,
+          displayName: "Justworks",
+          fields: [
+            {
+              fieldName: "startDate",
+              displayName: "Start date",
+              fieldType: "DATE",
+              readAccessType: "ADMINS_AND_SELF",
+            },
+          ],
+        }),
+      },
+      SCHEMA_SCOPE,
+    );
+  }
+
+  /** Download a JPEG or PNG (https, at most 2 MB) and make it the user's photo. */
+  async copyPhoto(email: string, url: string): Promise<void> {
+    if (!url.startsWith("https://")) throw new Error("Photo link isn't https");
+    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    const type = response.headers.get("content-type")?.split(";")[0] ?? "";
+    if (!response.ok || !PHOTO_TYPES.has(type)) {
+      await response.body?.cancel();
+      throw new Error(
+        `Photo is not a JPEG or PNG (${response.status} ${type})`,
+      );
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > PHOTO_MAX_BYTES) throw new Error("Photo is over 2 MB");
+    await this.request(`/users/${enc(email)}/photos/thumbnail`, {
+      method: "PUT",
+      body: JSON.stringify({
+        photoData: bytes.toString("base64url"),
+        mimeType: type,
+      }),
     });
   }
 

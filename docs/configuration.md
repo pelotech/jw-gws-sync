@@ -61,6 +61,10 @@ Generated from the schema; edit the descriptions in `src/config.ts` and run
 | `SYNC_RECOVERY_EMAIL`         | `if-empty`                            | Recovery email of existing accounts                                                                                                                                                                                              |
 | `SYNC_ORG_UNIT`               | `create`                              | Org unit of existing accounts                                                                                                                                                                                                    |
 | `SYNC_MANAGER`                | `always`                              | Manager of existing accounts (webapp mode); a manager outside the sync is left as it is                                                                                                                                          |
+| `SYNC_LOCATION`               | `always`                              | Work location of existing accounts: the Justworks office, or the country without one (webapp mode)                                                                                                                               |
+| `SYNC_EMPLOYEE_ID`            | `always`                              | Employee ID of existing accounts, from Justworks (webapp mode)                                                                                                                                                                   |
+| `SYNC_START_DATE`             | `always`                              | Start date of existing accounts, in the Justworks custom field; needs the `admin.directory.userschema` scope (webapp mode)                                                                                                       |
+| `SYNC_PHOTO`                  | `true`                                | Copy the Justworks profile photo to accounts without a Google photo (webapp mode)                                                                                                                                                |
 | `PORT`                        | `8080`                                | HTTP port                                                                                                                                                                                                                        |
 | `DATA_DIR`                    | `/data`                               | Directory for stored OAuth tokens, the Justworks session and the sync history                                                                                                                                                    |
 | `ADMIN_USERNAME`              | `admin`                               | Username for the admin page                                                                                                                                                                                                      |
@@ -87,7 +91,7 @@ variables decide what happens to accounts that already exist:
 
 ## Notes
 
-- **Booleans** (`DRY_RUN`, `SYNC_INCLUDE_NO_DEPARTMENT`, `WELCOME_EMAIL_ENABLED`) accept `true`/`false`,
+- **Booleans** (`DRY_RUN`, `SYNC_INCLUDE_NO_DEPARTMENT`, `WELCOME_EMAIL_ENABLED`, `SYNC_PHOTO`) accept `true`/`false`,
   `1`/`0`, `yes`/`no` and `on`/`off`.
 - **Numeric variables** are coerced from strings, so `"60"` and `60` both work.
 - **An empty string is treated as unset.** If you provide `GOOGLE_DOMAIN=""`,

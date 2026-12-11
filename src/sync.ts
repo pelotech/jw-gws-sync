@@ -70,10 +70,20 @@ function googleFields(
     recoveryEmail: m.recoveryEmail,
     externalIds: [
       ...(existing?.externalIds?.filter(
-        (e) => e.type !== "custom" || e.customType !== "justworks_id",
+        (e) =>
+          (e.type !== "custom" || e.customType !== "justworks_id") &&
+          (e.type !== "organization" || !m.employeeId),
       ) ?? []),
       { type: "custom", customType: "justworks_id", value: m.justworksId },
+      ...(m.employeeId ? [{ type: "organization", value: m.employeeId }] : []),
     ],
+    locations: [
+      ...(existing?.locations?.filter((l) => l.type !== "desk") ?? []),
+      ...(m.location ? [{ type: "desk", area: m.location }] : []),
+    ],
+    ...(m.startDate && {
+      customSchemas: { Justworks: { startDate: m.startDate } },
+    }),
   };
 }
 
@@ -220,6 +230,9 @@ export class SyncOrchestrator {
           primaryEmail: u.primaryEmail,
           recoveryEmail: u.recoveryEmail,
         }));
+      if (!(await this.startDateFieldReady(canonical, result))) {
+        for (const m of canonical) m.startDate = undefined;
+      }
       const planned = computeSyncActions(
         canonical,
         googleUsers,
@@ -259,6 +272,7 @@ export class SyncOrchestrator {
             .map((u) => u.primaryEmail.toLowerCase())
             .filter((e) => !protectedEmails.has(e)),
         );
+        await this.syncPhotos(canonical, googleUsers, result);
         const groups = await this.groupManager.syncGroups(canonical, removable);
         result.errors.push(...groups.errors.map((error) => ({ error })));
         result.counts = {
@@ -332,6 +346,64 @@ export class SyncOrchestrator {
       await this.apply(action);
       return action;
     });
+  }
+
+  /**
+   * Whether start dates can be written: the Justworks custom field exists, or
+   * was just made. A failure is reported once per run and the rest goes on.
+   */
+  private async startDateFieldReady(
+    members: CanonicalMember[],
+    result: SyncResult,
+  ): Promise<boolean> {
+    if (!members.some((m) => m.startDate)) return true;
+    try {
+      if (await this.gws.userSchemaExists()) return true;
+      if (this.config.dryRun) {
+        this.logger.info(
+          "[DRY RUN] Would create the Justworks start date field",
+        );
+        return false;
+      }
+      await this.gws.createUserSchema();
+      this.logger.info("Created the Justworks start date field in Google");
+      return true;
+    } catch (err) {
+      const error = `Start date field: ${err instanceof Error ? err.message : String(err)} (needs the admin.directory.userschema scope)`;
+      result.errors.push({ error });
+      this.logger.error("Start date field unavailable", { error });
+      return false;
+    }
+  }
+
+  /** Justworks photos for accounts with no Google photo yet; never replaces one. */
+  private async syncPhotos(
+    members: CanonicalMember[],
+    googleUsers: GoogleUser[],
+    result: SyncResult,
+  ): Promise<void> {
+    if (!this.config.syncPhoto) return;
+    const byEmail = new Map(
+      googleUsers.map((u) => [u.primaryEmail.toLowerCase(), u]),
+    );
+    for (const m of members) {
+      const user = byEmail.get(m.primaryEmail.toLowerCase());
+      if (!m.photoUrl || user?.thumbnailPhotoUrl || user?.suspended) continue;
+      if (this.config.dryRun) {
+        this.logger.info("[DRY RUN] Would copy profile photo", {
+          email: m.primaryEmail,
+        });
+        continue;
+      }
+      try {
+        await this.gws.copyPhoto(m.primaryEmail, m.photoUrl);
+        this.logger.info("Copied profile photo", { email: m.primaryEmail });
+      } catch (err) {
+        const error = `Photo for ${m.primaryEmail}: ${err instanceof Error ? err.message : String(err)}`;
+        result.errors.push({ error });
+        this.logger.error("Copying profile photo failed", { error });
+      }
+    }
   }
 
   /** A linked member keeps their Google address; only new members get one generated. */
@@ -476,7 +548,11 @@ export class SyncOrchestrator {
           ...(has("recoveryEmail") && { recoveryEmail: f.recoveryEmail ?? "" }),
           ...(has("orgUnitPath") && { orgUnitPath: f.orgUnitPath }),
           ...(has("manager") && { relations: f.relations }),
-          ...(has("externalId") && { externalIds: f.externalIds }),
+          ...((has("externalId") || has("employeeId")) && {
+            externalIds: f.externalIds,
+          }),
+          ...(has("location") && { locations: f.locations }),
+          ...(has("startDate") && { customSchemas: f.customSchemas }),
           ...(has("suspended") && { suspended: false }),
         });
         this.logger.info("Updated user", {

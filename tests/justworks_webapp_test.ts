@@ -596,3 +596,37 @@ test("listCurrentMembers: a contractor's work email comes from their work-email 
   );
   assert.equal(warnings.length, 2);
 });
+
+test("getMember: office (or country), employee ID, start date and photo", async (t) => {
+  let next: Record<string, unknown> = stubAdminDetails({
+    office: { name: "Lisbon" },
+    location: { name: "Portugal", country_code: "PT" },
+    company_assigned_id: "E7",
+    start_date: "2026-01-05",
+    profile_picture_url: "https://s3.amazonaws.com/p.jpg?sig=x",
+  });
+  t.mock.method(globalThis, "fetch", () => Promise.resolve(jsonResponse(next)));
+  const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
+    logger: silentLogger,
+  });
+  const m = await client.getMember("m1");
+  assert.deepEqual(
+    [m.office, m.employee_id, m.start_date, m.photo_url],
+    ["Lisbon", "E7", "2026-01-05", "https://s3.amazonaws.com/p.jpg?sig=x"],
+  );
+  next = stubAdminDetails({
+    office: null,
+    location: { name: "Portugal" },
+    company_assigned_id: "",
+    profile_picture_url: "",
+  });
+  const bare = await client.getMember("m1");
+  assert.deepEqual(
+    [bare.office, bare.employee_id, bare.photo_url],
+    ["Portugal", undefined, undefined],
+  );
+});

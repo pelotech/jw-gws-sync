@@ -34,15 +34,24 @@ export interface GoogleUser {
   phones?: GooglePhone[];
   organizations?: GoogleOrganization[];
   externalIds?: GoogleExternalId[];
+  /** "desk" is the sync's (the Justworks office); others are left alone. */
+  locations?: { type: string; area: string }[];
+  /** Read with projection=full; the sync owns Justworks.startDate. */
+  customSchemas?: Record<string, Record<string, unknown>>;
+  /** Set only when the user has a photo. */
+  thumbnailPhotoUrl?: string;
 }
 
-export type CreateUserPayload = Omit<GoogleUser, "suspended" | "aliases"> & {
+export type CreateUserPayload = Omit<
+  GoogleUser,
+  "suspended" | "aliases" | "thumbnailPhotoUrl"
+> & {
   password: string;
   changePasswordAtNextLogin: boolean;
 };
 
 export type UpdateUserPayload = Partial<
-  Omit<GoogleUser, "primaryEmail" | "aliases">
+  Omit<GoogleUser, "primaryEmail" | "aliases" | "thumbnailPhotoUrl">
 >;
 
 export interface GoogleGroup {

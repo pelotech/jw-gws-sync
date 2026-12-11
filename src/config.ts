@@ -219,6 +219,21 @@ export const configShape = z.object({
   syncManager: fieldMode("always").describe(
     "Manager of existing accounts (webapp mode); a manager outside the sync is left as it is",
   ),
+  syncLocation: fieldMode("always").describe(
+    "Work location of existing accounts: the Justworks office, or the country without one (webapp mode)",
+  ),
+  syncEmployeeId: fieldMode("always").describe(
+    "Employee ID of existing accounts, from Justworks (webapp mode)",
+  ),
+  syncStartDate: fieldMode("always").describe(
+    "Start date of existing accounts, in the Justworks custom field; needs the `admin.directory.userschema` scope (webapp mode)",
+  ),
+  syncPhoto: z
+    .stringbool()
+    .default(true)
+    .describe(
+      "Copy the Justworks profile photo to accounts without a Google photo (webapp mode)",
+    ),
 
   // Server
   port: z.coerce

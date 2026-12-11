@@ -18,6 +18,10 @@ import type { WebappSession } from "../webapp/store.ts";
 import { fetchWithRetry, httpError } from "./http.ts";
 import type { JustworksReadClient } from "./types.ts";
 
+/** A non-empty string, or undefined. */
+const text = (v: unknown) =>
+  typeof v === "string" && v.trim() ? v.trim() : undefined;
+
 /** One group of the directory (employees, contractors, …), split by department. */
 interface DirectoryGroup {
   departments?:
@@ -268,10 +272,13 @@ export class JustworksWebappClient implements JustworksReadClient {
         typeof raw.desk_title === "string" ? raw.desk_title : undefined,
       department,
       employment_status: status,
-      manager_id:
-        typeof raw.manager_member_id === "string" && raw.manager_member_id
-          ? raw.manager_member_id
-          : undefined,
+      manager_id: text(raw.manager_member_id),
+      office:
+        text((raw.office as { name?: unknown } | null)?.name) ??
+        text((raw.location as { name?: unknown } | null)?.name),
+      employee_id: text(raw.company_assigned_id),
+      start_date: text(raw.start_date)?.slice(0, 10),
+      photo_url: text(raw.profile_picture_url),
     };
   }
 }

@@ -56,6 +56,10 @@ export function toCanonical(
     orgUnitPath: defaultOrgUnit,
     isActive: member.employment_status === "ACTIVE",
     inContractorsGroup: member.is_contractor || member.limited_access,
+    location: member.office,
+    employeeId: member.employee_id,
+    startDate: member.start_date,
+    photoUrl: member.photo_url,
   };
 }
 
@@ -115,6 +119,30 @@ export function computeFieldDiff(
     mayUpdate(modes.syncManager, manager?.value)
   ) {
     changes.manager = member.manager;
+  }
+  // Only what Justworks says: unknown (partner mode) leaves Google's value.
+  const owned = [
+    [
+      "location",
+      googleUser.locations?.find((l) => l.type === "desk")?.area,
+      modes.syncLocation,
+    ],
+    [
+      "employeeId",
+      googleUser.externalIds?.find((e) => e.type === "organization")?.value,
+      modes.syncEmployeeId,
+    ],
+    [
+      "startDate",
+      googleUser.customSchemas?.Justworks?.startDate as string | undefined,
+      modes.syncStartDate,
+    ],
+  ] as const;
+  for (const [key, current, mode] of owned) {
+    const value = member[key];
+    if (value && value !== current && mayUpdate(mode, current)) {
+      changes[key] = value;
+    }
   }
   if (
     member.orgUnitPath !== googleUser.orgUnitPath &&

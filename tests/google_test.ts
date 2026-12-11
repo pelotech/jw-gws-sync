@@ -100,10 +100,13 @@ test("listUsers: follows nextPageToken across pages", async (t) => {
     users.map((u) => u.primaryEmail),
     ["a@x", "b@x"],
   );
-  assert.equal(calls[0].path, "/users?customer=C0abc&maxResults=500");
+  assert.equal(
+    calls[0].path,
+    "/users?customer=C0abc&maxResults=500&projection=full",
+  );
   assert.equal(
     calls[1].path,
-    "/users?customer=C0abc&maxResults=500&pageToken=p2",
+    "/users?customer=C0abc&maxResults=500&projection=full&pageToken=p2",
   );
 });
 
@@ -264,4 +267,68 @@ test("sendMail: an alert may be sent in a dry run when asked", async (t) => {
   const gws = new GoogleWorkspaceClient({ ...config, dryRun: true }, silent);
   await gws.sendMail("hr@example.com", "hr@example.com", "Alert", "x", true);
   assert.equal(calls[0].path, "/gmail/v1/users/me/messages/send");
+});
+
+test("copyPhoto: downloads the image and uploads it as the user's photo", async (t) => {
+  const { calls } = stubGoogle(t, (call) =>
+    call.path === "/a.jpg"
+      ? new Response(new Uint8Array([1, 2, 250]), {
+          headers: { "content-type": "image/jpeg" },
+        })
+      : json({}),
+  );
+  await client().copyPhoto("ann@example.com", "https://s3.amazonaws.com/a.jpg");
+  assert.deepEqual(calls[1], {
+    path: "/users/ann%40example.com/photos/thumbnail",
+    method: "PUT",
+    body: JSON.stringify({ photoData: "AQL6", mimeType: "image/jpeg" }),
+  });
+});
+
+test("copyPhoto: refuses anything that isn't a JPEG or PNG, or a link that isn't https", async (t) => {
+  const { calls } = stubGoogle(
+    t,
+    () => new Response("<html>", { headers: { "content-type": "text/html" } }),
+  );
+  await assert.rejects(
+    client().copyPhoto("ann@example.com", "https://s3.amazonaws.com/a.jpg"),
+    /not a JPEG or PNG/,
+  );
+  await assert.rejects(
+    client().copyPhoto("ann@example.com", "http://s3.amazonaws.com/a.jpg"),
+    /https/,
+  );
+  assert.equal(calls.length, 1); // no upload
+});
+
+test("user schema: checked and created with the userschema scope only", async (t) => {
+  let exists = false;
+  const { calls, tokenBodies } = stubGoogle(t, (call) =>
+    call.method === "GET" && !exists ? json({}, 404) : json({}),
+  );
+  assert.equal(await client().userSchemaExists(), false);
+  await client().createUserSchema();
+  exists = true;
+  assert.equal(await client().userSchemaExists(), true);
+  assert.match(calls[0].path, /^\/customer\/.+\/schemas\/Justworks$/);
+  assert.equal(calls[1].method, "POST");
+  assert.deepEqual(JSON.parse(calls[1].body).fields, [
+    {
+      fieldName: "startDate",
+      displayName: "Start date",
+      fieldType: "DATE",
+      readAccessType: "ADMINS_AND_SELF",
+    },
+  ]);
+  const jwt = (body: URLSearchParams) =>
+    JSON.parse(
+      Buffer.from(
+        String(body.get("assertion")).split(".")[1],
+        "base64url",
+      ).toString(),
+    );
+  assert.equal(
+    jwt(tokenBodies[0]).scope,
+    "https://www.googleapis.com/auth/admin.directory.userschema",
+  );
 });
