@@ -8,7 +8,7 @@ suspended; department-based Google Groups are created and reconciled.
 
 - **Image:** `ghcr.io/pelotech/jw-gws-sync:<version>`
 - **Helm chart:** `oci://ghcr.io/pelotech/charts/jw-gws-sync`
-- **Current version:** `0.1.0`
+- **Current version:** `0.2.0` <!-- x-release-please-version -->
 
 Releases are cut automatically by
 [release-please](https://github.com/googleapis/release-please) from conventional
@@ -40,6 +40,8 @@ reconciled.
 
 ## Quickstart
 
+<!-- x-release-please-start-version -->
+
 ```sh
 # 1. Create the secret (see docs/deployment.md for the full shape)
 kubectl create secret generic jw-gws-sync-secrets \
@@ -50,12 +52,14 @@ kubectl create secret generic jw-gws-sync-secrets \
 
 # 2. Install the chart
 helm install jw-gws-sync oci://ghcr.io/pelotech/charts/jw-gws-sync \
-  --version 0.1.0 \
+  --version 0.2.0 \
   -f values.yaml
 
 # 3. Complete the one-time OAuth bootstrap
 open https://<your-ingress-host>/oauth
 ```
+
+<!-- x-release-please-end -->
 
 Full walkthrough: [`docs/deployment.md`](docs/deployment.md).
 
