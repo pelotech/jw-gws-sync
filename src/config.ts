@@ -21,8 +21,6 @@ const shape = z.object({
 
   // Webapp (session-cookie) mode vars — validated conditionally below.
   jwWebBaseUrl: z.string().default(""),
-  jwWebCookie: z.string().default(""),
-  jwWebCsrfToken: z.string().default(""),
   jwWebCompanyId: z.string().default(""),
   // Automatic sign-in (webapp mode). The TOTP secret makes it unattended.
   jwWebUsername: z.string().default(""),
@@ -89,8 +87,8 @@ const configSchema = shape.superRefine((cfg, ctx) => {
       }
     }
   } else {
-    // Only the base URL is required up front. Cookie / CSRF / company ID
-    // can be supplied either via env seeds or via the /webapp-session admin UI.
+    // Only the base URL is required up front: the session comes from signing
+    // in or from the /webapp-session page.
     if (!cfg.jwWebBaseUrl) {
       ctx.addIssue({
         code: "custom",
@@ -103,7 +101,7 @@ const configSchema = shape.superRefine((cfg, ctx) => {
 
 export type Config = z.infer<typeof configSchema>;
 
-/** Env var for a config key: jwWebCsrfToken -> JW_WEB_CSRF_TOKEN. */
+/** Env var for a config key: jwWebCompanyId -> JW_WEB_COMPANY_ID. */
 const envName = (key: string) =>
   key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase();
 

@@ -4,8 +4,6 @@ import { JsonFileStore } from "../json_file.ts";
 
 export interface WebappSession {
   cookie: string;
-  /** Optional: reads don't need it. */
-  csrfToken?: string;
   companyId: string;
   /** Unix ms of the most recent save, set by save(). */
   savedAt?: number;

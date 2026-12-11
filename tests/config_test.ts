@@ -54,12 +54,12 @@ test("partner mode fails when JW_CLIENT_ID missing", () => {
   });
 });
 
-test("webapp mode requires only JW_WEB_BASE_URL; session vars are optional seeds", () => {
+test("webapp mode requires only JW_WEB_BASE_URL", () => {
   withEnv(
     {
       JW_CLIENT_MODE: "webapp",
       JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
-      // No JW_WEB_COOKIE / JW_WEB_CSRF_TOKEN / JW_WEB_COMPANY_ID
+      // No JW_WEB_COMPANY_ID
     },
     () => {
       const config = loadConfig();
@@ -68,8 +68,6 @@ test("webapp mode requires only JW_WEB_BASE_URL; session vars are optional seeds
         config.jwWebBaseUrl,
         "https://api.payroll.justworks.com",
       );
-      assert.deepStrictEqual(config.jwWebCookie, "");
-      assert.deepStrictEqual(config.jwWebCsrfToken, "");
       assert.deepStrictEqual(config.jwWebCompanyId, "");
       assert.deepStrictEqual(config.jwWebUsername, "");
       assert.deepStrictEqual(config.jwWebPassword, "");
@@ -78,19 +76,15 @@ test("webapp mode requires only JW_WEB_BASE_URL; session vars are optional seeds
   );
 });
 
-test("webapp mode accepts env bootstrap seeds when provided", () => {
+test("webapp mode accepts a company ID", () => {
   withEnv(
     {
       JW_CLIENT_MODE: "webapp",
       JW_WEB_BASE_URL: "https://api.payroll.justworks.com",
-      JW_WEB_COOKIE: "sess=abc",
-      JW_WEB_CSRF_TOKEN: "csrf",
       JW_WEB_COMPANY_ID: "company_01xyz",
     },
     () => {
       const config = loadConfig();
-      assert.deepStrictEqual(config.jwWebCookie, "sess=abc");
-      assert.deepStrictEqual(config.jwWebCsrfToken, "csrf");
       assert.deepStrictEqual(config.jwWebCompanyId, "company_01xyz");
     },
   );
@@ -185,8 +179,6 @@ test("env var names: every config key maps to its documented name", () => {
     "JW_REDIRECT_URI",
     "JW_WEB_BASE_URL",
     "JW_WEB_COMPANY_ID",
-    "JW_WEB_COOKIE",
-    "JW_WEB_CSRF_TOKEN",
     "JW_WEB_PASSWORD",
     "JW_WEB_TOTP_SECRET",
     "JW_WEB_USERNAME",

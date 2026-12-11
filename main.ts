@@ -53,15 +53,6 @@ async function main(): Promise<void> {
       );
     }
     const store = new WebappSessionStore(config.webappSessionStoragePath);
-    // The admin-UI session wins; env seeds allow a first boot without it.
-    const envSeed =
-      config.jwWebCookie && config.jwWebCompanyId
-        ? {
-            cookie: config.jwWebCookie,
-            companyId: config.jwWebCompanyId,
-            ...(config.jwWebCsrfToken && { csrfToken: config.jwWebCsrfToken }),
-          }
-        : null;
     const login =
       config.jwWebUsername && config.jwWebPassword
         ? new WebappLogin({
@@ -75,10 +66,10 @@ async function main(): Promise<void> {
         : undefined;
     jw = new JustworksWebappClient({
       baseUrl: config.jwWebBaseUrl,
-      sessionProvider: async () => (await store.load()) ?? envSeed,
-      // Rotated cookies go to the store, so it wins over the env seed from then on.
+      sessionProvider: () => store.load(),
+      // Justworks rotates the session cookies on every response.
       saveCookie: async (cookie) => {
-        const current = (await store.load()) ?? envSeed;
+        const current = await store.load();
         if (current) await store.save({ ...current, cookie });
       },
       // Unattended re-sign-in needs the TOTP secret; otherwise an admin signs in from the page.

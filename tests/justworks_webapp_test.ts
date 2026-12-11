@@ -64,7 +64,6 @@ test("getMember: hits /data/members/:id/admin-details with the right auth header
     sessionProvider: () =>
       Promise.resolve({
         cookie: "sess=abc; csrf=def",
-        csrfToken: "csrf-token-value",
         companyId: "company_01xyz",
       }),
     logger: silentLogger,
@@ -77,7 +76,7 @@ test("getMember: hits /data/members/:id/admin-details with the right auth header
     "https://api.payroll.justworks.com/data/members/member_01abc/admin-details",
   );
   assert.deepStrictEqual(capturedHeaders.Cookie, "sess=abc; csrf=def");
-  assert.deepStrictEqual(capturedHeaders["X-CSRF-Token"], "csrf-token-value");
+  assert.equal("X-CSRF-Token" in capturedHeaders, false);
   assert.deepStrictEqual(
     capturedHeaders["X-Active-Company-Id"],
     "company_01xyz",
@@ -92,8 +91,7 @@ test("getMember: maps admin-details payload to JustworksMember shape", async (t)
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    sessionProvider: () =>
-      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
   });
 
@@ -138,8 +136,7 @@ test("getMember: terminated member maps to TERMINATED status", async (t) => {
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    sessionProvider: () =>
-      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
   });
 
@@ -156,7 +153,7 @@ test("getMember: 401 throws JustworksSessionExpiredError", async (t) => {
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
     sessionProvider: () =>
-      Promise.resolve({ cookie: "stale", csrfToken: "stale", companyId: "co" }),
+      Promise.resolve({ cookie: "stale", companyId: "co" }),
     logger: silentLogger,
   });
 
@@ -182,8 +179,7 @@ test("getMember: HTML response throws JustworksBotCheckError (no retry)", async 
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    sessionProvider: () =>
-      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
   });
 
@@ -213,8 +209,7 @@ test("getMember: retries 429 honoring Retry-After, then succeeds", async (t) => 
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    sessionProvider: () =>
-      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
   });
 
@@ -237,8 +232,7 @@ test("getMember: retries 5xx with backoff, then succeeds", async (t) => {
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    sessionProvider: () =>
-      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
     logger: silentLogger,
   });
 
@@ -248,8 +242,8 @@ test("getMember: retries 5xx with backoff, then succeeds", async (t) => {
 
 test("client: sessionProvider is resolved fresh on every request", async (t) => {
   const sessions = [
-    { cookie: "c1", csrfToken: "t1", companyId: "co" },
-    { cookie: "c2", csrfToken: "t2", companyId: "co" },
+    { cookie: "c1", companyId: "co" },
+    { cookie: "c2", companyId: "co" },
   ];
   let callIndex = 0;
   const capturedHeaders: Record<string, string>[] = [];
@@ -270,9 +264,7 @@ test("client: sessionProvider is resolved fresh on every request", async (t) => 
   await client.getMember("m2");
 
   assert.deepStrictEqual(capturedHeaders[0].Cookie, "c1");
-  assert.deepStrictEqual(capturedHeaders[0]["X-CSRF-Token"], "t1");
   assert.deepStrictEqual(capturedHeaders[1].Cookie, "c2");
-  assert.deepStrictEqual(capturedHeaders[1]["X-CSRF-Token"], "t2");
 });
 
 test("client: throws when sessionProvider returns null (no session)", async (t) => {
@@ -340,7 +332,7 @@ test("listCurrentMembers: reads the company directory and keeps only employees",
   ]);
 });
 
-test("reads send the web app's Origin and no CSRF header when the session has none", async (t) => {
+test("reads send the web app's Origin and Referer", async (t) => {
   let headers: Record<string, string> = {};
   t.mock.method(globalThis, "fetch", (_: unknown, init?: RequestInit) => {
     headers = (init?.headers ?? {}) as Record<string, string>;
@@ -352,7 +344,6 @@ test("reads send the web app's Origin and no CSRF header when the session has no
     logger: silentLogger,
   });
   await client.getMember("m1");
-  assert.equal("X-CSRF-Token" in headers, false);
   assert.equal(headers.Origin, "https://payroll.justworks.com");
   assert.equal(headers.Referer, "https://payroll.justworks.com/");
 });

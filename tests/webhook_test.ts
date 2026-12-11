@@ -45,8 +45,6 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
     jwRedirectUri: "http://localhost/callback",
     jwBaseUrl: "https://api.test.com/v1",
     jwWebBaseUrl: "",
-    jwWebCookie: "",
-    jwWebCsrfToken: "",
     jwWebCompanyId: "",
     jwWebUsername: "",
     jwWebPassword: "",

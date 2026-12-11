@@ -153,13 +153,8 @@ instead.
 1. Sign in to `justworks.com` in a browser, open DevTools → **Network**, and
    open the **People** page.
 2. From any `api.payroll.justworks.com/data/...` request, copy the `Cookie` and
-   `X-Active-Company-Id` header values (`X-CSRF-Token` is optional; reads
-   don't need it).
+   `X-Active-Company-Id` header values.
 3. Paste them into the form at `/webapp-session` and click **Save session**.
-
-For a first boot without the page, the same values can be set as
-`JW_WEB_COOKIE` and `JW_WEB_COMPANY_ID` (and optionally `JW_WEB_CSRF_TOKEN`) in
-the Secret. A session stored by the page or by sign-in wins over them.
 
 If a sync fails with `JustworksBotCheckError`, Cloudflare returned an HTML
 challenge to a data request; sign in again or paste a fresh session.

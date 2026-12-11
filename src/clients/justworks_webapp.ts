@@ -2,8 +2,8 @@
  * Justworks webapp-mode read client.
  *
  * Calls the same internal API (`api.payroll.justworks.com/data/*`) that the
- * justworks.com webapp uses, authenticated with a session cookie + CSRF token
- * captured from an admin's browser. This is a bridge until Partner API
+ * justworks.com webapp uses, authenticated with a session cookie from
+ * signing in (or pasted from an admin's browser). This is a bridge until Partner API
  * credentials are issued; once they are, switch `JW_CLIENT_MODE=partner`.
  *
  * Implements `JustworksReadClient` so the sync orchestrator is agnostic to
@@ -18,8 +18,6 @@ import type { JustworksReadClient } from "./types.ts";
 
 export interface WebappSessionValues {
   cookie: string;
-  /** Reads don't need it; sent only when set. */
-  csrfToken?: string;
   companyId: string;
 }
 
@@ -45,9 +43,9 @@ export interface JustworksWebappClientOptions {
   logger: Logger;
 }
 
-/** Thrown when the session cookie/CSRF token is no longer valid (401/403). */
+/** Thrown when the session cookie is no longer valid (401/403). */
 export class JustworksSessionExpiredError extends Error {
-  constructor(message = "Justworks session expired — refresh cookie + CSRF") {
+  constructor(message = "Justworks session expired — sign in again") {
     super(message);
     this.name = "JustworksSessionExpiredError";
   }
@@ -142,7 +140,7 @@ export class JustworksWebappClient implements JustworksReadClient {
         return this.apiRequest(route, true);
       }
       throw new JustworksSessionExpiredError(
-        `Justworks ${response.status} on ${path} — refresh cookie + CSRF`,
+        `Justworks ${response.status} on ${path} — sign in again`,
       );
     }
     if (!response.ok) throw await httpError("Justworks webapp", response);
@@ -166,7 +164,6 @@ export class JustworksWebappClient implements JustworksReadClient {
   private authHeaders(session: WebappSessionValues): Record<string, string> {
     return {
       Cookie: session.cookie,
-      ...(session.csrfToken ? { "X-CSRF-Token": session.csrfToken } : {}),
       "X-Active-Company-Id": session.companyId,
       Accept: "application/json",
       // The API answers the web app's own origin, as the browser sends it.

@@ -27,7 +27,7 @@ test("webapp routes: GET /webapp-session renders HTML form", async () => {
   const body = await resp.text();
   assert.ok(body.includes("<form"), body);
   assert.ok(body.includes('name="cookie"'), body);
-  assert.ok(body.includes('name="csrfToken"'), body);
+  assert.ok(!body.includes("csrf"), body);
   assert.ok(body.includes('name="companyId"'), body);
 });
 
@@ -36,7 +36,6 @@ test("webapp routes: POST /webapp-session/save persists values", async () => {
   const handler = createWebappSessionRoutes(store);
   const body = new URLSearchParams({
     cookie: "_jw_session=saved",
-    csrfToken: "csrf-xyz",
     companyId: "company-42",
   });
   const resp = await handler(
@@ -49,7 +48,6 @@ test("webapp routes: POST /webapp-session/save persists values", async () => {
   assert.deepStrictEqual(resp?.status, 302);
   const loaded = await store.load();
   assert.deepStrictEqual(loaded?.cookie, "_jw_session=saved");
-  assert.deepStrictEqual(loaded?.csrfToken, "csrf-xyz");
   assert.deepStrictEqual(loaded?.companyId, "company-42");
 });
 
@@ -58,7 +56,6 @@ test("webapp routes: POST /webapp-session/save rejects missing fields", async ()
   const handler = createWebappSessionRoutes(store);
   const body = new URLSearchParams({
     cookie: "c",
-    csrfToken: "t",
     companyId: "",
   });
   const resp = await handler(
@@ -76,7 +73,6 @@ test("webapp routes: POST /webapp-session/clear removes session", async () => {
   const store = await newStore();
   await store.save({
     cookie: "c",
-    csrfToken: "t",
     companyId: "id",
   });
   const handler = createWebappSessionRoutes(store);
@@ -103,7 +99,6 @@ test("webapp routes: GET /webapp-session/status shows has_session without leakin
   // With session
   await store.save({
     cookie: "super-secret-cookie",
-    csrfToken: "super-secret-csrf",
     companyId: "company-id",
   });
   const resp2 = await handler(
@@ -118,10 +113,7 @@ test("webapp routes: GET /webapp-session/status shows has_session without leakin
   }
   // Must not leak the values
   const raw = JSON.stringify(body2);
-  if (
-    raw.includes("super-secret-cookie") ||
-    raw.includes("super-secret-csrf")
-  ) {
+  if (raw.includes("super-secret-cookie")) {
     throw new Error(`status endpoint leaked session values: ${raw}`);
   }
 });
@@ -133,24 +125,6 @@ test("webapp routes: returns null for non-matching paths", async () => {
     new Request("http://localhost/other", { method: "GET" }),
   );
   assert.deepStrictEqual(resp, null);
-});
-
-test("webapp routes: POST /webapp-session/save accepts an empty CSRF token", async () => {
-  const store = await newStore();
-  const handler = createWebappSessionRoutes(store);
-  const resp = await handler(
-    new Request("http://localhost/webapp-session/save", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        cookie: "c",
-        csrfToken: "",
-        companyId: "id",
-      }).toString(),
-    }),
-  );
-  assert.equal(resp?.status, 302);
-  assert.equal((await store.load())?.companyId, "id");
 });
 
 /** A stand-in for WebappLogin: scripted start/submitCode results. */

@@ -52,19 +52,13 @@ All three are secrets.
 | `JW_WEB_PASSWORD`    | Its password                                                                                                                      |
 | `JW_WEB_TOTP_SECRET` | Optional: its Google Authenticator setup key. Makes sign-in unattended; without it, an admin enters the code on `/webapp-session` |
 
-## Session seeds (webapp mode)
-
-Instead of signing in, a session captured from a browser can be pasted on
-`/webapp-session` or, for a first boot, set here. A stored session wins over
-these.
+## Company (webapp mode)
 
 | Variable            | Purpose                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `JW_WEB_COOKIE`     | Full `Cookie` header value captured from DevTools                                                            |
-| `JW_WEB_CSRF_TOKEN` | Optional: the `X-CSRF-Token` header value (reads don't need it)                                              |
 | `JW_WEB_COMPANY_ID` | Active company ID (`X-Active-Company-Id`); with sign-in, needed only when the account sees several companies |
 
-See `operations.md` → "Bridge mode" for both runbooks.
+A session can also be pasted on `/webapp-session`; see `operations.md` → "Bridge mode".
 
 ## Optional (with defaults)
 

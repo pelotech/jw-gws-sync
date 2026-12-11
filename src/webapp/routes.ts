@@ -19,8 +19,6 @@ const CODE = `<form method="POST" action="/webapp-session/code">
 const FORM = `<form method="POST" action="/webapp-session/save">
       <label for="cookie">Cookie header</label>
       <textarea id="cookie" name="cookie" required placeholder="_jw_session=...; other=..."></textarea>
-      <label for="csrfToken">X-CSRF-Token (optional)</label>
-      <input id="csrfToken" name="csrfToken" autocomplete="off">
       <label for="companyId">X-Active-Company-Id</label>
       <input id="companyId" name="companyId" required autocomplete="off">
       <p class="hint"><button class="btn" type="submit">Save session</button></p>
@@ -87,7 +85,6 @@ export function createWebappSessionRoutes(
       const session = {
         cookie: field("cookie"),
         companyId: field("companyId"),
-        ...(field("csrfToken") ? { csrfToken: field("csrfToken") } : {}),
       };
       if (!session.cookie || !session.companyId) {
         return new Response("Cookie and company ID are required", {
