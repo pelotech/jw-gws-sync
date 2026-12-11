@@ -4,7 +4,7 @@ import { randomInt } from "node:crypto";
 import type { GoogleWorkspaceClient } from "./clients/google.ts";
 import type { JustworksReadClient } from "./clients/types.ts";
 import type { Config } from "./config.ts";
-import { computeSyncActions, justworksIdOf, toCanonical } from "./diff.ts";
+import { computeSyncActions, linkedUsers, toCanonical } from "./diff.ts";
 import type { EmailGenerator } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
 import type { Logger } from "./logger.ts";
@@ -107,12 +107,13 @@ export class SyncOrchestrator {
         inScope: members.length,
       });
       const googleUsers = await this.gws.listUsers();
+      const linked = linkedUsers(googleUsers);
       const protectedEmails = await this.fetchProtectedEmails();
 
       this.emailGenerator.resetBatchCache();
       const canonical: CanonicalMember[] = [];
       for (const member of members) {
-        canonical.push(await this.toCanonical(member, googleUsers));
+        canonical.push(await this.toCanonical(member, linked));
       }
       result.actions = computeSyncActions(
         canonical,
@@ -137,6 +138,10 @@ export class SyncOrchestrator {
             this.logger.error("Action failed", { type: action.type, error });
           }
         }
+        // Counted only once applied: a tripped breaker reports nothing as done.
+        for (const action of result.actions) {
+          result.summary[SUMMARY_KEY[action.type]]++;
+        }
         const groups = await this.groupManager.syncGroups(canonical, dryRun);
         this.logger.info("Group sync complete", {
           groupsCreated: groups.groupsCreated.length,
@@ -151,9 +156,6 @@ export class SyncOrchestrator {
       result.errors.push({ error });
     }
 
-    for (const action of result.actions) {
-      result.summary[SUMMARY_KEY[action.type]]++;
-    }
     result.summary.errored = result.errors.length;
     return result;
   }
@@ -170,11 +172,13 @@ export class SyncOrchestrator {
         return { type: "NO_CHANGE", email: "" };
       }
 
+      // Addresses resolved by an earlier run's failed creates must not count as taken.
+      this.emailGenerator.resetBatchCache();
       const googleUsers = await this.gws.listUsers();
+      const linked = linkedUsers(googleUsers).get(member.id);
       let action: SyncAction;
       if (member.employment_status === "TERMINATED") {
         // Suspend the linked account; never create one.
-        const linked = googleUsers.find((u) => justworksIdOf(u) === member.id);
         if (!linked || linked.suspended) {
           action = { type: "NO_CHANGE", email: linked?.primaryEmail ?? "" };
         } else {
@@ -189,7 +193,10 @@ export class SyncOrchestrator {
             : { type: "SUSPEND", email: linked.primaryEmail, justworksId };
         }
       } else {
-        const canonical = await this.toCanonical(member, googleUsers);
+        const canonical = await this.toCanonical(
+          member,
+          new Map(linked ? [[member.id, linked]] : []),
+        );
         // The member's own action always comes first.
         action = computeSyncActions([canonical], googleUsers, new Set())[0];
       }
@@ -201,11 +208,10 @@ export class SyncOrchestrator {
   /** A linked member keeps their Google address; only new members get one generated. */
   private async toCanonical(
     member: JustworksMember,
-    googleUsers: GoogleUser[],
+    linked: Map<string, GoogleUser>,
   ): Promise<CanonicalMember> {
-    const linked = googleUsers.find((u) => justworksIdOf(u) === member.id);
     const email =
-      linked?.primaryEmail.toLowerCase() ??
+      linked.get(member.id)?.primaryEmail.toLowerCase() ??
       (await this.emailGenerator.resolveEmail(member));
     return toCanonical(member, email, this.config.defaultOrgUnitPath);
   }

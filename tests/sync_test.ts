@@ -76,6 +76,7 @@ function setup(opts: {
   config?: Partial<Config>;
   listUsers?: () => Promise<GoogleUser[]>;
   onGetMember?: () => void;
+  fail?: (method: string, args: unknown[]) => boolean;
 }) {
   const config = { ...baseConfig, ...opts.config } as Config;
   const groups = opts.groups ?? {};
@@ -83,6 +84,7 @@ function setup(opts: {
   const record =
     (method: string) =>
     async (...args: unknown[]) => {
+      if (opts.fail?.(method, args)) throw new Error(`${method} failed`);
       calls.push({ method, args });
     };
   const gws = {
@@ -281,6 +283,9 @@ test("circuit breaker: too many suspensions changes nothing", async () => {
   const result = await sync.fullSync();
   assert.match(result.errors[0].error, /Circuit breaker/);
   assert.deepEqual(methods(), []);
+  // Nothing was applied, so nothing is reported as done.
+  assert.equal(result.summary.suspended, 0);
+  assert.equal(result.summary.created, 0);
 });
 
 test("suspends a linked user missing from Justworks; skips protected and unlinked users", async () => {
@@ -385,4 +390,71 @@ test("groups: a department without a group gets one", async () => {
   });
   await sync.fullSync();
   assert.deepEqual(methods(), ["createGroup", "addGroupMember"]);
+});
+
+test("a webhook after a failed create retries the same address, not name2@", async () => {
+  let failCreate = true;
+  const { sync, calls } = setup({
+    members: [jwMember("n")],
+    users: [],
+    fail: (method) => method === "createUser" && failCreate,
+  });
+  const result = await sync.fullSync();
+  assert.equal(result.errors.length, 1);
+  failCreate = false;
+  await sync.syncMember("n");
+  const created = calls
+    .filter((c) => c.method === "createUser")
+    .map((c) => (c.args[0] as { primaryEmail: string }).primaryEmail);
+  assert.deepEqual(created, ["ann.n@example.com"]);
+});
+
+test("duplicate stamped accounts: the active one is used everywhere", async () => {
+  const users = [
+    googleUser("ann.old@example.com", "a", { suspended: true }),
+    googleUser("ann.a@example.com", "a"),
+  ];
+  const full = setup({ members: [jwMember("a")], users });
+  await full.sync.fullSync();
+  assert.deepEqual(full.calls, [
+    {
+      method: "createGroup",
+      args: [
+        {
+          email: ENG_GROUP,
+          name: "Justworks Engineering",
+          description: "Engineering department group. Managed by jw-gws-sync.",
+        },
+      ],
+    },
+    { method: "addGroupMember", args: [ENG_GROUP, "ann.a@example.com"] },
+  ]);
+
+  const hook = setup({
+    members: [jwMember("a", { employment_status: "TERMINATED" })],
+    users,
+  });
+  await hook.sync.syncMember("a");
+  assert.deepEqual(hook.calls, [
+    { method: "suspendUser", args: ["ann.a@example.com"] },
+  ]);
+});
+
+test("groups: one failed add doesn't stop the department's other changes", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a"), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.b@example.com", "b"),
+    ],
+    groups: { [ENG_GROUP]: ["stray@example.com"] },
+    fail: (method, args) =>
+      method === "addGroupMember" && args[1] === "ann.a@example.com",
+  });
+  const result = await sync.fullSync();
+  assert.deepEqual(calls, [
+    { method: "addGroupMember", args: [ENG_GROUP, "ann.b@example.com"] },
+    { method: "removeGroupMember", args: [ENG_GROUP, "stray@example.com"] },
+  ]);
+  assert.deepEqual(result.errors, []);
 });

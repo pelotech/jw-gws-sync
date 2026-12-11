@@ -100,8 +100,10 @@ export class JustworksPartnerClient implements JustworksReadClient {
 
   /** Active and on-leave members (on-leave people keep their accounts). */
   async listCurrentMembers(): Promise<JustworksMember[]> {
-    const members: JustworksMember[] = [];
-    for (const status of ["ACTIVE", "ON_LEAVE"]) {
+    const statuses = ["ACTIVE", "ON_LEAVE"];
+    // Keyed by id: a member whose status changes mid-paging must not be listed twice.
+    const byId = new Map<string, JustworksMember>();
+    for (const status of statuses) {
       let cursor: string | undefined;
       do {
         const params = new URLSearchParams({ employment_status: status });
@@ -109,10 +111,16 @@ export class JustworksPartnerClient implements JustworksReadClient {
         const page = await this.request<JustworksListResponse<JustworksMember>>(
           `/members?${params}`,
         );
-        members.push(...page.data);
+        for (const member of page.data) {
+          // Don't trust the filter alone: anyone else listed would never be suspended.
+          if (statuses.includes(member.employment_status)) {
+            byId.set(member.id, member);
+          }
+        }
         cursor = page.pagination.next_cursor;
       } while (cursor);
     }
+    const members = [...byId.values()];
     this.logger.info("Fetched Justworks members", { count: members.length });
     return members;
   }

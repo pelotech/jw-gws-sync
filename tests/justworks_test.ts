@@ -107,12 +107,21 @@ test("listCurrentMembers: pages through active, then on-leave members", async (t
     const status = url.searchParams.get("employment_status");
     const cursor = url.searchParams.get("cursor");
     if (status === "ACTIVE" && !cursor) {
-      return json({ data: [{ id: "a1" }], pagination: { next_cursor: "c2" } });
+      return json({
+        data: [{ id: "a1", employment_status: "ACTIVE" }],
+        pagination: { next_cursor: "c2" },
+      });
     }
     if (status === "ACTIVE") {
-      return json({ data: [{ id: "a2" }], pagination: {} });
+      return json({
+        data: [{ id: "a2", employment_status: "ACTIVE" }],
+        pagination: {},
+      });
     }
-    return json({ data: [{ id: "l1" }], pagination: {} });
+    return json({
+      data: [{ id: "l1", employment_status: "ON_LEAVE" }],
+      pagination: {},
+    });
   });
   const jw = new JustworksPartnerClient(config, store, silent);
   const members = await jw.listCurrentMembers();
@@ -152,5 +161,32 @@ test("requestTokens rejects a response without a refresh token on code exchange"
   await assert.rejects(
     requestTokens(config, { grant_type: "authorization_code", code: "abc" }),
     /missing fields/,
+  );
+});
+
+test("listCurrentMembers: a member in both lists, or with another status, is not duplicated or kept", async (t) => {
+  const store = await tokenStore(t, Date.now() + HOUR);
+  stubFetch(t, (url) =>
+    url.searchParams.get("employment_status") === "ACTIVE"
+      ? json({
+          data: [
+            { id: "a1", employment_status: "ACTIVE" },
+            { id: "x", employment_status: "TERMINATED" },
+          ],
+          pagination: {},
+        })
+      : json({
+          data: [{ id: "a1", employment_status: "ON_LEAVE" }],
+          pagination: {},
+        }),
+  );
+  const members = await new JustworksPartnerClient(
+    config,
+    store,
+    silent,
+  ).listCurrentMembers();
+  assert.deepEqual(
+    members.map((m) => m.id),
+    ["a1"],
   );
 });

@@ -127,11 +127,15 @@ export class GroupManager {
                 groupEmail,
                 email,
               });
-            } else {
-              await this.gws.addGroupMember(groupEmail, email);
+              result.membersAdded++;
+            } else if (
+              await this.attempt(result, groupEmail, email, () =>
+                this.gws.addGroupMember(groupEmail, email),
+              )
+            ) {
               this.logger.info("Added member to group", { groupEmail, email });
+              result.membersAdded++;
             }
-            result.membersAdded++;
           }
         }
 
@@ -142,14 +146,18 @@ export class GroupManager {
                 groupEmail,
                 email,
               });
-            } else {
-              await this.gws.removeGroupMember(groupEmail, email);
+              result.membersRemoved++;
+            } else if (
+              await this.attempt(result, groupEmail, email, () =>
+                this.gws.removeGroupMember(groupEmail, email),
+              )
+            ) {
               this.logger.info("Removed member from group", {
                 groupEmail,
                 email,
               });
+              result.membersRemoved++;
             }
-            result.membersRemoved++;
           }
         }
       } catch (err) {
@@ -163,5 +171,27 @@ export class GroupManager {
     }
 
     return result;
+  }
+
+  /** One membership change; a failure is recorded and the department's other changes go on. */
+  private async attempt(
+    result: GroupSyncResult,
+    groupEmail: string,
+    email: string,
+    change: () => Promise<void>,
+  ): Promise<boolean> {
+    try {
+      await change();
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      result.errors.push(`Error syncing ${email} in ${groupEmail}: ${message}`);
+      this.logger.error("Error syncing group member", {
+        groupEmail,
+        email,
+        error: message,
+      });
+      return false;
+    }
   }
 }

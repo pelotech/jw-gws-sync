@@ -15,6 +15,20 @@ export function justworksIdOf(user: GoogleUser): string | undefined {
   )?.value;
 }
 
+/** Google users by justworks_id; among duplicates an active account wins over a suspended one. */
+export function linkedUsers(
+  googleUsers: GoogleUser[],
+): Map<string, GoogleUser> {
+  const byId = new Map<string, GoogleUser>();
+  for (const user of googleUsers) {
+    const id = justworksIdOf(user);
+    if (!id) continue;
+    const current = byId.get(id);
+    if (!current || current.suspended) byId.set(id, user);
+  }
+  return byId;
+}
+
 /** Normalize a JustworksMember; preferred_name, if set, is the given name. */
 export function toCanonical(
   member: JustworksMember,
@@ -90,12 +104,10 @@ export function computeSyncActions(
   googleUsers: GoogleUser[],
   protectedEmails: Set<string>,
 ): SyncAction[] {
-  const byJwId = new Map<string, GoogleUser>();
+  const byJwId = linkedUsers(googleUsers);
   const byEmail = new Map<string, GoogleUser>();
   for (const user of googleUsers) {
     byEmail.set(user.primaryEmail.toLowerCase(), user);
-    const id = justworksIdOf(user);
-    if (id) byJwId.set(id, user);
   }
 
   const matched = new Set<GoogleUser>();
