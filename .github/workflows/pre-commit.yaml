@@ -24,6 +24,8 @@ jobs:
         with:
           gh-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - run: npm ci
+
       - name: prek
         run: prek run --all-files --show-diff-on-failure
         env:
