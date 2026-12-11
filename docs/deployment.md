@@ -98,6 +98,16 @@ stringData:
   EMAIL_DOMAIN: "example.com"
 ```
 
+Or let the chart create it: put the same keys under `secrets:` in the values,
+for example in a file encrypted with helm-secrets (sops), and the chart renders
+`secretName` from them and restarts the pod when they change:
+
+```yaml
+secrets:
+  JW_WEB_USERNAME: "..."
+  JW_WEB_PASSWORD: "..."
+```
+
 Partner mode (the default) replaces the Justworks sign-in keys with the Partner
 API ones and adds the webhook secret:
 

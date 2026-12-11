@@ -15,7 +15,8 @@
 Credentials come from an existing Secret (`secretName`), loaded as environment
 variables. In webapp mode it holds `JW_WEB_USERNAME`, `JW_WEB_PASSWORD`,
 `ADMIN_PASSWORD` (the admin page's login), optionally `JW_WEB_TOTP_SECRET`, and
-the Google keys. See [Kubernetes Secret](../../docs/deployment.md#kubernetes-secret)
+the Google keys. Set `secrets` instead to have the chart create it, e.g. from a
+helm-secrets encrypted values file. See [Kubernetes Secret](../../docs/deployment.md#kubernetes-secret)
 for both modes.
 
 {{ template "chart.valuesSection" . }}

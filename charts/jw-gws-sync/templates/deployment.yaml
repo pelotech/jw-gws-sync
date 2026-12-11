@@ -17,6 +17,11 @@ spec:
     metadata:
       labels:
         {{- include "jw-gws-sync.selectorLabels" . | nindent 8 }}
+      {{- with .Values.secrets }}
+      annotations:
+        # Restart the pod when the credentials change.
+        checksum/secrets: {{ toJson . | sha256sum }}
+      {{- end }}
     spec:
       securityContext:
         runAsNonRoot: true
