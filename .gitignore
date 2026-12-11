@@ -53,3 +53,6 @@ build/
 !.envrc
 result
 result-*
+
+# Agent design specs and plans (local only)
+docs/superpowers/
