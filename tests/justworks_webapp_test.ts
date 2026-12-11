@@ -294,47 +294,65 @@ test("client: throws when sessionProvider returns null (no session)", async (t) 
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 
-test("listCurrentMembers: two-phase fetch (list + per-member admin-details)", async (t) => {
+test("listCurrentMembers: reads the company directory and keeps only employees", async (t) => {
   const capturedUrls: string[] = [];
-  const fakeFetch: typeof fetch = (input) => {
+  const group = (...ids: string[]) => ({
+    count: ids.length,
+    departments: [
+      {
+        name: "Eng",
+        members: ids.map((member_id) => ({ member_id, status: "" })),
+      },
+      { name: "Empty", members: null },
+    ],
+  });
+  t.mock.method(globalThis, "fetch", (input: string | URL | Request) => {
     const url = String(input);
     capturedUrls.push(url);
-
-    if (url.endsWith("/data/manage-people")) {
+    if (url.endsWith("/data/companies/co%2F1/manage-people")) {
       return Promise.resolve(
         jsonResponse({
-          members: [
-            { member_id: "m1", member_status: "active" },
-            { member_id: "m2", member_status: "active" },
-            { member_id: "m3", member_status: "inactive" },
-          ],
+          employees: group("m1", "m2"),
+          contractors: group("c1"),
+          third_party_admins: group("t1"),
+          terminated_members: group("x1"),
         }),
       );
     }
-    const id = url.match(/members\/(m\d)\/admin-details/)?.[1] ?? "m?";
-    return Promise.resolve(
-      jsonResponse(
-        stubAdminDetails({ member_id: id, first_name: id.toUpperCase() }),
-      ),
-    );
-  };
-
-  t.mock.method(globalThis, "fetch", fakeFetch);
+    const id = url.match(/members\/(\w+)\/admin-details/)?.[1] ?? "?";
+    return Promise.resolve(jsonResponse(stubAdminDetails({ member_id: id })));
+  });
 
   const client = new JustworksWebappClient({
     baseUrl: "https://api.payroll.justworks.com",
-    sessionProvider: () =>
-      Promise.resolve({ cookie: "c", csrfToken: "t", companyId: "co" }),
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co/1" }),
     logger: silentLogger,
   });
-
   const members = await client.listCurrentMembers();
 
-  assert.deepStrictEqual(members.length, 2);
-  assert.deepStrictEqual(members.map((m) => m.id).sort(), ["m1", "m2"]);
   assert.deepStrictEqual(
-    capturedUrls[0],
-    "https://api.payroll.justworks.com/data/manage-people",
+    members.map((m) => m.id),
+    ["m1", "m2"],
   );
-  assert.deepStrictEqual(capturedUrls.length, 3); // 1 list + 2 detail fetches
+  assert.deepStrictEqual(capturedUrls.slice(1), [
+    "https://api.payroll.justworks.com/data/members/m1/admin-details",
+    "https://api.payroll.justworks.com/data/members/m2/admin-details",
+  ]);
+});
+
+test("reads send the web app's Origin and no CSRF header when the session has none", async (t) => {
+  let headers: Record<string, string> = {};
+  t.mock.method(globalThis, "fetch", (_: unknown, init?: RequestInit) => {
+    headers = (init?.headers ?? {}) as Record<string, string>;
+    return Promise.resolve(jsonResponse(stubAdminDetails()));
+  });
+  const client = new JustworksWebappClient({
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
+    logger: silentLogger,
+  });
+  await client.getMember("m1");
+  assert.equal("X-CSRF-Token" in headers, false);
+  assert.equal(headers.Origin, "https://payroll.justworks.com");
+  assert.equal(headers.Referer, "https://payroll.justworks.com/");
 });

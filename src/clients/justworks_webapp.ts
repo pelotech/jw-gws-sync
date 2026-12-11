@@ -17,8 +17,14 @@ import type { JustworksReadClient } from "./types.ts";
 
 export interface WebappSessionValues {
   cookie: string;
-  csrfToken: string;
+  /** Reads don't need it; sent only when set. */
+  csrfToken?: string;
   companyId: string;
+}
+
+/** One group of the directory (employees, contractors, …), split by department. */
+interface DirectoryGroup {
+  departments?: { members?: { member_id: string }[] | null }[] | null;
 }
 
 /**
@@ -64,24 +70,19 @@ export class JustworksWebappClient implements JustworksReadClient {
   }
 
   async listCurrentMembers(): Promise<JustworksMember[]> {
-    // The webapp directory endpoint returns a slim list. We fetch the full
-    // admin-details per member so the mapper can produce a complete record.
-    const listBody = await this.apiRequest<{
-      members: Array<{ member_id: string; member_status?: string }>;
-    }>("/data/manage-people");
-
-    // shortcut: on-leave is matched by "leave" in member_status; the exact
-    // webapp value is unconfirmed (only "active" and "" seen in captures).
-    const currentIds = listBody.members
-      .filter(
-        (m) =>
-          m.member_status === "active" || /leave/i.test(m.member_status ?? ""),
-      )
-      .map((m) => m.member_id);
+    // The directory is a slim list grouped by kind; fetch admin-details per
+    // member for a complete record. Only employees are synced: contractors
+    // have no work email yet, and third-party admins aren't staff.
+    const session = await this.sessionProvider();
+    const directory = await this.apiRequest<{ employees?: DirectoryGroup }>(
+      `/data/companies/${encodeURIComponent(session?.companyId ?? "")}/manage-people`,
+    );
+    const currentIds = (directory.employees?.departments ?? []).flatMap((d) =>
+      (d.members ?? []).map((m) => m.member_id),
+    );
 
     this.logger.info("Fetched webapp member directory", {
-      total: listBody.members.length,
-      current: currentIds.length,
+      employees: currentIds.length,
     });
 
     const members: JustworksMember[] = [];
@@ -131,9 +132,12 @@ export class JustworksWebappClient implements JustworksReadClient {
   private authHeaders(session: WebappSessionValues): Record<string, string> {
     return {
       Cookie: session.cookie,
-      "X-CSRF-Token": session.csrfToken,
+      ...(session.csrfToken ? { "X-CSRF-Token": session.csrfToken } : {}),
       "X-Active-Company-Id": session.companyId,
       Accept: "application/json",
+      // The API answers the web app's own origin, as the browser sends it.
+      Origin: "https://payroll.justworks.com",
+      Referer: "https://payroll.justworks.com/",
     };
   }
 
