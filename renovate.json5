@@ -1,0 +1,79 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: [
+    'config:best-practices',
+  ],
+  'pre-commit': {
+    enabled: true,
+  },
+  nix: {
+    enabled: true,
+  },
+  lockFileMaintenance: {
+    enabled: true,
+  },
+  minimumReleaseAge: '7 days',
+  schedule: [
+    'on monday',
+  ],
+  prHourlyLimit: 0,
+  prConcurrentLimit: 20,
+  rebaseWhen: 'conflicted',
+  packageRules: [
+    // Minor/patch updates are grouped by how they're verified; majors still get their own PRs.
+    {
+      description: 'Group linters (pre-commit hooks): the pre-commit check verifies them',
+      matchManagers: [
+        'pre-commit',
+      ],
+      matchUpdateTypes: [
+        'minor',
+        'patch',
+      ],
+      groupName: 'linters',
+    },
+    {
+      description: 'Group GitHub Actions',
+      matchManagers: [
+        'github-actions',
+      ],
+      matchUpdateTypes: [
+        'minor',
+        'patch',
+        'digest',
+        'pinDigest',
+      ],
+      groupName: 'github-actions',
+    },
+    {
+      description: 'Group npm packages (runtime + dev)',
+      matchManagers: [
+        'npm',
+      ],
+      matchUpdateTypes: [
+        'minor',
+        'patch',
+      ],
+      groupName: 'npm',
+    },
+    {
+      description: 'Group container images',
+      matchManagers: [
+        'dockerfile',
+      ],
+      matchUpdateTypes: [
+        'minor',
+        'patch',
+        'digest',
+      ],
+      groupName: 'container images',
+    },
+    {
+      description: 'Our own image: release-please owns its version',
+      matchPackageNames: [
+        'ghcr.io/pelotech/jw-gws-sync',
+      ],
+      enabled: false,
+    },
+  ],
+}

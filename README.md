@@ -68,31 +68,25 @@ Full walkthrough: [`docs/deployment.md`](docs/deployment.md).
   breaker, webhooks, troubleshooting
 - [`docs/roadmap.md`](docs/roadmap.md) — forward-looking direction, including
   planned multi-tenancy
-- [`docs/superpowers/specs/2026-04-20-jw-gws-sync-design.md`](docs/superpowers/specs/2026-04-20-jw-gws-sync-design.md)
-  — original design spec (architecture reference)
 
 ## Development
 
-```sh
-deno task dev    # run with --watch
-deno task test   # 46 unit tests
-deno task fmt    # format
-deno task lint   # lint
-deno task check  # type-check main.ts
-```
-
-Requires Deno 2.x. The Dockerfile builds from `denoland/deno:2.1.4`.
-
-CI runs fmt, lint, type-check, and tests on every PR and on `main` (see
-`.github/workflows/`).
-
-### Pre-commit hooks
-
-Mirror CI locally so fmt/lint/type-check run on every commit and tests run on
-push:
+Tools come from the Nix flake. With [Nix](https://nixos.org/download) and
+[direnv](https://direnv.net) installed:
 
 ```sh
-brew install pre-commit   # or: pipx install pre-commit
-pre-commit install
-pre-commit install --hook-type pre-push
+direnv allow    # loads the dev shell (and .env, if present)
+prek install --hook-type pre-commit --hook-type commit-msg
 ```
+
+```sh
+prek run --all-files  # every check CI runs: lint, fmt, type-check, tests, workflow and secret scans
+deno task dev         # run with --watch
+deno task test        # unit tests
+```
+
+Commit messages must follow
+[Conventional Commits](https://www.conventionalcommits.org/); release-please
+builds releases from them. CI runs the same `prek` hooks on every PR and on
+`main` (`.github/workflows/pre-commit.yaml`). Renovate opens grouped dependency
+PRs on Mondays.
