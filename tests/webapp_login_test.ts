@@ -134,6 +134,13 @@ function fakeJustworks(t: TestContext, s: Scenario) {
       }
       if (path === "login.justworks.com/idp/idx/identify") {
         assert.equal(json.identifier, "jane");
+        // Justworks' Okta takes the password with the username (as the live spike did).
+        if (!s.passwordFirst && json.credentials?.passcode !== "hunter2") {
+          return ion({
+            stateHandle: "SH-secret",
+            messages: { value: [{ message: "Expecting a password" }] },
+          });
+        }
         return select(s.passwordFirst ? [PASSWORD] : (s.factors ?? []));
       }
       if (path === "login.justworks.com/idp/idx/challenge") {

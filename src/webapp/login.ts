@@ -163,6 +163,8 @@ export class WebappLogin {
     }
     const state = await this.idx(jar, identify.href, {
       identifier: this.opts.username,
+      // Justworks' Okta asks for the password together with the username.
+      credentials: { passcode: this.opts.password },
       stateHandle: intro.stateHandle,
     });
     return this.advance(jar, state);
