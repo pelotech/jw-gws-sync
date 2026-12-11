@@ -76,7 +76,7 @@ function welcome(people: readonly WelcomeEntry[]): string {
   );
   return `<details><summary>Welcome emails</summary>
       <p class="note">Sends the sign-in steps to the recovery email in Google, where its password reset code goes. New accounts get it on their own; use this when a recovery email was added later. The list is from the last sync.</p>
-      <table>${rows.join("") || "<tr><td>Nobody with a personal email yet.</td></tr>"}</table></details>`;
+      <table>${rows.join("") || "<tr><td>Nobody with a recovery email in Google yet.</td></tr>"}</table></details>`;
 }
 
 /** Already escaped. Shows personal data from the log: keep the page off public routes. */

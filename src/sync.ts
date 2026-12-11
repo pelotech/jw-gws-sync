@@ -155,9 +155,16 @@ export class SyncOrchestrator {
       for (const member of members) {
         canonical.push(await this.toCanonical(member, linked));
       }
-      // Google's recovery email: the address its password reset code goes to.
-      this.welcomeList = [...linked.values()]
-        .filter((u) => u.recoveryEmail && !u.suspended)
+      // In-scope employees' accounts, stamped or matched by address (a dry run
+      // never stamps). Google's recovery email is where the reset code goes.
+      const employees = new Set(canonical.map((m) => m.primaryEmail));
+      this.welcomeList = googleUsers
+        .filter(
+          (u) =>
+            employees.has(u.primaryEmail.toLowerCase()) &&
+            u.recoveryEmail &&
+            !u.suspended,
+        )
         .map((u) => ({
           givenName: u.name?.givenName ?? "",
           familyName: u.name?.familyName ?? "",
