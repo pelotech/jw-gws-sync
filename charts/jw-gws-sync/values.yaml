@@ -19,9 +19,8 @@ ingress:
   className: nginx
   # -- Hostname, e.g. `jw-gws-sync.pelo.tech`; the certificate goes in the `<host>-tls` Secret
   host: ""
-  # -- Ingress annotations; cert-manager issues the certificate
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt
+  # -- Ingress annotations, e.g. `cert-manager.io/cluster-issuer: <issuer>` to have cert-manager issue the certificate
+  annotations: {}
 
 # -- Container resources
 resources:
