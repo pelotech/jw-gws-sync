@@ -1,6 +1,7 @@
 /** Justworks Partner API client with token management, retries, and pagination */
 
 import type { Config } from "../config.ts";
+import type { Logger } from "../logger.ts";
 import type { TokenStore } from "../oauth/store.ts";
 import type {
   JustworksListResponse,
@@ -15,21 +16,9 @@ const INITIAL_BACKOFF_MS = 1000;
 export class JustworksPartnerClient implements JustworksReadClient {
   private config: Config;
   private tokenStore: TokenStore;
-  private logger: {
-    info: (msg: string, data?: Record<string, unknown>) => void;
-    warn: (msg: string, data?: Record<string, unknown>) => void;
-    error: (msg: string, data?: Record<string, unknown>) => void;
-  };
+  private logger: Logger;
 
-  constructor(
-    config: Config,
-    tokenStore: TokenStore,
-    logger: {
-      info: (msg: string, data?: Record<string, unknown>) => void;
-      warn: (msg: string, data?: Record<string, unknown>) => void;
-      error: (msg: string, data?: Record<string, unknown>) => void;
-    },
-  ) {
+  constructor(config: Config, tokenStore: TokenStore, logger: Logger) {
     this.config = config;
     this.tokenStore = tokenStore;
     this.logger = logger;

@@ -1,6 +1,7 @@
 /** Google Workspace Admin Directory API client with JWT auth, retries, and pagination */
 
 import type { Config } from "../config.ts";
+import type { Logger } from "../logger.ts";
 import type {
   CreateUserPayload,
   GoogleGroup,
@@ -71,20 +72,9 @@ export class GoogleWorkspaceClient {
   private cachedToken: CachedToken | null = null;
 
   private config: Config;
-  private logger: {
-    info: (msg: string, data?: Record<string, unknown>) => void;
-    warn: (msg: string, data?: Record<string, unknown>) => void;
-    error: (msg: string, data?: Record<string, unknown>) => void;
-  };
+  private logger: Logger;
 
-  constructor(
-    config: Config,
-    logger: {
-      info: (msg: string, data?: Record<string, unknown>) => void;
-      warn: (msg: string, data?: Record<string, unknown>) => void;
-      error: (msg: string, data?: Record<string, unknown>) => void;
-    },
-  ) {
+  constructor(config: Config, logger: Logger) {
     this.config = config;
     this.logger = logger;
   }

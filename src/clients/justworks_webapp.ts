@@ -10,17 +10,12 @@
  * which implementation it's talking to.
  */
 
+import type { Logger } from "../logger.ts";
 import type { JustworksMember } from "../types/justworks.ts";
 import type { JustworksReadClient } from "./types.ts";
 
 const MAX_RETRIES = 3;
 const DEFAULT_INITIAL_BACKOFF_MS = 1000;
-
-export type Logger = {
-  info: (msg: string, data?: Record<string, unknown>) => void;
-  warn: (msg: string, data?: Record<string, unknown>) => void;
-  error: (msg: string, data?: Record<string, unknown>) => void;
-};
 
 export interface WebappSessionValues {
   cookie: string;

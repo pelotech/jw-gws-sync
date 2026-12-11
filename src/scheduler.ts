@@ -1,12 +1,7 @@
 /** Cron scheduler for periodic full syncs */
 
+import type { Logger } from "./logger.ts";
 import type { SyncOrchestrator } from "./sync.ts";
-
-export type Logger = {
-  info: (msg: string, data?: Record<string, unknown>) => void;
-  warn: (msg: string, data?: Record<string, unknown>) => void;
-  error: (msg: string, data?: Record<string, unknown>) => void;
-};
 
 export interface SchedulerHandle {
   stop: () => void;

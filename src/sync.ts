@@ -6,18 +6,13 @@ import type { Config } from "./config.ts";
 import { computeSyncActions, toCanonical } from "./diff.ts";
 import type { EmailGenerator } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
+import type { Logger } from "./logger.ts";
 import type { UpdateUserPayload } from "./types/google.ts";
 import type {
   CanonicalMember,
   SyncAction,
   SyncResult,
 } from "./types/internal.ts";
-
-export type Logger = {
-  info: (msg: string, data?: Record<string, unknown>) => void;
-  warn: (msg: string, data?: Record<string, unknown>) => void;
-  error: (msg: string, data?: Record<string, unknown>) => void;
-};
 
 export class SyncOrchestrator {
   private jw: JustworksReadClient;

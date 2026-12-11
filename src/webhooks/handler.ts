@@ -1,14 +1,9 @@
 /** Webhook handler for Justworks events */
 
 import type { Config } from "../config.ts";
+import type { Logger } from "../logger.ts";
 import type { SyncOrchestrator } from "../sync.ts";
 import { verifyWebhookSignature } from "./verify.ts";
-
-export type Logger = {
-  info: (msg: string, data?: Record<string, unknown>) => void;
-  warn: (msg: string, data?: Record<string, unknown>) => void;
-  error: (msg: string, data?: Record<string, unknown>) => void;
-};
 
 const SIGNATURE_HEADER = "x-justworks-signature";
 const IDEMPOTENCY_TTL_MS = 60 * 60 * 1000; // 1 hour

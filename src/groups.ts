@@ -2,13 +2,8 @@
 
 import type { GoogleWorkspaceClient } from "./clients/google.ts";
 import type { Config } from "./config.ts";
+import type { Logger } from "./logger.ts";
 import type { CanonicalMember, GroupSyncResult } from "./types/internal.ts";
-
-export type Logger = {
-  info: (msg: string, data?: Record<string, unknown>) => void;
-  warn: (msg: string, data?: Record<string, unknown>) => void;
-  error: (msg: string, data?: Record<string, unknown>) => void;
-};
 
 const MANAGED_TAG = "Managed by jw-gws-sync";
 
