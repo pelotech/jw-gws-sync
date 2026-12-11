@@ -78,6 +78,8 @@ export class SyncOrchestrator {
   private queue: Promise<unknown> = Promise.resolve();
   /** The last full sync, for the admin page. */
   lastRun?: { finishedAt: string; durationMs: number; result: SyncResult };
+  /** People with a Google account and a personal email, as of the last full sync. */
+  welcomeList: CanonicalMember[] = [];
 
   constructor(
     jw: JustworksReadClient,
@@ -147,6 +149,9 @@ export class SyncOrchestrator {
       for (const member of members) {
         canonical.push(await this.toCanonical(member, linked));
       }
+      this.welcomeList = canonical.filter(
+        (m) => m.recoveryEmail && linked.has(m.justworksId),
+      );
       result.actions = computeSyncActions(
         canonical,
         googleUsers,
@@ -262,24 +267,36 @@ export class SyncOrchestrator {
     return toCanonical(member, email, this.config.defaultOrgUnitPath);
   }
 
-  /** Tells a new account how to set its password; a failed send is logged, not fatal. */
-  private async sendWelcome(m: CanonicalMember): Promise<void> {
-    const from = this.config.welcomeEmailFrom;
-    if (!from || !m.recoveryEmail) return;
+  /** Sends a listed person the welcome email again, e.g. after their personal email was added. */
+  async sendWelcome(primaryEmail: string): Promise<void> {
+    const m = this.welcomeList.find((x) => x.primaryEmail === primaryEmail);
+    if (!m) throw new Error(`No personal email on file for ${primaryEmail}`);
+    await this.mailWelcome(m);
+  }
+
+  /** A new account's welcome email: a failed send is logged, not fatal. */
+  private async welcomeNewAccount(m: CanonicalMember): Promise<void> {
+    if (!this.config.welcomeEmailFrom || !m.recoveryEmail) return;
     try {
-      await this.gws.sendMail(
-        from,
-        m.recoveryEmail,
-        "Your new Google account",
-        welcomeText(m),
-      );
-      this.logger.info("Sent welcome email", { email: m.primaryEmail });
+      await this.mailWelcome(m);
     } catch (err) {
       this.logger.error("Welcome email failed", {
         email: m.primaryEmail,
         error: err instanceof Error ? err.message : String(err),
       });
     }
+  }
+
+  private async mailWelcome(m: CanonicalMember): Promise<void> {
+    if (!this.config.welcomeEmailFrom)
+      throw new Error("WELCOME_EMAIL_FROM is not set");
+    await this.gws.sendMail(
+      this.config.welcomeEmailFrom,
+      m.recoveryEmail ?? "",
+      "Your new Google account",
+      welcomeText(m),
+    );
+    this.logger.info("Sent welcome email", { email: m.primaryEmail });
   }
 
   /** Execute one action, or only log it in dry-run mode. */
@@ -313,7 +330,7 @@ export class SyncOrchestrator {
           email: m.primaryEmail,
           justworksId: m.justworksId,
         });
-        await this.sendWelcome(m);
+        await this.welcomeNewAccount(m);
         break;
       }
       case "UPDATE": {

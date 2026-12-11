@@ -824,3 +824,40 @@ test("welcome email: a failed send leaves the account created", async () => {
   const result = await sync.fullSync();
   assert.equal(result.summary.created, 1);
 });
+
+test("welcome email: existing accounts with a personal email can be sent it again", async () => {
+  const { sync, calls } = setup({
+    members: [newHire(), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.b@example.com", "b"),
+    ],
+    config: { welcomeEmailFrom: "hr@example.com" },
+  });
+  await sync.fullSync();
+  // b has no personal email, so isn't listed.
+  assert.deepEqual(
+    sync.welcomeList.map((m) => m.primaryEmail),
+    ["ann.a@example.com"],
+  );
+  await sync.sendWelcome("ann.a@example.com");
+  const sent = calls.filter((c) => c.method === "sendMail");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].args[1], "ann@home.example");
+  // Only people on the list: the page can't send to anyone else.
+  await assert.rejects(sync.sendWelcome("ann.b@example.com"), /personal email/);
+});
+
+test("welcome email: a failed resend is reported to the page", async () => {
+  const { sync } = setup({
+    members: [newHire()],
+    users: [googleUser("ann.a@example.com", "a")],
+    config: { welcomeEmailFrom: "hr@example.com" },
+    fail: (method) => method === "sendMail",
+  });
+  await sync.fullSync();
+  await assert.rejects(
+    sync.sendWelcome("ann.a@example.com"),
+    /sendMail failed/,
+  );
+});

@@ -103,9 +103,15 @@ To turn it on:
 4. Set `WELCOME_EMAIL_FROM` to a Workspace **user** with Gmail, such as
    `people@<domain>` (not a group: the service sends as that user).
 
-Nothing is sent in a dry run, for accounts that already exist, or to members
-without a personal email. A failed send logs `Welcome email failed`; the
-account is still created, so send the steps by hand.
+Nothing is sent automatically in a dry run, for accounts that already exist,
+or to members without a personal email. A failed send logs `Welcome email
+failed`; the account is still created.
+
+**Sending it again:** the admin page's **Welcome emails** list shows everyone
+with a Google account and a personal email in Justworks, as of the last sync,
+with a **Send email** button each. Use it when a personal email was added
+after the account was created, or a send failed. It only sends to the personal
+email Justworks has for that person, and not in a dry run.
 
 ## Dry run
 

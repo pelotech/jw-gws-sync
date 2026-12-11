@@ -5,6 +5,7 @@ import { type Config, configShape, envName, SECRET_KEYS } from "./config.ts";
 import type { LogEntry } from "./logger.ts";
 import type { RouteHandler } from "./server.ts";
 import type { SyncOrchestrator } from "./sync.ts";
+import type { CanonicalMember } from "./types/internal.ts";
 
 type LastRun = SyncOrchestrator["lastRun"];
 
@@ -65,13 +66,54 @@ function log(entries: readonly LogEntry[]): string {
   return `<details open><summary>Recent log</summary><ol class="log">${lines.join("") || "<li>Nothing logged yet.</li>"}</ol></details>`;
 }
 
+/** Who can be sent the welcome email again, with a button each. */
+function welcome(people: readonly CanonicalMember[]): string {
+  const rows = people.map(
+    (
+      m,
+    ) => `<tr><td>${escapeHtml(`${m.givenName} ${m.familyName}`)}<br><span class="note">${escapeHtml(m.primaryEmail)}</span></td>
+          <td>${escapeHtml(m.recoveryEmail ?? "")}</td>
+          <td><form method="POST" action="/welcome-email" onsubmit="this.classList.add('busy')"><input type="hidden" name="email" value="${escapeHtml(m.primaryEmail)}"><button class="btn quiet" type="submit"><span class="idle">Send email</span><span class="wait">Sending…</span></button></form></td></tr>`,
+  );
+  return `<details><summary>Welcome emails</summary>
+      <p class="note">Sends the sign-in steps to the personal email in Justworks. New accounts get it on their own; use this when a personal email was added later. The list is from the last sync.</p>
+      <table>${rows.join("") || "<tr><td>Nobody with a personal email yet.</td></tr>"}</table></details>`;
+}
+
 /** Already escaped. Shows personal data from the log: keep the page off public routes. */
 export function adminDetails(
   config: Config,
   run: LastRun,
   logs: readonly LogEntry[],
+  welcomeList: readonly CanonicalMember[] = [],
 ): string {
-  return `<div class="details">${lastSync(run)}${settings(config)}${log(logs)}</div>`;
+  return `<div class="details">${lastSync(run)}${config.welcomeEmailFrom ? welcome(welcomeList) : ""}${settings(config)}${log(logs)}</div>`;
+}
+
+/** POST /welcome-email: send a listed person the welcome email, then show the page. */
+export function createWelcomeRoute(
+  sync: Pick<SyncOrchestrator, "sendWelcome">,
+): RouteHandler {
+  return async (req) => {
+    if (
+      req.method !== "POST" ||
+      new URL(req.url).pathname !== "/welcome-email"
+    ) {
+      return null;
+    }
+    const email = String((await req.formData()).get("email") ?? "");
+    try {
+      await sync.sendWelcome(email);
+      return redirectWith(
+        "/",
+        "success",
+        `Sent the welcome email for ${email}`,
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return redirectWith("/", "error", `Welcome email not sent: ${message}`);
+    }
+  };
 }
 
 /** POST /sync: run a full sync now (dry run still applies), then show the page. */
