@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { GoogleWorkspaceClient } from "../src/clients/google.ts";
-import { HttpError } from "../src/clients/http.ts";
+import { HttpError, retryPolicy } from "../src/clients/http.ts";
 import type { JustworksReadClient } from "../src/clients/types.ts";
 import { type Config, loadConfig } from "../src/config.ts";
 import { EmailGenerator } from "../src/email.ts";
@@ -18,6 +18,7 @@ import { SyncOrchestrator } from "../src/sync.ts";
 import type { GoogleUser } from "../src/types/google.ts";
 import type { JustworksMember } from "../src/types/justworks.ts";
 
+retryPolicy.baseDelayMs = 0;
 const silent = { info() {}, warn() {}, error() {} };
 const ENG_GROUP = "justworks-engineering@example.com";
 
@@ -90,6 +91,8 @@ function setup(opts: {
   /** Whether Google already has the Justworks custom schema (default yes). */
   schema?: boolean;
   notices?: SentNotices;
+  /** Lookups of a newly created group that 404 before Google has it. */
+  groupReadyAfter?: number;
 }) {
   const config = { ...baseConfig, ...opts.config } as Config;
   const groups = opts.groups ?? {};
@@ -101,6 +104,7 @@ function setup(opts: {
       calls.push({ method, args });
     };
   let schema = opts.schema ?? true;
+  const notReady: Record<string, number> = {};
   let schemaChecks = 0;
   const gws = {
     listUsers: opts.listUsers ?? (async () => opts.users),
@@ -116,6 +120,11 @@ function setup(opts: {
         description: "Managed by jw-gws-sync.",
       })),
     listGroupMembers: async (group: string) => {
+      // A new group is found only after `groupReadyAfter` failed lookups.
+      if (group in notReady && notReady[group]-- > 0) {
+        throw new HttpError("Google API", 404, "Not Found", "");
+      }
+      if (group in notReady) groups[group] ??= [];
       if (!(group in groups)) {
         throw new HttpError("Google API", 404, "Not Found", "");
       }
@@ -123,8 +132,21 @@ function setup(opts: {
         typeof m === "string" ? { email: m, role: "MEMBER" } : m,
       );
     },
-    createGroup: record("createGroup"),
-    addGroupMember: record("addGroupMember"),
+    createGroup: async (g: { email: string }) => {
+      await record("createGroup")(g);
+      notReady[g.email] = opts.groupReadyAfter ?? 0;
+    },
+    addGroupMember: async (group: string, email: string) => {
+      if ((notReady[group] ?? 0) > 0) {
+        throw new HttpError(
+          "Google API",
+          404,
+          "Resource Not Found: groupKey",
+          "",
+        );
+      }
+      await record("addGroupMember")(group, email);
+    },
     removeGroupMember: record("removeGroupMember"),
     sendMail: record("sendMail"),
     userSchemaExists: async () => {
@@ -1724,4 +1746,26 @@ test("last day: a restart doesn't send the same notice again", async () => {
   };
   assert.equal(await run(), 1);
   assert.equal(await run(), 0);
+});
+
+test("groups: members go into a new group once Google can find it", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a"), jwMember("b")],
+    users: [
+      googleUser("ann.a@example.com", "a"),
+      googleUser("ann.b@example.com", "b"),
+    ],
+    groupReadyAfter: 2,
+  });
+  const result = await sync.fullSync();
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(
+    calls
+      .filter((c) => c.args[0] === ENG_GROUP)
+      .map((c) => [c.method, c.args[1]]),
+    [
+      ["addGroupMember", "ann.a@example.com"],
+      ["addGroupMember", "ann.b@example.com"],
+    ],
+  );
 });

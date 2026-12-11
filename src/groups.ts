@@ -1,6 +1,7 @@
 /** Department-based Google Groups management */
 
 import type { GoogleWorkspaceClient } from "./clients/google.ts";
+import { HttpError, retryPolicy } from "./clients/http.ts";
 import type { Config } from "./config.ts";
 import type { Logger } from "./logger.ts";
 import type { CanonicalMember, GroupSyncResult } from "./types/internal.ts";
@@ -163,6 +164,7 @@ export class GroupManager {
             description: group.description,
           });
           this.logger.info("Created group", { groupEmail, groupName });
+          await this.waitUntilFound(groupEmail);
         }
         result.groupsCreated++;
       }
@@ -202,6 +204,25 @@ export class GroupManager {
    * One membership change, only logged in a dry run. A failure is recorded and
    * the department's other changes go on.
    */
+  /**
+   * Google answers 404 for a new group's members for a few seconds after
+   * creating it. Wait up to about a minute; if it's still not found, the adds
+   * fail and the next sync makes them.
+   */
+  private async waitUntilFound(groupEmail: string): Promise<void> {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        await this.gws.listGroupMembers(groupEmail);
+        return;
+      } catch (err) {
+        if (!(err instanceof HttpError && err.status === 404)) throw err;
+        await new Promise((resolve) =>
+          setTimeout(resolve, retryPolicy.baseDelayMs * 2 ** attempt),
+        );
+      }
+    }
+  }
+
   private async change(
     result: GroupSyncResult,
     kind: "add" | "remove",
