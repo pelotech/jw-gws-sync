@@ -27,14 +27,18 @@ delete `TOKEN_STORAGE_PATH` and restart the pod.
 
 ## Dry-run workflow
 
-Run the first real sync against your cluster with `DRY_RUN=true`. In dry-run
-mode the service:
+Dry run is the default: writes happen only when `DRY_RUN` is explicitly
+`"false"`. In dry-run mode the service:
 
 - **Does** fetch Justworks members, Google users and groups, compute the full
   diff, run the circuit-breaker check, and log every planned user and group
   change.
 - **Does not** call any Google Workspace mutation endpoint (no user created,
-  updated, or suspended; no group created or changed).
+  updated, or suspended; no group created or changed). The sync logs instead
+  of writing, and the Google client itself refuses any non-GET request while
+  `DRY_RUN` is on, so a missed check fails loudly instead of writing.
+- Still refreshes its own Justworks OAuth tokens (a token request, not a
+  change to Justworks data).
 
 Log lines starting `[DRY RUN]` show exactly what would change. When satisfied, set `DRY_RUN=false` and redeploy.
 

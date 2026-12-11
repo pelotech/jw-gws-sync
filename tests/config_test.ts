@@ -137,7 +137,7 @@ test("defaults, coercion and boolean transforms", () => {
       const cfg = loadConfig();
       assert.equal(cfg.jwClientMode, "partner");
       assert.equal(cfg.syncIntervalMinutes, 15);
-      assert.equal(cfg.dryRun, false);
+      assert.equal(cfg.dryRun, true); // writes need an explicit DRY_RUN=false
       assert.equal(cfg.syncIncludeNoDepartment, false);
       assert.equal(cfg.port, 8080);
       assert.equal(cfg.maxDeletesPerSync, 10);

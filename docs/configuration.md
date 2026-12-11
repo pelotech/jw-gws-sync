@@ -67,7 +67,7 @@ See `operations.md` for the cookie-capture runbook.
 | ----------------------------- | ------------------------------------- | ------------------------------------------------------------------------------- |
 | `JW_BASE_URL`                 | `https://public-api.justworks.com/v1` | Justworks API base URL; override for staging                                    |
 | `SYNC_INTERVAL_MINUTES`       | `60`                                  | How often the scheduled full sync runs                                          |
-| `DRY_RUN`                     | `false`                               | If `"true"`, log planned actions without calling Google mutations               |
+| `DRY_RUN`                     | `true`                                | Log planned changes without writing to Google; set `"false"` to go live         |
 | `MAX_DELETES_PER_SYNC`        | `10`                                  | Circuit breaker: if planned suspensions exceed this, abort without writing      |
 | `RATE_LIMIT_DELAY_MS`         | `100`                                 | Delay between Google API calls to stay under quotas                             |
 | `DEFAULT_ORG_UNIT_PATH`       | `/`                                   | Default OU path for newly created Google users                                  |

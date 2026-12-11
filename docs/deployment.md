@@ -112,12 +112,14 @@ helm install jw-gws-sync \
 
 <!-- x-release-please-end -->
 
-Minimal `values.yaml` (every value is listed in the
-[chart README](../charts/jw-gws-sync/README.md)):
+The service starts in dry run (`DRY_RUN` defaults to `true`): it logs what it
+would change and writes nothing to Google. Every value is listed in the
+[chart README](../charts/jw-gws-sync/README.md). To go live once the dry-run
+logs look right:
 
 ```yaml
 env:
-  DRY_RUN: "true" # recommended for first deploy
+  DRY_RUN: "false"
 ```
 
 ## Ingress / external URL
@@ -137,5 +139,4 @@ OAuth pages must be reachable from the internet; nothing else must be.
 Syncs fail until the OAuth bootstrap is complete. Follow
 [`operations.md → First-run OAuth bootstrap`](operations.md#first-run-oauth-bootstrap).
 
-It is strongly recommended to run the first sync cycle with `DRY_RUN=true` and
-review logs before switching to write mode.
+Review the first dry-run sync's logs before setting `DRY_RUN=false`.

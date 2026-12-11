@@ -21,7 +21,7 @@ resources:
     cpu: 500m
     memory: 256Mi
 
-# -- Plain (non-secret) environment variables, e.g. `DRY_RUN: "true"`; see docs/configuration.md
+# -- Plain (non-secret) environment variables; see docs/configuration.md. The service runs in dry run until `DRY_RUN: "false"` is set here.
 env: {}
 
 # -- Existing Secret whose keys are loaded as environment variables (credentials)
