@@ -15,6 +15,22 @@ settings go under `env:` (see [Credentials](deployment.md#credentials)).
   API the Justworks site uses, until Partner API access is granted. See
   [Signing in to Justworks](operations.md#signing-in-to-justworks-webapp-mode).
 
+### What each mode provides
+
+| Synced to Google                                                                      | `partner` | `webapp` |
+| ------------------------------------------------------------------------------------- | --------- | -------- |
+| Employees: accounts, names, title, department, work phone, recovery email, suspension | yes       | yes      |
+| Department groups and the everyone group                                              | yes       | yes      |
+| Syncs on a Justworks webhook, not just on the schedule                                | yes       | no       |
+| Contractors, the contractors group, Contractor as type of employee                    | no        | yes      |
+| Manager, location, employee ID, start date, photo                                     | no        | yes      |
+| `JUSTWORKS_*_FIELDS`                                                                  | no        | yes      |
+| First-day welcome email and last-day notices                                          | no        | yes      |
+
+Switching an existing deployment from `webapp` to `partner` loses everything
+marked `no`, and contractors who already have accounts drop out of the roster,
+so the sync suspends them. Check the dry-run plan before going live.
+
 ## Variables
 
 Generated from the schema; edit the descriptions in `src/config.ts` and run
