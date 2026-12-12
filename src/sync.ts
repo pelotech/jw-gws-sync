@@ -94,7 +94,7 @@ function googleFields(
   };
 }
 
-/** Google's Justworks field set: the start date and JUSTWORKS_FIELDS, keeping values not changing. */
+/** Google's Justworks field set: the start date and the JUSTWORKS_*_FIELDS, keeping values not changing. */
 function justworksSet(
   m: CanonicalMember,
   existing: GoogleUser | undefined,
@@ -385,9 +385,10 @@ export class SyncOrchestrator {
   }
 
   /**
-   * Whether Google's Justworks field set has every field the sync writes: the
-   * start date and JUSTWORKS_FIELDS. Missing ones are added now and used from
-   * the next sync, once Google knows them. The scope is optional, so a failure
+   * Whether Google's Justworks field set has every field the sync writes (the
+   * start date and the public and private JUSTWORKS fields), each seen by the
+   * configured people. Missing or changed ones are saved now and used from the
+   * next sync, once Google knows them. The scope is optional, so a failure
    * is one warning per restart, not an error.
    */
   private async justworksFieldsReady(
@@ -399,33 +400,59 @@ export class SyncOrchestrator {
     ) {
       return true;
     }
+    const field = (
+      label: string,
+      readAccessType: UserSchemaField["readAccessType"],
+    ): UserSchemaField => ({
+      fieldName: fieldNameOf(label),
+      displayName: label,
+      fieldType: "STRING",
+      readAccessType,
+    });
     const wanted: UserSchemaField[] = [
-      { fieldName: "startDate", displayName: "Start date", fieldType: "DATE" },
-      ...this.config.justworksFields.map((label) => ({
-        fieldName: fieldNameOf(label),
-        displayName: label,
-        fieldType: "STRING" as const,
-      })),
+      {
+        fieldName: "startDate",
+        displayName: "Start date",
+        fieldType: "DATE",
+        readAccessType: "ADMINS_AND_SELF",
+      },
+      ...this.config.justworksPrivateFields.map((l) =>
+        field(l, "ADMINS_AND_SELF"),
+      ),
+      ...this.config.justworksPublicFields.map((l) =>
+        field(l, "ALL_DOMAIN_USERS"),
+      ),
     ];
     try {
       const have = (await this.gws.userSchemaFields()) ?? [];
-      const missing = wanted.filter((f) => !have.includes(f.fieldName));
-      this.schemaReady = !missing.length;
+      // Missing, or seen by different people than configured.
+      const changed = wanted.filter(
+        (f) =>
+          !have.some(
+            (h) =>
+              h.fieldName === f.fieldName &&
+              h.readAccessType === f.readAccessType,
+          ),
+      );
+      this.schemaReady = !changed.length;
       if (this.schemaReady) return true;
-      const names = missing.map((f) => f.displayName);
+      const names = changed.map(
+        (f) =>
+          `${f.displayName} (${f.readAccessType === "ALL_DOMAIN_USERS" ? "public" : "private"})`,
+      );
       if (this.config.dryRun) {
-        this.logger.info("[DRY RUN] Would add Justworks fields in Google", {
+        this.logger.info("[DRY RUN] Would save Justworks fields in Google", {
           fields: names,
         });
       } else {
-        await this.gws.addUserSchemaFields(missing);
-        this.logger.info("Added Justworks fields in Google", { fields: names });
+        await this.gws.saveUserSchemaFields(changed);
+        this.logger.info("Saved Justworks fields in Google", { fields: names });
       }
     } catch (err) {
       if (!this.schemaWarned) {
         this.schemaWarned = true;
         this.logger.warn(
-          "Justworks fields unavailable in Google; start dates and JUSTWORKS_FIELDS aren't synced (needs the admin.directory.userschema scope)",
+          "Justworks fields unavailable in Google; start dates and the JUSTWORKS fields aren't synced (needs the admin.directory.userschema scope)",
           { error: err instanceof Error ? err.message : String(err) },
         );
       }

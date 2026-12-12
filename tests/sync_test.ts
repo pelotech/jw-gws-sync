@@ -92,8 +92,8 @@ function setup(opts: {
   history?: SyncHistory;
   /** Whether Google already has the Justworks custom schema (default yes). */
   schema?: boolean;
-  /** The Justworks field set's fields (default: startDate). */
-  schemaFields?: string[];
+  /** The Justworks field set's fields and who can read each (default: a private startDate). */
+  schemaFields?: Record<string, string>;
   notices?: SentNotices;
   /** Lookups of a newly created group that 404 before Google has it. */
   groupReadyAfter?: number;
@@ -107,8 +107,9 @@ function setup(opts: {
       if (opts.fail?.(method, args)) throw new Error(`${method} failed`);
       calls.push({ method, args });
     };
-  let schema: string[] | null =
-    opts.schemaFields ?? (opts.schema === false ? null : ["startDate"]);
+  let schema: Record<string, string> | null =
+    opts.schemaFields ??
+    (opts.schema === false ? null : { startDate: "ADMINS_AND_SELF" });
   const notReady: Record<string, number> = {};
   let schemaChecks = 0;
   const gws = {
@@ -156,11 +157,24 @@ function setup(opts: {
     sendMail: record("sendMail"),
     userSchemaFields: async () => {
       schemaChecks++;
-      return schema;
+      return (
+        schema &&
+        Object.entries(schema).map(([fieldName, readAccessType]) => ({
+          fieldName,
+          readAccessType,
+        }))
+      );
     },
-    addUserSchemaFields: async (fields: { fieldName: string }[]) => {
-      await record("addUserSchemaFields")(fields);
-      schema = [...(schema ?? []), ...fields.map((f) => f.fieldName)];
+    saveUserSchemaFields: async (
+      fields: { fieldName: string; readAccessType: string }[],
+    ) => {
+      await record("saveUserSchemaFields")(fields);
+      schema = {
+        ...schema,
+        ...Object.fromEntries(
+          fields.map((f) => [f.fieldName, f.readAccessType]),
+        ),
+      };
     },
     copyPhoto: record("copyPhoto"),
   } as unknown as GoogleWorkspaceClient;
@@ -1462,7 +1476,7 @@ test("start date: the custom field is created once, and dates are written from t
   await live.sync.fullSync();
   // Google may not know a field made seconds ago: this run's accounts go without it.
   assert.deepEqual(live.methods().slice(0, 2), [
-    "addUserSchemaFields",
+    "saveUserSchemaFields",
     "createUser",
   ]);
   const created = live.calls.find((c) => c.method === "createUser")
@@ -1471,7 +1485,7 @@ test("start date: the custom field is created once, and dates are written from t
   await live.sync.fullSync();
   await live.sync.fullSync();
   assert.equal(
-    live.methods().filter((m) => m === "addUserSchemaFields").length,
+    live.methods().filter((m) => m === "saveUserSchemaFields").length,
     1,
   );
   assert.equal(live.schemaChecks(), 2); // checked until found, then remembered
@@ -1492,7 +1506,7 @@ test("start date: without the scope, accounts are still made and it's a warning,
     members: [jwMember("n", PROFILE)],
     users: [],
     schema: false,
-    fail: (method) => method === "addUserSchemaFields",
+    fail: (method) => method === "saveUserSchemaFields",
     logger: { ...silent, warn: (msg: string) => warnings.push(msg) },
   });
   const result = await sync.fullSync();
@@ -1829,23 +1843,22 @@ test("employee type: set as Google's Type of employee, keeping title and departm
 });
 
 test("Justworks fields: added to Google's Justworks field set, then copied from the next sync", async () => {
-  const fields: string[] = ["startDate"];
   const { sync, calls } = setup({
     members: [
       jwMember("a", { justworks_fields: { "github username": "octo" } }),
     ],
     users: [googleUser("ann.a@example.com", "a")],
-    config: { justworksFields: ["github username"] },
-    schemaFields: fields,
+    config: { justworksPrivateFields: ["github username"] },
   });
   await sync.fullSync();
-  const saved = calls.find((c) => c.method === "addUserSchemaFields");
+  const saved = calls.find((c) => c.method === "saveUserSchemaFields");
   assert.deepEqual(saved?.args, [
     [
       {
         fieldName: "githubUsername",
         displayName: "github username",
         fieldType: "STRING",
+        readAccessType: "ADMINS_AND_SELF",
       },
     ],
   ]);
@@ -1873,8 +1886,11 @@ test("Justworks fields: an update keeps the other values in the field set", asyn
         },
       }),
     ],
-    config: { justworksFields: ["github username"] },
-    schemaFields: ["startDate", "githubUsername"],
+    config: { justworksPrivateFields: ["github username"] },
+    schemaFields: {
+      startDate: "ADMINS_AND_SELF",
+      githubUsername: "ADMINS_AND_SELF",
+    },
   });
   await sync.fullSync();
   const update = calls.find((c) => c.method === "updateUser");
@@ -1883,4 +1899,39 @@ test("Justworks fields: an update keeps the other values in the field set", asyn
       Justworks: { startDate: "2026-01-05", githubUsername: "new" },
     },
   });
+});
+
+test("Justworks fields: public ones are visible to everyone, and moving a label changes the field", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        justworks_fields: { "github username": "octo", pronouns: "they" },
+      }),
+    ],
+    users: [googleUser("ann.a@example.com", "a")],
+    config: {
+      justworksPublicFields: ["github username"],
+      justworksPrivateFields: ["pronouns"],
+    },
+    schemaFields: {
+      startDate: "ADMINS_AND_SELF",
+      githubUsername: "ADMINS_AND_SELF", // was private
+    },
+  });
+  await sync.fullSync();
+  const saved = calls.find((c) => c.method === "saveUserSchemaFields");
+  assert.deepEqual(saved?.args[0], [
+    {
+      fieldName: "pronouns",
+      displayName: "pronouns",
+      fieldType: "STRING",
+      readAccessType: "ADMINS_AND_SELF",
+    },
+    {
+      fieldName: "githubUsername",
+      displayName: "github username",
+      fieldType: "STRING",
+      readAccessType: "ALL_DOMAIN_USERS",
+    },
+  ]);
 });

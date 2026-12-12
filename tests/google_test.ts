@@ -310,41 +310,42 @@ test("copyPhoto: something that isn't an image, or a link that isn't https, uplo
   assert.equal(calls.length, 1); // the download only
 });
 
-test("user schema: created with the userschema scope only, then fields added to it", async (t) => {
+test("user schema: created with the userschema scope only, then fields added or changed", async (t) => {
   let schema: Record<string, unknown> | null = null;
   const { calls, tokenBodies } = stubGoogle(t, (call) => {
     if (call.method === "GET") return schema ? json(schema) : json({}, 404);
     schema = JSON.parse(call.body);
     return json(schema);
   });
-  const start = {
-    fieldName: "startDate",
-    displayName: "Start date",
-    fieldType: "DATE",
-  } as const;
+  const field = (fieldName: string, readAccessType: string) => ({
+    fieldName,
+    displayName: fieldName,
+    fieldType: "STRING" as const,
+    readAccessType: readAccessType as "ADMINS_AND_SELF" | "ALL_DOMAIN_USERS",
+  });
   assert.equal(await client().userSchemaFields(), null);
-  await client().addUserSchemaFields([start]);
+  await client().saveUserSchemaFields([field("startDate", "ADMINS_AND_SELF")]);
   assert.equal(calls[2].method, "POST");
   assert.match(calls[2].path, /^\/customer\/.+\/schemas$/);
-  assert.deepEqual(await client().userSchemaFields(), ["startDate"]);
-
-  await client().addUserSchemaFields([
-    {
-      fieldName: "githubUsername",
-      displayName: "github username",
-      fieldType: "STRING",
-    },
+  assert.deepEqual(await client().userSchemaFields(), [
+    { fieldName: "startDate", readAccessType: "ADMINS_AND_SELF" },
   ]);
-  const put = calls.find((c) => c.method === "PUT");
+
+  // Existing fields keep their settings (and Google's ids); a listed one is replaced.
+  (
+    schema as unknown as { fields: Record<string, unknown>[] }
+  ).fields[0].fieldId = "f1";
+  await client().saveUserSchemaFields([
+    field("githubUsername", "ALL_DOMAIN_USERS"),
+  ]);
+  await client().saveUserSchemaFields([
+    field("githubUsername", "ADMINS_AND_SELF"),
+  ]);
+  const put = calls.filter((c) => c.method === "PUT").at(-1);
   assert.match(put?.path ?? "", /\/schemas\/Justworks$/);
   assert.deepEqual(JSON.parse(put?.body ?? "{}").fields, [
-    { ...start, readAccessType: "ADMINS_AND_SELF" },
-    {
-      fieldName: "githubUsername",
-      displayName: "github username",
-      fieldType: "STRING",
-      readAccessType: "ADMINS_AND_SELF",
-    },
+    { ...field("startDate", "ADMINS_AND_SELF"), fieldId: "f1" },
+    field("githubUsername", "ADMINS_AND_SELF"),
   ]);
   const jwt = (body: URLSearchParams) =>
     JSON.parse(

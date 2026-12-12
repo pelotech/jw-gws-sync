@@ -31,6 +31,8 @@ export interface UserSchemaField {
   fieldName: string;
   displayName: string;
   fieldType: "DATE" | "STRING";
+  /** Who can see it: admins and the person, or everyone in the domain. */
+  readAccessType: "ADMINS_AND_SELF" | "ALL_DOMAIN_USERS";
 }
 /** Downloads above this are refused before decoding. */
 const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
@@ -243,25 +245,32 @@ export class GoogleWorkspaceClient {
   }
 
   /** The fields of Google's Justworks custom field set, or null without one. */
-  async userSchemaFields(): Promise<string[] | null> {
+  async userSchemaFields(): Promise<
+    Pick<UserSchemaField, "fieldName" | "readAccessType">[] | null
+  > {
     const schema = await unless404(
-      this.request<{ fields?: { fieldName: string }[] }>(
+      this.request<{ fields?: UserSchemaField[] }>(
         this.schemaPath(SCHEMA),
         {},
         SCHEMA_SCOPE,
       ),
     );
-    return schema && (schema.fields ?? []).map((f) => f.fieldName);
+    return (
+      schema &&
+      (schema.fields ?? []).map(({ fieldName, readAccessType }) => ({
+        fieldName,
+        readAccessType,
+      }))
+    );
   }
 
-  /** Add fields to the Justworks field set, creating it if needed; existing fields are kept. */
-  async addUserSchemaFields(fields: UserSchemaField[]): Promise<void> {
-    const added = fields.map((f) => ({
-      ...f,
-      readAccessType: "ADMINS_AND_SELF",
-    }));
+  /**
+   * Add or change fields of the Justworks field set, creating it if needed.
+   * Fields not listed are kept as Google has them.
+   */
+  async saveUserSchemaFields(fields: UserSchemaField[]): Promise<void> {
     const schema = await unless404(
-      this.request<{ fields?: unknown[] }>(
+      this.request<{ fields?: UserSchemaField[] }>(
         this.schemaPath(SCHEMA),
         {},
         SCHEMA_SCOPE,
@@ -275,20 +284,24 @@ export class GoogleWorkspaceClient {
           body: JSON.stringify({
             schemaName: SCHEMA,
             displayName: "Justworks",
-            fields: added,
+            fields,
           }),
         },
         SCHEMA_SCOPE,
       );
       return;
     }
+    const names = new Set(fields.map((f) => f.fieldName));
     await this.request(
       this.schemaPath(SCHEMA),
       {
         method: "PUT",
         body: JSON.stringify({
           ...schema,
-          fields: [...(schema.fields ?? []), ...added],
+          fields: [
+            ...(schema.fields ?? []).filter((f) => !names.has(f.fieldName)),
+            ...fields,
+          ],
         }),
       },
       SCHEMA_SCOPE,

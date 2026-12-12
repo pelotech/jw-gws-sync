@@ -20,7 +20,7 @@ export interface CanonicalMember {
   /** YYYY-MM-DD */
   startDate?: string;
   photoUrl?: string;
-  /** JUSTWORKS_FIELDS values by Google field name (githubUsername). */
+  /** JUSTWORKS_*_FIELDS values by Google field name (githubUsername). */
   justworksFields?: Record<string, string>;
   /** Google's "Type of employee": Contractor or FTE. */
   employeeType?: string;

@@ -282,3 +282,23 @@ test("EMAIL_DOMAIN defaults to GOOGLE_DOMAIN", () => {
     "example.com",
   );
 });
+
+test("a Justworks field can't be both public and private", () => {
+  const env = { ...baseEnv, JW_CLIENT_MODE: "webapp" };
+  const config = loadConfig({
+    ...env,
+    JUSTWORKS_PUBLIC_FIELDS: "GitHub Username",
+    JUSTWORKS_PRIVATE_FIELDS: "pronouns, t-shirt size",
+  });
+  assert.deepEqual(config.justworksPublicFields, ["GitHub Username"]);
+  assert.deepEqual(config.justworksPrivateFields, ["pronouns", "t-shirt size"]);
+  assert.throws(
+    () =>
+      loadConfig({
+        ...env,
+        JUSTWORKS_PUBLIC_FIELDS: "github username",
+        JUSTWORKS_PRIVATE_FIELDS: "GitHub Username",
+      }),
+    { message: /JUSTWORKS_PRIVATE_FIELDS.*github username/i },
+  );
+});

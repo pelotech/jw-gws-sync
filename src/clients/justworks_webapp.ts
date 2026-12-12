@@ -184,7 +184,7 @@ export class JustworksWebappClient implements JustworksReadClient {
     return this.listed(fields.map((f) => [f.label, f.values?.[0]]));
   }
 
-  /** The non-empty values of JUSTWORKS_FIELDS, by lowercased label. */
+  /** The non-empty values of the JUSTWORKS_*_FIELDS labels, by lowercased label. */
   private listed(
     pairs: [unknown, unknown][],
   ): Record<string, string> | undefined {

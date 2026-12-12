@@ -35,7 +35,7 @@ export interface JustworksMember {
   /** YYYY-MM-DD */
   start_date?: string;
   photo_url?: string;
-  /** JUSTWORKS_FIELDS values by lowercased label (webapp mode). */
+  /** JUSTWORKS_*_FIELDS values by lowercased label (webapp mode). */
   justworks_fields?: Record<string, string>;
   /** YYYY-MM-DD, once a termination is scheduled. */
   last_day?: string;

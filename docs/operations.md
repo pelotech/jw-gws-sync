@@ -246,14 +246,18 @@ fails loudly instead of writing.
   can see it. `SYNC_LOCATION`, `SYNC_EMPLOYEE_ID` and `SYNC_START_DATE`
   (default `always`) work like the other field settings; other locations and
   external IDs are left alone.
-- **Other Justworks fields** (webapp mode): each label in `JUSTWORKS_FIELDS`
-  (comma-separated, any case), such as `github username`, is copied into a
-  field of the same name in Google's **Justworks** custom fields
-  (`githubUsername`). For employees it's the custom field in **Additional
-  personal information**; for contractors, the admin note with that title.
-  A new label's field is added to Google on the next live sync and filled from
-  the sync after; admins and the person can see it. Only listed labels are
-  read, and a value removed in Justworks stays in Google.
+- **Other Justworks fields** (webapp mode): each label in
+  `JUSTWORKS_PRIVATE_FIELDS` or `JUSTWORKS_PUBLIC_FIELDS` (comma-separated, any
+  case), such as `github username`, is copied into a field of the same name in
+  Google's **Justworks** custom fields (`githubUsername`). For employees it's
+  the custom field in **Additional personal information**; for contractors,
+  the admin note with that title. Private fields are seen by admins and the
+  person, public ones by everyone in the domain (Justworks has no such
+  setting to copy; its fields are seen by admins, and optionally the person).
+  A label can't be in both lists. A new label's field is added to Google on the
+  next live sync and filled from the sync after; moving a label to the other
+  list changes who can see the field on the next live sync. Only listed labels
+  are read, and a value removed in Justworks stays in Google.
 - **Profile photo** (webapp mode): the Justworks photo is copied to accounts
   that have no Google photo yet, so a photo someone chose is never replaced.
   It's converted first: cropped square to 512 pixels and saved as a JPEG.
