@@ -414,7 +414,8 @@ test("dry run: no changes from a full sync or a webhook", async () => {
       googleUser("ann.t@example.com", "t"),
       googleUser("old@example.com", "x", { suspended: true }),
     ],
-    config: { dryRun: true },
+    // Two suspensions planned: above the default limit of 1.
+    config: { dryRun: true, maxDeletesPerSync: 10 },
   });
   const result = await sync.fullSync();
   assert.ok(result.summary.created > 0 && result.summary.suspended > 0);

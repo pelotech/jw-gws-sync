@@ -119,7 +119,7 @@ test("defaults, coercion and boolean transforms", () => {
   assert.equal(cfg.dryRun, true); // writes need an explicit DRY_RUN=false
   assert.equal(cfg.syncIncludeNoDepartment, false);
   assert.equal(cfg.port, 8080);
-  assert.equal(cfg.maxDeletesPerSync, 10);
+  assert.equal(cfg.maxDeletesPerSync, 1);
   assert.equal(cfg.groupPrefix, "justworks");
   assert.equal(cfg.jwBaseUrl, "https://public-api.justworks.com/v1");
 });

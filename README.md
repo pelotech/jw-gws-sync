@@ -43,7 +43,7 @@ person it's about, leaving groups to the next full sync.
    `PROTECTED_GROUP` or `GOOGLE_ADMIN_EMAIL` are never suspended, and on-leave
    employees keep their accounts.
 5. **Applies** the changes one at a time. It stops before writing anything if
-   more than `MAX_DELETES_PER_SYNC` (default 10) accounts would be suspended.
+   more than `MAX_DELETES_PER_SYNC` (default 1) accounts would be suspended.
    With `DRY_RUN` on (the default) it only logs what it would do.
 6. **Updates** the department groups (`<GROUP_PREFIX>-<department>@<domain>`),
    and adds people to the everyone and contractors groups (`ALL_STAFF_GROUP`,

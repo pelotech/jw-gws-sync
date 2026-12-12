@@ -277,10 +277,14 @@ left alone.
 
 ## Safety limits
 
-- **`MAX_DELETES_PER_SYNC`** (default 10): if a sync would suspend more
-  accounts than this, it stops before writing anything and logs `Circuit
-  breaker triggered`. This guards against a Justworks outage that returns an
-  empty roster. Find the cause before raising the limit.
+- **`MAX_DELETES_PER_SYNC`** (default 1): if a sync would suspend more
+  accounts than this, it suspends no one, changes nothing else either (so
+  people missing from a partial roster aren't taken out of their groups), and
+  emails the admins `Circuit breaker: N suspensions exceed max of 1`. Every
+  sync stays held until the cause is fixed. If the leavers are real (two last
+  days on the same day, say), raise the limit for one deploy, let one live
+  sync run, then set it back. The same limit holds back last-day notices when
+  more than this many are due at once.
 - **`PROTECTED_GROUP`** (e.g. `admins`, on `GOOGLE_DOMAIN`): direct members
   of this Google Group are never suspended. Use it for service accounts and
   anyone who isn't on the Justworks roster. If the group doesn't exist, the
