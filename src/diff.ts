@@ -112,91 +112,64 @@ export function computeFieldDiff(
   const changes: UserChanges = {};
   const org = googleUser.organizations?.find((o) => o.primary);
   const phone = googleUser.phones?.find((p) => p.type === "work");
-  const { givenName, familyName } = googleUser.name;
-
-  if (member.givenName !== givenName && mayUpdate(modes.syncName, givenName)) {
-    changes.givenName = member.givenName;
-  }
-  if (
-    member.familyName !== familyName &&
-    mayUpdate(modes.syncName, familyName)
-  ) {
-    changes.familyName = member.familyName;
-  }
-  if (
-    member.jobTitle !== org?.title &&
-    mayUpdate(modes.syncJobTitle, org?.title)
-  ) {
-    changes.jobTitle = member.jobTitle;
-  }
-  if (
-    member.department !== org?.department &&
-    mayUpdate(modes.syncDepartment, org?.department)
-  ) {
-    changes.department = member.department;
-  }
-  if (
-    member.employeeType !== org?.description &&
-    mayUpdate(modes.syncEmployeeType, org?.description)
-  ) {
-    changes.employeeType = member.employeeType;
-  }
-  if (
-    member.workPhone !== phone?.value &&
-    mayUpdate(modes.syncWorkPhone, phone?.value)
-  ) {
-    changes.workPhone = member.workPhone;
-  }
-  if (
-    member.recoveryEmail?.toLowerCase() !==
-      (googleUser.recoveryEmail || undefined)?.toLowerCase() &&
-    mayUpdate(modes.syncRecoveryEmail, googleUser.recoveryEmail)
-  ) {
-    changes.recoveryEmail = member.recoveryEmail;
-  }
   const manager = googleUser.relations?.find((r) => r.type === "manager");
-  if (
-    member.manager &&
-    member.manager !== manager?.value.toLowerCase() &&
-    mayUpdate(modes.syncManager, manager?.value)
-  ) {
-    changes.manager = member.manager;
-  }
-  // Only what Justworks says: unknown (partner mode) leaves Google's value.
-  const owned = [
+  // [field, Google's value, its mode, unset in Justworks leaves Google's
+  // value (partner mode doesn't know it), compared in any case]
+  const fields: [
+    Exclude<keyof UserChanges, "suspended" | "externalId" | "justworksFields">,
+    string | undefined,
+    FieldMode,
+    boolean?,
+    boolean?,
+  ][] = [
+    ["givenName", googleUser.name.givenName, modes.syncName],
+    ["familyName", googleUser.name.familyName, modes.syncName],
+    ["jobTitle", org?.title, modes.syncJobTitle],
+    ["department", org?.department, modes.syncDepartment],
+    ["employeeType", org?.description, modes.syncEmployeeType],
+    ["workPhone", phone?.value, modes.syncWorkPhone],
+    [
+      "recoveryEmail",
+      googleUser.recoveryEmail || undefined,
+      modes.syncRecoveryEmail,
+      false,
+      true,
+    ],
+    ["manager", manager?.value, modes.syncManager, true, true],
     [
       "location",
       googleUser.locations?.find((l) => l.type === "desk")?.area,
       modes.syncLocation,
+      true,
     ],
     [
       "employeeId",
       googleUser.externalIds?.find((e) => e.type === "organization")?.value,
       modes.syncEmployeeId,
+      true,
     ],
     [
       "startDate",
       googleUser.customSchemas?.Justworks?.startDate as string | undefined,
       modes.syncStartDate,
+      true,
     ],
-  ] as const;
-  for (const [key, current, mode] of owned) {
+    ["orgUnitPath", googleUser.orgUnitPath, modes.syncOrgUnit],
+  ];
+  for (const [key, current, mode, keepUnset, anyCase] of fields) {
     const value = member[key];
-    if (value && value !== current && mayUpdate(mode, current)) {
+    const same = anyCase
+      ? value?.toLowerCase() === current?.toLowerCase()
+      : value === current;
+    if ((value || !keepUnset) && !same && mayUpdate(mode, current)) {
       changes[key] = value;
     }
   }
   const inGoogle = googleUser.customSchemas?.Justworks ?? {};
-  const fields = Object.entries(member.justworksFields ?? {}).filter(
+  const changed = Object.entries(member.justworksFields ?? {}).filter(
     ([name, value]) => value !== inGoogle[name],
   );
-  if (fields.length) changes.justworksFields = Object.fromEntries(fields);
-  if (
-    member.orgUnitPath !== googleUser.orgUnitPath &&
-    mayUpdate(modes.syncOrgUnit, googleUser.orgUnitPath)
-  ) {
-    changes.orgUnitPath = member.orgUnitPath;
-  }
+  if (changed.length) changes.justworksFields = Object.fromEntries(changed);
   return changes;
 }
 
@@ -221,6 +194,19 @@ function memberAction(
         user: googleUser,
       }
     : { type: "NO_CHANGE", email: googleUser.primaryEmail };
+}
+
+/** One member's action: matched by Justworks ID, then by address. */
+export function planMember(
+  member: CanonicalMember,
+  googleUsers: GoogleUser[],
+  modes: FieldModes,
+): SyncAction {
+  const email = member.primaryEmail.toLowerCase();
+  const user =
+    linkedUsers(googleUsers).get(member.justworksId) ??
+    googleUsers.find((u) => u.primaryEmail.toLowerCase() === email);
+  return memberAction(member, user, modes);
 }
 
 /**

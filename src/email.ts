@@ -79,7 +79,7 @@ export class EmailGenerator {
       }
     }
     throw new Error(
-      `Unable to resolve unique email for member ${member.id} after 100 attempts`,
+      `Unable to resolve unique email for member ${member.id} : every candidate address is taken`,
     );
   }
 

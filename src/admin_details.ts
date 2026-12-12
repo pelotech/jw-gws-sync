@@ -1,8 +1,13 @@
 /** The admin page's details: last sync, what each side holds, settings and the recent log */
 
-import { escapeHtml, redirectWith } from "./admin_page.ts";
+import { DOCS, escapeHtml, redirectWith } from "./admin_page.ts";
 import { type Config, configShape, envName, SECRET_KEYS } from "./config.ts";
-import { changeLine, errorLines, type HistoryEntry } from "./history.ts";
+import {
+  changeLine,
+  errorLines,
+  HISTORY_LIMIT,
+  type HistoryEntry,
+} from "./history.ts";
 import type { LogEntry } from "./logger.ts";
 import type { RouteHandler } from "./server.ts";
 import type { SyncOrchestrator, WelcomeEntry } from "./sync.ts";
@@ -13,9 +18,6 @@ const stat = (n: number | undefined, label: string) =>
   `<div class="stat"><span class="n">${n ?? "–"}</span><span>${label}</span></div>`;
 
 const utc = (iso: string) => `${iso.slice(0, 19).replace("T", " ")} UTC`;
-
-export const DOCS =
-  "https://github.com/pelotech/jw-gws-sync/blob/main/docs/operations.md";
 
 // Shows a spinner while the sync runs (about 10 s).
 const heading = (dryRun: boolean) =>
@@ -36,7 +38,7 @@ function lastSync(config: Config, run: LastRun): string {
       <p class="note">${utc(run.finishedAt)}, took ${(run.durationMs / 1000).toFixed(1)} s${result.dryRun ? ", dry run" : ""}.</p>
       <div class="stats">${stat(s.created, "created")}${stat(s.updated, "updated")}${stat(s.suspended, "suspended")}${stat(s.skipped, "skipped")}${stat(s.unchanged, "unchanged")}${stat(s.errored, "errors")}</div>
       ${errors.map((e) => `<p class="banner error">${escapeHtml(e)}</p>`).join("")}
-      ${errors.length ? `<p class="note">What these mean and how to fix them: <a href="${DOCS}#common-issues">common issues</a>.</p>` : ""}
+      ${errors.length ? `<p class="note">What these mean and how to fix them: <a href="${DOCS}/operations.md#common-issues">common issues</a>.</p>` : ""}
     </section>
     <section><h2>Justworks</h2>
       <div class="stats">${stat(c?.justworksFetched, "people")}${stat(c?.justworksInScope, "in scope")}</div>
@@ -64,7 +66,7 @@ function settings(config: Config): string {
           <td>${escapeHtml(shown)}</td></tr>`;
   });
   return `<details><summary>Settings</summary>
-      <p class="note">Read-only here: they're set in the Helm values (<code>env</code> and <code>secrets</code>), and take effect on redeploy. <a href="https://github.com/pelotech/jw-gws-sync/blob/main/docs/configuration.md">All settings</a>.</p>
+      <p class="note">Read-only here: they're set in the Helm values (<code>env</code> and <code>secrets</code>), and take effect on redeploy. <a href="${DOCS}/configuration.md">All settings</a>.</p>
       <table>${rows.join("")}</table></details>`;
 }
 
@@ -94,7 +96,7 @@ function history(entries: readonly HistoryEntry[]): string {
           <ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("") || "<li>Nothing changed.</li>"}</ul></details></li>`;
   });
   return `<details><summary>History</summary>
-      <p class="note">The last 100 full syncs, kept across restarts. A run that repeats the one before it isn't listed again. Dry-run entries are what would have changed.</p>
+      <p class="note">The last ${HISTORY_LIMIT} full syncs, kept across restarts. A run that repeats the one before it isn't listed again. Dry-run entries are what would have changed.</p>
       <ol class="log history">${runs.join("") || "<li>No syncs recorded yet.</li>"}</ol></details>`;
 }
 
@@ -109,7 +111,7 @@ function welcome(people: readonly WelcomeEntry[]): string {
   );
   return `<details><summary>Welcome emails</summary>
       <p class="note">Sends the sign-in steps to the recovery email in Google, where its password reset code goes. New accounts get it on their own; use this when a recovery email was added later. The list is from the last sync.</p>
-      <table>${rows.join("") || `<tr><td>Nobody with a recovery email in Google yet. Sending needs the <code>gmail.send</code> scope (see <a href="${DOCS}#welcome-emails">welcome emails</a>).</td></tr>`}</table></details>`;
+      <table>${rows.join("") || `<tr><td>Nobody with a recovery email in Google yet. Sending needs the <code>gmail.send</code> scope (see <a href="${DOCS}/operations.md#welcome-emails">welcome emails</a>).</td></tr>`}</table></details>`;
 }
 
 /** Already escaped. Shows personal data from the log: keep the page off public routes. */

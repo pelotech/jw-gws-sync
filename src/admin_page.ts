@@ -1,5 +1,8 @@
 /** The admin page shell, shared by both client modes */
 
+/** Where the admin page's docs links point. */
+export const DOCS = "https://github.com/pelotech/jw-gws-sync/blob/main/docs";
+
 export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -143,7 +146,7 @@ export function adminPage(o: AdminPageOptions): Response {
     <div class="facts"><span class="fact">${mode}</span><span class="fact${o.dryRun ? "" : " live"}">${run}</span></div>${
       o.dryRun
         ? `
-    <p class="note">To go live, set <code>DRY_RUN: "false"</code> in the Helm values and redeploy. <a href="https://github.com/pelotech/jw-gws-sync/blob/main/docs/operations.md#dry-run">About dry runs</a>.</p>`
+    <p class="note">To go live, set <code>DRY_RUN: "false"</code> in the Helm values and redeploy. <a href="${DOCS}/operations.md#dry-run">About dry runs</a>.</p>`
         : ""
     }
     ${banner}

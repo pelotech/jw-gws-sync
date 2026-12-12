@@ -13,7 +13,6 @@ const nonEmptyString = z
 const fieldMode = (fallback: FieldMode) =>
   z.enum(["always", "if-empty", "create"]).default(fallback);
 
-/** Every setting, for loading, the admin page and the generated docs. */
 /** A comma-separated list of labels, as typed. */
 const labels = z
   .string()
@@ -25,6 +24,7 @@ const labels = z
       .filter(Boolean),
   );
 
+/** Every setting, for loading, the admin page and the generated docs. */
 export const configShape = z.object({
   jwClientMode: z
     .enum(["partner", "webapp"])

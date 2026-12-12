@@ -2,7 +2,14 @@
 
 import { JsonFileStore } from "./json_file.ts";
 import { logger } from "./logger.ts";
-import type { SyncResult } from "./types/internal.ts";
+import type { SyncAction, SyncResult } from "./types/internal.ts";
+
+/** Full syncs kept, newest last. */
+export const HISTORY_LIMIT = 100;
+
+/** The account an action is about. */
+export const emailOf = (a: SyncAction) =>
+  "email" in a ? a.email : a.member.primaryEmail;
 
 export interface HistoryEntry {
   finishedAt: string;
@@ -16,9 +23,7 @@ export interface HistoryEntry {
 /** One line per error, naming the person when it was about one. */
 export const errorLines = (result: SyncResult): string[] =>
   result.errors.map(({ action, error }) =>
-    action
-      ? `${action.type} ${"email" in action ? action.email : action.member.primaryEmail}: ${error}`
-      : error,
+    action ? `${action.type} ${emailOf(action)}: ${error}` : error,
   );
 
 /** `UPDATE ann@example.com: jobTitle, manager` */
@@ -37,17 +42,13 @@ export function historyEntry(
       ...result.actions.flatMap((a): HistoryEntry["changes"] =>
         a.type === "NO_CHANGE"
           ? []
-          : a.type === "CREATE"
-            ? [{ type: a.type, email: a.member.primaryEmail }]
-            : a.type === "UPDATE"
-              ? [
-                  {
-                    type: a.type,
-                    email: a.email,
-                    fields: Object.keys(a.changes),
-                  },
-                ]
-              : [{ type: a.type, email: a.email }],
+          : [
+              {
+                type: a.type,
+                email: emailOf(a),
+                ...(a.type === "UPDATE" && { fields: Object.keys(a.changes) }),
+              },
+            ],
       ),
       ...(result.notices ?? []),
     ],
@@ -65,7 +66,7 @@ export class SyncHistory {
   private readonly limit: number;
   private entries: HistoryEntry[] = [];
 
-  constructor(path: string, limit = 100) {
+  constructor(path: string, limit = HISTORY_LIMIT) {
     this.store = new JsonFileStore(path, ["entries"]);
     this.limit = limit;
   }

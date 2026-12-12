@@ -12,20 +12,27 @@ import {
   fieldNameOf,
   justworksIdOf,
   linkedUsers,
+  planMember,
   suspendOrSkip,
   toCanonical,
 } from "./diff.ts";
 import { type EmailGenerator, workEmailOn } from "./email.ts";
 import type { GroupManager } from "./groups.ts";
-import { changeLine, historyEntry, type SyncHistory } from "./history.ts";
+import {
+  changeLine,
+  emailOf,
+  historyEntry,
+  type SyncHistory,
+} from "./history.ts";
 import type { Logger } from "./logger.ts";
 import { SentNotices } from "./notices.ts";
-import type { GoogleUser } from "./types/google.ts";
+import type { GoogleUser, UpdateUserPayload } from "./types/google.ts";
 import type {
   CanonicalMember,
   NoticeType,
   SyncAction,
   SyncResult,
+  UserChanges,
 } from "./types/internal.ts";
 import type { JustworksMember } from "./types/justworks.ts";
 
@@ -93,6 +100,30 @@ function googleFields(
     ...justworksSet(m, existing, take),
   };
 }
+
+/**
+ * The Google property each change is written through. `satisfies` makes a new
+ * change key fail to compile until it's mapped here.
+ */
+const GOOGLE_PROPERTY = {
+  givenName: "name",
+  familyName: "name",
+  jobTitle: "organizations",
+  department: "organizations",
+  employeeType: "organizations",
+  workPhone: "phones",
+  recoveryEmail: "recoveryEmail",
+  orgUnitPath: "orgUnitPath",
+  manager: "relations",
+  externalId: "externalIds",
+  employeeId: "externalIds",
+  location: "locations",
+  startDate: "customSchemas",
+  justworksFields: "customSchemas",
+} as const satisfies Record<
+  Exclude<keyof UserChanges, "suspended">,
+  keyof UpdateUserPayload
+>;
 
 /** Google's Justworks field set: the start date and the JUSTWORKS_*_FIELDS, keeping values not changing. */
 function justworksSet(
@@ -227,6 +258,9 @@ export class SyncOrchestrator {
         (m) => m.employment_status !== "TERMINATED",
       );
       const members = all.filter((m) => this.inScope(m));
+      const outOfScope = new Set(
+        all.filter((m) => !members.includes(m)).map((m) => m.id),
+      );
       this.logger.info("Justworks members in scope", {
         fetched: all.length,
         inScope: members.length,
@@ -247,23 +281,9 @@ export class SyncOrchestrator {
       members.forEach((member, i) => {
         canonical[i].manager = emailById.get(member.manager_id ?? "");
       });
-      // In-scope employees' accounts, stamped or matched by address (a dry run
-      // never stamps). Google's recovery email is where the reset code goes.
-      const employees = new Set(canonical.map((m) => m.primaryEmail));
-      this.welcomeList = googleUsers
-        .filter(
-          (u) =>
-            employees.has(u.primaryEmail.toLowerCase()) &&
-            u.recoveryEmail &&
-            !u.suspended,
-        )
-        .map((u) => ({
-          givenName: u.name?.givenName ?? "",
-          familyName: u.name?.familyName ?? "",
-          primaryEmail: u.primaryEmail,
-          recoveryEmail: u.recoveryEmail,
-        }));
-      // Without the custom field, Google gets no start date.
+      const welcomeList = welcomeEntries(canonical, googleUsers);
+      this.welcomeList = welcomeList;
+      // Without the custom fields, Google gets no start date or Justworks fields.
       const forGoogle = (await this.justworksFieldsReady(canonical))
         ? canonical
         : canonical.map((m) => ({
@@ -296,24 +316,18 @@ export class SyncOrchestrator {
             this.logger.error("Action failed", { type: action.type, error });
           }
         }
-        // The extra groups may drop linked people who left Justworks, or who
-        // are in scope but don't belong; never protected or out-of-scope people.
-        const outOfScope = new Set(
-          all.filter((m) => !this.inScope(m)).map((m) => m.id),
+        const created = new Set(
+          result.actions.flatMap((a) =>
+            a.type === "CREATE" ? [a.member.justworksId] : [],
+          ),
         );
-        const removable = new Set(
-          googleUsers
-            .filter((u) => {
-              const id = justworksIdOf(u);
-              return id && !outOfScope.has(id);
-            })
-            .map((u) => u.primaryEmail.toLowerCase())
-            .filter((e) => !protectedEmails.has(e)),
-        );
-        await this.syncPhotos(canonical, googleUsers, result);
-        await this.firstDayEmails(canonical, result);
+        await this.syncPhotos(canonical, googleUsers, created, result);
+        await this.firstDayEmails(canonical, welcomeList, created, result);
         await this.lastDayNotices(canonical, googleUsers, result);
-        const groups = await this.groupManager.syncGroups(canonical, removable);
+        const groups = await this.groupManager.syncGroups(
+          canonical,
+          removableEmails(googleUsers, outOfScope, protectedEmails),
+        );
         result.errors.push(...groups.errors.map((error) => ({ error })));
         result.counts = {
           justworksFetched: all.length,
@@ -344,6 +358,8 @@ export class SyncOrchestrator {
   /**
    * Single-member sync: called by the webhook handler. Group membership is
    * left to the next full sync, which sees every member of the group.
+   * Webhooks are partner mode only, whose members have no manager, start date
+   * or Justworks fields, so those full-sync steps aren't needed here.
    */
   syncMember(justworksId: string): Promise<SyncAction> {
     return this.exclusive(async () => {
@@ -375,13 +391,7 @@ export class SyncOrchestrator {
           member,
           new Map(linked ? [[member.id, linked]] : []),
         );
-        // The member's own action always comes first.
-        action = computeSyncActions(
-          [canonical],
-          googleUsers,
-          new Set(),
-          this.config,
-        )[0];
+        action = planMember(canonical, googleUsers, this.config);
       }
       await this.apply(action);
       return action;
@@ -467,16 +477,13 @@ export class SyncOrchestrator {
   /** The welcome email again on the start date, once; not for an account made today. */
   private async firstDayEmails(
     members: CanonicalMember[],
+    welcomeList: WelcomeEntry[],
+    created: Set<string>,
     result: SyncResult,
   ): Promise<void> {
     if (!this.config.welcomeEmailEnabled) return;
     // shortcut: dates are UTC, so "today" turns over at 00:00 UTC; fine for a whole-day email.
     const today = isoDay(0);
-    const created = new Set(
-      result.actions.flatMap((a) =>
-        a.type === "CREATE" ? [a.member.justworksId] : [],
-      ),
-    );
     for (const m of members) {
       const key = `first-day:${m.justworksId}:${m.startDate}`;
       if (m.startDate !== today || this.notices.has(key)) continue;
@@ -485,7 +492,7 @@ export class SyncOrchestrator {
         continue;
       }
       // Active accounts with a recovery email in Google, as for resending.
-      const entry = this.welcomeList.find(
+      const entry = welcomeList.find(
         (w) => w.primaryEmail.toLowerCase() === m.primaryEmail,
       );
       if (!entry) continue;
@@ -592,15 +599,11 @@ export class SyncOrchestrator {
   private async syncPhotos(
     members: CanonicalMember[],
     googleUsers: GoogleUser[],
+    created: Set<string>,
     result: SyncResult,
   ): Promise<void> {
     if (!this.config.syncPhoto) return;
     const byEmail = usersByEmail(googleUsers);
-    const created = new Set(
-      result.actions.flatMap((a) =>
-        a.type === "CREATE" ? [a.member.justworksId] : [],
-      ),
-    );
     for (const m of members) {
       const user = byEmail.get(m.primaryEmail.toLowerCase());
       if (!m.photoUrl || user?.thumbnailPhotoUrl || user?.suspended) continue;
@@ -680,7 +683,6 @@ export class SyncOrchestrator {
     return this.config.welcomeEmailFrom || this.config.googleAdminEmail[0];
   }
 
-  /** Emails new or changed sync errors to the sender and admins; a failed send is only logged. */
   /**
    * Email the sender and every admin, also in a dry run (to see problems and
    * plans before going live), and again only when the lines change.
@@ -728,11 +730,9 @@ export class SyncOrchestrator {
       // Only what would change: the person's Google profile stays out of the logs.
       this.logger.info(
         `[DRY RUN] ${action.type}`,
-        action.type === "CREATE"
-          ? { email: action.member.primaryEmail }
-          : action.type === "UPDATE"
-            ? { email: action.email, changes: action.changes }
-            : { email: action.email },
+        action.type === "UPDATE"
+          ? { email: action.email, changes: action.changes }
+          : { email: emailOf(action) },
       );
       return;
     }
@@ -756,30 +756,29 @@ export class SyncOrchestrator {
         break;
       }
       case "UPDATE": {
-        const f = googleFields(action.member, action.user, action.changes);
-        const has = (key: string) => key in action.changes;
-        await this.gws.updateUser(action.email, {
-          ...((has("givenName") || has("familyName")) && { name: f.name }),
-          ...((has("jobTitle") || has("department") || has("employeeType")) && {
-            organizations: f.organizations,
-          }),
-          ...(has("workPhone") && { phones: f.phones }),
-          // Google clears the field on an empty string; undefined would be dropped.
-          ...(has("recoveryEmail") && { recoveryEmail: f.recoveryEmail ?? "" }),
-          ...(has("orgUnitPath") && { orgUnitPath: f.orgUnitPath }),
-          ...(has("manager") && { relations: f.relations }),
-          ...((has("externalId") || has("employeeId")) && {
-            externalIds: f.externalIds,
-          }),
-          ...(has("location") && { locations: f.locations }),
-          ...((has("startDate") || has("justworksFields")) && {
-            customSchemas: f.customSchemas,
-          }),
-          ...(has("suspended") && {
+        const { changes } = action;
+        const f: UpdateUserPayload = googleFields(
+          action.member,
+          action.user,
+          changes,
+        );
+        const payload: UpdateUserPayload = {};
+        for (const key of Object.keys(changes) as (keyof UserChanges)[]) {
+          if (key === "suspended") continue;
+          const property = GOOGLE_PROPERTY[key];
+          Object.assign(payload, { [property]: f[property] });
+        }
+        // Google clears the field on an empty string; undefined would be dropped.
+        if ("recoveryEmail" in changes) {
+          payload.recoveryEmail = f.recoveryEmail ?? "";
+        }
+        if ("suspended" in changes) {
+          Object.assign(payload, {
             suspended: false,
             includeInGlobalAddressList: true,
-          }),
-        });
+          });
+        }
+        await this.gws.updateUser(action.email, payload);
         this.logger.info("Updated user", {
           email: action.email,
           changed: Object.keys(action.changes),
@@ -832,6 +831,51 @@ This email was sent automatically.
 /** YYYY-MM-DD (UTC), `days` from today. */
 const isoDay = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * In-scope people's active accounts with a recovery email, stamped or matched
+ * by address (a dry run never stamps): Google's recovery email is where the
+ * reset code goes.
+ */
+function welcomeEntries(
+  members: CanonicalMember[],
+  googleUsers: GoogleUser[],
+): WelcomeEntry[] {
+  const emails = new Set(members.map((m) => m.primaryEmail));
+  return googleUsers
+    .filter(
+      (u) =>
+        emails.has(u.primaryEmail.toLowerCase()) &&
+        u.recoveryEmail &&
+        !u.suspended,
+    )
+    .map((u) => ({
+      givenName: u.name?.givenName ?? "",
+      familyName: u.name?.familyName ?? "",
+      primaryEmail: u.primaryEmail,
+      recoveryEmail: u.recoveryEmail,
+    }));
+}
+
+/**
+ * Who the extra groups may drop: linked people who left Justworks, or are in
+ * scope but don't belong; never protected or out-of-scope people.
+ */
+function removableEmails(
+  googleUsers: GoogleUser[],
+  outOfScope: Set<string>,
+  protectedEmails: Set<string>,
+): Set<string> {
+  return new Set(
+    googleUsers
+      .filter((u) => {
+        const id = justworksIdOf(u);
+        return id && !outOfScope.has(id);
+      })
+      .map((u) => u.primaryEmail.toLowerCase())
+      .filter((e) => !protectedEmails.has(e)),
+  );
+}
 
 const usersByEmail = (users: GoogleUser[]) =>
   new Map(users.map((u) => [u.primaryEmail.toLowerCase(), u]));
