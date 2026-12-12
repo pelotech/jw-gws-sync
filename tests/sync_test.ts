@@ -519,7 +519,7 @@ test("update: linking by email keeps the user's other external IDs", async () =>
   ]);
 });
 
-test("update: an active member suspended in Google is unsuspended", async () => {
+test("update: an active member suspended in Google is unsuspended and shown in the directory again", async () => {
   const { sync, calls } = setup({
     members: [jwMember("a")],
     users: [googleUser("ann.a@example.com", "a", { suspended: true })],
@@ -529,7 +529,10 @@ test("update: an active member suspended in Google is unsuspended", async () => 
   assert.deepEqual(calls, [
     {
       method: "updateUser",
-      args: ["ann.a@example.com", { suspended: false }],
+      args: [
+        "ann.a@example.com",
+        { suspended: false, includeInGlobalAddressList: true },
+      ],
     },
   ]);
 });

@@ -26,6 +26,9 @@ const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const SCHEMA_SCOPE =
   "https://www.googleapis.com/auth/admin.directory.userschema";
 const SCHEMA = "Justworks";
+// Sign-out and revoking app access when someone leaves.
+const SECURITY_SCOPE =
+  "https://www.googleapis.com/auth/admin.directory.user.security";
 
 export interface UserSchemaField {
   fieldName: string;
@@ -352,8 +355,28 @@ export class GoogleWorkspaceClient {
     });
   }
 
-  suspendUser(email: string): Promise<void> {
-    return this.updateUser(email, { suspended: true });
+  /**
+   * Suspend and hide from the directory first, so a later failure still leaves
+   * them locked out; then sign out everywhere and revoke app tokens and app
+   * passwords.
+   */
+  async suspendUser(email: string): Promise<void> {
+    await this.updateUser(email, {
+      suspended: true,
+      includeInGlobalAddressList: false,
+    });
+    const user = `/users/${enc(email)}`;
+    const secure = <T>(path: string, method = "GET") =>
+      this.request<T>(`${user}${path}`, { method }, SECURITY_SCOPE);
+    await secure("/signOut", "POST");
+    const tokens = await secure<{ items?: { clientId: string }[] }>("/tokens");
+    for (const { clientId } of tokens?.items ?? []) {
+      await secure(`/tokens/${enc(clientId)}`, "DELETE");
+    }
+    const asps = await secure<{ items?: { codeId: number }[] }>("/asps");
+    for (const { codeId } of asps?.items ?? []) {
+      await secure(`/asps/${codeId}`, "DELETE");
+    }
   }
 
   listGroups(): Promise<GoogleGroup[]> {

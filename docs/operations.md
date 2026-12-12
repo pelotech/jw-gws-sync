@@ -266,9 +266,15 @@ fails loudly instead of writing.
   reported once as an error for that person and nothing is uploaded; it's
   tried again each sync, and reported again after a restart.
   `SYNC_PHOTO: "false"` turns it off.
-- **Suspension**: a member who leaves Justworks is suspended. On-leave members
-  keep their accounts, and a suspended account is only reactivated for an
-  active member. Suspending keeps the person's mail and files. The sync never
+- **Suspension**: a member who leaves Justworks is suspended and hidden from
+  the directory, then signed out of every session (web and devices), with
+  every app's access to the account (OAuth tokens) and their app passwords
+  revoked. That needs the `admin.directory.user.security` scope; if any of it
+  fails, the account stays suspended and the error is emailed like other sync
+  errors, but it isn't retried (finish it in the Admin console). On-leave
+  members keep their accounts, and a suspended account is only reactivated,
+  and shown in the directory again, for an active member. Suspending keeps the
+  person's mail and files. The sync never
   deletes an account: when you delete one in the Admin console, Google offers
   to transfer its Drive and other data to someone else first.
 - **Department groups** (`<GROUP_PREFIX>-<department>@`, described as "Managed

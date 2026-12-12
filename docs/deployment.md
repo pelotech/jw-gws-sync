@@ -18,7 +18,14 @@ admin (domain-wide delegation).
    https://www.googleapis.com/auth/admin.directory.user
    https://www.googleapis.com/auth/admin.directory.group
    https://www.googleapis.com/auth/admin.directory.group.member
+   https://www.googleapis.com/auth/admin.directory.user.security
    ```
+
+   The last one signs people who leave out of every session and revokes their
+   app access (see
+   [What the sync changes](operations.md#what-the-sync-changes)). Without it,
+   they're still suspended and hidden from the directory, but each suspension
+   is reported as an error.
 
    Two more are optional:
    - `https://www.googleapis.com/auth/admin.directory.userschema` lets the
