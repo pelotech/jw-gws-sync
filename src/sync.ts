@@ -1,11 +1,15 @@
 /** Sync orchestrator — coordinates full and single-member syncs */
 
 import { randomInt } from "node:crypto";
-import type { GoogleWorkspaceClient } from "./clients/google.ts";
+import type {
+  GoogleWorkspaceClient,
+  UserSchemaField,
+} from "./clients/google.ts";
 import type { JustworksReadClient } from "./clients/types.ts";
 import type { Config } from "./config.ts";
 import {
   computeSyncActions,
+  fieldNameOf,
   justworksIdOf,
   linkedUsers,
   suspendOrSkip,
@@ -47,7 +51,7 @@ function googleFields(
   changes?: Record<string, unknown>,
 ) {
   const primaryOrg = existing?.organizations?.find((o) => o.primary);
-  // Title and department share one entry: keep the one that isn't changing.
+  // Title, department and type of employee share one entry: keep what isn't changing.
   const take = (key: string) => !changes || key in changes;
   return {
     name: { givenName: m.givenName, familyName: m.familyName },
@@ -57,6 +61,9 @@ function googleFields(
         ...primaryOrg,
         title: take("jobTitle") ? m.jobTitle : primaryOrg?.title,
         department: take("department") ? m.department : primaryOrg?.department,
+        description: take("employeeType")
+          ? m.employeeType
+          : primaryOrg?.description,
         primary: true,
       },
     ],
@@ -83,10 +90,24 @@ function googleFields(
       ...(existing?.locations?.filter((l) => l.type !== "desk") ?? []),
       ...(m.location ? [{ type: "desk", area: m.location }] : []),
     ],
-    ...(m.startDate && {
-      customSchemas: { Justworks: { startDate: m.startDate } },
-    }),
+    ...justworksSet(m, existing, take),
   };
+}
+
+/** Google's Justworks field set: the start date and the JUSTWORKS_*_FIELDS, keeping values not changing. */
+function justworksSet(
+  m: CanonicalMember,
+  existing: GoogleUser | undefined,
+  take: (key: string) => boolean,
+) {
+  const values = {
+    ...existing?.customSchemas?.Justworks,
+    ...(take("startDate") && m.startDate && { startDate: m.startDate }),
+    ...(take("justworksFields") && m.justworksFields),
+  };
+  return Object.keys(values).length
+    ? { customSchemas: { Justworks: values } }
+    : {};
 }
 
 /** Who a welcome email goes to: recoveryEmail is the one Google has. */
@@ -239,9 +260,13 @@ export class SyncOrchestrator {
           recoveryEmail: u.recoveryEmail,
         }));
       // Without the custom field, Google gets no start date.
-      const forGoogle = (await this.startDateFieldReady(canonical))
+      const forGoogle = (await this.justworksFieldsReady(canonical))
         ? canonical
-        : canonical.map((m) => ({ ...m, startDate: undefined }));
+        : canonical.map((m) => ({
+            ...m,
+            startDate: undefined,
+            justworksFields: undefined,
+          }));
       const planned = computeSyncActions(
         forGoogle,
         googleUsers,
@@ -360,30 +385,74 @@ export class SyncOrchestrator {
   }
 
   /**
-   * Whether start dates can be written: the Justworks custom field exists.
-   * A field made now is used from the next sync, once Google knows it. The
-   * scope is optional, so a failure is one warning per restart, not an error.
+   * Whether Google's Justworks field set has every field the sync writes (the
+   * start date and the public and private JUSTWORKS fields), each seen by the
+   * configured people. Missing or changed ones are saved now and used from the
+   * next sync, once Google knows them. The scope is optional, so a failure
+   * is one warning per restart, not an error.
    */
-  private async startDateFieldReady(
+  private async justworksFieldsReady(
     members: CanonicalMember[],
   ): Promise<boolean> {
-    if (this.schemaReady || !members.some((m) => m.startDate)) return true;
+    if (
+      this.schemaReady ||
+      !members.some((m) => m.startDate || m.justworksFields)
+    ) {
+      return true;
+    }
+    const field = (
+      label: string,
+      readAccessType: UserSchemaField["readAccessType"],
+    ): UserSchemaField => ({
+      fieldName: fieldNameOf(label),
+      displayName: label,
+      fieldType: "STRING",
+      readAccessType,
+    });
+    const wanted: UserSchemaField[] = [
+      {
+        fieldName: "startDate",
+        displayName: "Start date",
+        fieldType: "DATE",
+        readAccessType: "ADMINS_AND_SELF",
+      },
+      ...this.config.justworksPrivateFields.map((l) =>
+        field(l, "ADMINS_AND_SELF"),
+      ),
+      ...this.config.justworksPublicFields.map((l) =>
+        field(l, "ALL_DOMAIN_USERS"),
+      ),
+    ];
     try {
-      this.schemaReady = await this.gws.userSchemaExists();
+      const have = (await this.gws.userSchemaFields()) ?? [];
+      // Missing, or seen by different people than configured.
+      const changed = wanted.filter(
+        (f) =>
+          !have.some(
+            (h) =>
+              h.fieldName === f.fieldName &&
+              h.readAccessType === f.readAccessType,
+          ),
+      );
+      this.schemaReady = !changed.length;
       if (this.schemaReady) return true;
+      const names = changed.map(
+        (f) =>
+          `${f.displayName} (${f.readAccessType === "ALL_DOMAIN_USERS" ? "public" : "private"})`,
+      );
       if (this.config.dryRun) {
-        this.logger.info(
-          "[DRY RUN] Would create the Justworks start date field",
-        );
+        this.logger.info("[DRY RUN] Would save Justworks fields in Google", {
+          fields: names,
+        });
       } else {
-        await this.gws.createUserSchema();
-        this.logger.info("Created the Justworks start date field in Google");
+        await this.gws.saveUserSchemaFields(changed);
+        this.logger.info("Saved Justworks fields in Google", { fields: names });
       }
     } catch (err) {
       if (!this.schemaWarned) {
         this.schemaWarned = true;
         this.logger.warn(
-          "Start date field unavailable; start dates aren't synced (needs the admin.directory.userschema scope)",
+          "Justworks fields unavailable in Google; start dates and the JUSTWORKS fields aren't synced (needs the admin.directory.userschema scope)",
           { error: err instanceof Error ? err.message : String(err) },
         );
       }
@@ -687,7 +756,7 @@ export class SyncOrchestrator {
         const has = (key: string) => key in action.changes;
         await this.gws.updateUser(action.email, {
           ...((has("givenName") || has("familyName")) && { name: f.name }),
-          ...((has("jobTitle") || has("department")) && {
+          ...((has("jobTitle") || has("department") || has("employeeType")) && {
             organizations: f.organizations,
           }),
           ...(has("workPhone") && { phones: f.phones }),
@@ -699,7 +768,9 @@ export class SyncOrchestrator {
             externalIds: f.externalIds,
           }),
           ...(has("location") && { locations: f.locations }),
-          ...(has("startDate") && { customSchemas: f.customSchemas }),
+          ...((has("startDate") || has("justworksFields")) && {
+            customSchemas: f.customSchemas,
+          }),
           ...(has("suspended") && { suspended: false }),
         });
         this.logger.info("Updated user", {

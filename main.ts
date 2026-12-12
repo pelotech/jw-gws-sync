@@ -98,6 +98,10 @@ async function main(): Promise<void> {
       reauthenticate: () => signInUnattended(login, store, logger),
       emailDomain: config.emailDomain,
       contractorEmailNote: config.contractorEmailNote,
+      justworksFields: [
+        ...config.justworksPrivateFields,
+        ...config.justworksPublicFields,
+      ],
       logger,
     });
     modeRoutes = (sync) => [

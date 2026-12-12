@@ -63,7 +63,9 @@ function googleUser(
     name: { givenName: "Ann", familyName: jwId ?? "x" },
     suspended: false,
     orgUnitPath: "/",
-    organizations: [{ department: "Engineering", primary: true }],
+    organizations: [
+      { department: "Engineering", description: "FTE", primary: true },
+    ],
     externalIds: jwId
       ? [{ type: "custom", customType: "justworks_id", value: jwId }]
       : undefined,
@@ -90,6 +92,8 @@ function setup(opts: {
   history?: SyncHistory;
   /** Whether Google already has the Justworks custom schema (default yes). */
   schema?: boolean;
+  /** The Justworks field set's fields and who can read each (default: a private startDate). */
+  schemaFields?: Record<string, string>;
   notices?: SentNotices;
   /** Lookups of a newly created group that 404 before Google has it. */
   groupReadyAfter?: number;
@@ -103,7 +107,9 @@ function setup(opts: {
       if (opts.fail?.(method, args)) throw new Error(`${method} failed`);
       calls.push({ method, args });
     };
-  let schema = opts.schema ?? true;
+  let schema: Record<string, string> | null =
+    opts.schemaFields ??
+    (opts.schema === false ? null : { startDate: "ADMINS_AND_SELF" });
   const notReady: Record<string, number> = {};
   let schemaChecks = 0;
   const gws = {
@@ -149,13 +155,26 @@ function setup(opts: {
     },
     removeGroupMember: record("removeGroupMember"),
     sendMail: record("sendMail"),
-    userSchemaExists: async () => {
+    userSchemaFields: async () => {
       schemaChecks++;
-      return schema;
+      return (
+        schema &&
+        Object.entries(schema).map(([fieldName, readAccessType]) => ({
+          fieldName,
+          readAccessType,
+        }))
+      );
     },
-    createUserSchema: async (...args: unknown[]) => {
-      await record("createUserSchema")(...args);
-      schema = true;
+    saveUserSchemaFields: async (
+      fields: { fieldName: string; readAccessType: string }[],
+    ) => {
+      await record("saveUserSchemaFields")(fields);
+      schema = {
+        ...schema,
+        ...Object.fromEntries(
+          fields.map((f) => [f.fieldName, f.readAccessType]),
+        ),
+      };
     },
     copyPhoto: record("copyPhoto"),
   } as unknown as GoogleWorkspaceClient;
@@ -270,7 +289,12 @@ test("A5: a job title cleared in Justworks is cleared in Google", async () => {
     users: [
       googleUser("ann.a@example.com", "a", {
         organizations: [
-          { title: "Engineer", department: "Engineering", primary: true },
+          {
+            title: "Engineer",
+            department: "Engineering",
+            description: "FTE",
+            primary: true,
+          },
         ],
       }),
     ],
@@ -284,7 +308,12 @@ test("A5: a job title cleared in Justworks is cleared in Google", async () => {
         "ann.a@example.com",
         {
           organizations: [
-            { title: undefined, department: "Engineering", primary: true },
+            {
+              title: undefined,
+              department: "Engineering",
+              description: "FTE",
+              primary: true,
+            },
           ],
         },
       ],
@@ -400,7 +429,12 @@ test("create: stamps the justworks_id and forces a password change", async () =>
   ]);
   assert.deepEqual(payload.phones, [{ value: "555", type: "work" }]);
   assert.deepEqual(payload.organizations, [
-    { title: "SRE", department: "Engineering", primary: true },
+    {
+      title: "SRE",
+      department: "Engineering",
+      description: "FTE",
+      primary: true,
+    },
   ]);
 });
 
@@ -436,7 +470,12 @@ test("update: entries the sync doesn't own survive an update", async () => {
         {
           organizations: [
             { title: "Board member", primary: false },
-            { title: "SRE", department: "Engineering", primary: true },
+            {
+              title: "SRE",
+              department: "Engineering",
+              description: "FTE",
+              primary: true,
+            },
           ],
           phones: [
             { value: "555-9999", type: "mobile" },
@@ -731,7 +770,9 @@ test("field settings: a department change keeps the title Google has when titles
   await sync.fullSync();
   const update = calls.find((c) => c.method === "updateUser");
   assert.deepEqual(update?.args[1], {
-    organizations: [{ title: "Lead", department: "Ops", primary: true }],
+    organizations: [
+      { title: "Lead", department: "Ops", description: "FTE", primary: true },
+    ],
   });
 });
 
@@ -1435,7 +1476,7 @@ test("start date: the custom field is created once, and dates are written from t
   await live.sync.fullSync();
   // Google may not know a field made seconds ago: this run's accounts go without it.
   assert.deepEqual(live.methods().slice(0, 2), [
-    "createUserSchema",
+    "saveUserSchemaFields",
     "createUser",
   ]);
   const created = live.calls.find((c) => c.method === "createUser")
@@ -1444,7 +1485,7 @@ test("start date: the custom field is created once, and dates are written from t
   await live.sync.fullSync();
   await live.sync.fullSync();
   assert.equal(
-    live.methods().filter((m) => m === "createUserSchema").length,
+    live.methods().filter((m) => m === "saveUserSchemaFields").length,
     1,
   );
   assert.equal(live.schemaChecks(), 2); // checked until found, then remembered
@@ -1465,7 +1506,7 @@ test("start date: without the scope, accounts are still made and it's a warning,
     members: [jwMember("n", PROFILE)],
     users: [],
     schema: false,
-    fail: (method) => method === "createUserSchema",
+    fail: (method) => method === "saveUserSchemaFields",
     logger: { ...silent, warn: (msg: string) => warnings.push(msg) },
   });
   const result = await sync.fullSync();
@@ -1768,4 +1809,129 @@ test("groups: members go into a new group once Google can find it", async () => 
       ["addGroupMember", "ann.b@example.com"],
     ],
   );
+});
+
+test("employee type: set as Google's Type of employee, keeping title and department", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("c", {
+        is_contractor: true,
+        job_title: "Lead",
+        department: { id: "d1", name: "Engineering" },
+      }),
+    ],
+    users: [
+      googleUser("ann.c@example.com", "c", {
+        organizations: [
+          { title: "Lead", department: "Engineering", primary: true },
+        ],
+      }),
+    ],
+  });
+  await sync.fullSync();
+  const update = calls.find((c) => c.method === "updateUser");
+  assert.deepEqual(update?.args[1], {
+    organizations: [
+      {
+        title: "Lead",
+        department: "Engineering",
+        description: "Contractor",
+        primary: true,
+      },
+    ],
+  });
+});
+
+test("Justworks fields: added to Google's Justworks field set, then copied from the next sync", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", { justworks_fields: { "github username": "octo" } }),
+    ],
+    users: [googleUser("ann.a@example.com", "a")],
+    config: { justworksPrivateFields: ["github username"] },
+  });
+  await sync.fullSync();
+  const saved = calls.find((c) => c.method === "saveUserSchemaFields");
+  assert.deepEqual(saved?.args, [
+    [
+      {
+        fieldName: "githubUsername",
+        displayName: "github username",
+        fieldType: "STRING",
+        readAccessType: "ADMINS_AND_SELF",
+      },
+    ],
+  ]);
+  assert.ok(!calls.some((c) => c.method === "updateUser"));
+
+  await sync.fullSync();
+  const update = calls.find((c) => c.method === "updateUser");
+  assert.deepEqual(update?.args[1], {
+    customSchemas: { Justworks: { githubUsername: "octo" } },
+  });
+});
+
+test("Justworks fields: an update keeps the other values in the field set", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        start_date: "2026-01-05",
+        justworks_fields: { "github username": "new" },
+      }),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        customSchemas: {
+          Justworks: { startDate: "2026-01-05", githubUsername: "old" },
+        },
+      }),
+    ],
+    config: { justworksPrivateFields: ["github username"] },
+    schemaFields: {
+      startDate: "ADMINS_AND_SELF",
+      githubUsername: "ADMINS_AND_SELF",
+    },
+  });
+  await sync.fullSync();
+  const update = calls.find((c) => c.method === "updateUser");
+  assert.deepEqual(update?.args[1], {
+    customSchemas: {
+      Justworks: { startDate: "2026-01-05", githubUsername: "new" },
+    },
+  });
+});
+
+test("Justworks fields: public ones are visible to everyone, and moving a label changes the field", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        justworks_fields: { "github username": "octo", pronouns: "they" },
+      }),
+    ],
+    users: [googleUser("ann.a@example.com", "a")],
+    config: {
+      justworksPublicFields: ["github username"],
+      justworksPrivateFields: ["pronouns"],
+    },
+    schemaFields: {
+      startDate: "ADMINS_AND_SELF",
+      githubUsername: "ADMINS_AND_SELF", // was private
+    },
+  });
+  await sync.fullSync();
+  const saved = calls.find((c) => c.method === "saveUserSchemaFields");
+  assert.deepEqual(saved?.args[0], [
+    {
+      fieldName: "pronouns",
+      displayName: "pronouns",
+      fieldType: "STRING",
+      readAccessType: "ADMINS_AND_SELF",
+    },
+    {
+      fieldName: "githubUsername",
+      displayName: "github username",
+      fieldType: "STRING",
+      readAccessType: "ALL_DOMAIN_USERS",
+    },
+  ]);
 });

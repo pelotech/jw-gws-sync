@@ -20,6 +20,10 @@ export interface CanonicalMember {
   /** YYYY-MM-DD */
   startDate?: string;
   photoUrl?: string;
+  /** JUSTWORKS_*_FIELDS values by Google field name (githubUsername). */
+  justworksFields?: Record<string, string>;
+  /** Google's "Type of employee": Contractor or FTE. */
+  employeeType?: string;
   /** YYYY-MM-DD, once a termination is scheduled. */
   lastDay?: string;
   /** A contractor or a limited access employee: goes in CONTRACTORS_GROUP. */
@@ -44,8 +48,13 @@ export type UserChanges = Partial<
     | "location"
     | "employeeId"
     | "startDate"
+    | "employeeType"
   >
-> & { suspended?: false; externalId?: string };
+> & {
+  suspended?: false;
+  externalId?: string;
+  justworksFields?: Record<string, string>;
+};
 
 /**
  * How an existing Google account's field follows Justworks: always, only
@@ -64,6 +73,7 @@ export type FieldModes = Pick<
   | "syncOrgUnit"
   | "syncManager"
   | "syncLocation"
+  | "syncEmployeeType"
   | "syncEmployeeId"
   | "syncStartDate"
 >;

@@ -23,6 +23,7 @@ const ALWAYS: FieldModes = {
   syncLocation: "always",
   syncEmployeeId: "always",
   syncStartDate: "always",
+  syncEmployeeType: "always",
 };
 
 function makeMember(overrides: Partial<JustworksMember> = {}): JustworksMember {
@@ -382,4 +383,34 @@ test("toCanonical: a work phone with a country code but no + gets one", () => {
   assert.equal(phone("2316703764"), "2316703764"); // US, 10 digits
   assert.equal(phone("(231) 670-3764"), "(231) 670-3764");
   assert.equal(phone("ext. 123456789012"), "ext. 123456789012"); // not just a number
+});
+
+test("toCanonical: contractors and limited access employees are Contractor, everyone else FTE", () => {
+  const type = (over: Partial<JustworksMember>) =>
+    toCanonical(makeMember(over), "a@example.com", "/").employeeType;
+  assert.equal(type({}), "FTE");
+  assert.equal(type({ limited_access: true }), "Contractor");
+  assert.equal(type({ is_contractor: true }), "Contractor");
+});
+
+test("computeFieldDiff: the type of employee follows Justworks", () => {
+  const gu = makeGoogleUser({
+    organizations: [{ title: "Engineer", description: "FTE", primary: true }],
+  });
+  assert.deepEqual(
+    computeFieldDiff(
+      makeCanonical({ jobTitle: "Engineer", employeeType: "FTE" }),
+      gu,
+      ALWAYS,
+    ),
+    {},
+  );
+  assert.equal(
+    computeFieldDiff(
+      makeCanonical({ jobTitle: "Engineer", employeeType: "Contractor" }),
+      gu,
+      ALWAYS,
+    ).employeeType,
+    "Contractor",
+  );
 });

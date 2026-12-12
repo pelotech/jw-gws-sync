@@ -14,6 +14,17 @@ const fieldMode = (fallback: FieldMode) =>
   z.enum(["always", "if-empty", "create"]).default(fallback);
 
 /** Every setting, for loading, the admin page and the generated docs. */
+/** A comma-separated list of labels, as typed. */
+const labels = z
+  .string()
+  .default("")
+  .transform((v) =>
+    v
+      .split(",")
+      .map((l) => l.trim())
+      .filter(Boolean),
+  );
+
 export const configShape = z.object({
   jwClientMode: z
     .enum(["partner", "webapp"])
@@ -163,6 +174,12 @@ export const configShape = z.object({
     .describe(
       "Prefix of the managed department groups (`justworks-engineering@`)",
     ),
+  justworksPrivateFields: labels.describe(
+    "Comma-separated labels of Justworks fields to copy into Google's Justworks custom fields, seen by admins and the person (webapp mode): an employee's custom field (Additional personal information), or a contractor's note with the same title",
+  ),
+  justworksPublicFields: labels.describe(
+    "Like JUSTWORKS_PRIVATE_FIELDS, but everyone in the domain can see them; e.g. `github username`",
+  ),
   contractorEmailNote: z
     .string()
     .trim()
@@ -227,6 +244,9 @@ export const configShape = z.object({
   syncManager: fieldMode("always").describe(
     "Manager of existing accounts (webapp mode); a manager outside the sync is left as it is",
   ),
+  syncEmployeeType: fieldMode("always").describe(
+    "Type of employee of existing accounts: Contractor for Justworks contractors and limited access employees, FTE for everyone else",
+  ),
   syncLocation: fieldMode("always").describe(
     "Work location of existing accounts: the Justworks office, or the country without one (webapp mode)",
   ),
@@ -275,6 +295,19 @@ const REQUIRED_BY_MODE = {
 } as const;
 
 const configSchema = configShape.superRefine((cfg, ctx) => {
+  const publicLabels = new Set(
+    cfg.justworksPublicFields.map((l) => l.toLowerCase()),
+  );
+  const both = cfg.justworksPrivateFields.filter((l) =>
+    publicLabels.has(l.toLowerCase()),
+  );
+  if (both.length) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["justworksPrivateFields"],
+      message: `also in JUSTWORKS_PUBLIC_FIELDS: ${both.join(", ")}`,
+    });
+  }
   for (const key of REQUIRED_BY_MODE[cfg.jwClientMode]) {
     if (!cfg[key]) {
       ctx.addIssue({

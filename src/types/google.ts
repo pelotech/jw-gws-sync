@@ -9,6 +9,8 @@ export interface GooglePhone {
 export interface GoogleOrganization {
   title?: string;
   department?: string;
+  /** The Admin console's "Type of employee". */
+  description?: string;
   primary: boolean;
 }
 
