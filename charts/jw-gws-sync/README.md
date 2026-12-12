@@ -1,8 +1,8 @@
 # jw-gws-sync
 
-### version: 0.6.0<!-- x-release-please-version -->
+### version: 0.7.0<!-- x-release-please-version -->
 
-### appVersion: 0.6.0 <!-- x-release-please-version -->
+### appVersion: 0.7.0 <!-- x-release-please-version -->
 
 Justworks to Google Workspace sync service
 
