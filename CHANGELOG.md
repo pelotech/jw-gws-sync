@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/pelotech/jw-gws-sync/compare/v0.6.0...v0.7.0) (2026-12-12)
+
+
+### Features
+
+* **sync:** office as Building ID, home city as work address ([#41](https://github.com/pelotech/jw-gws-sync/issues/41)) ([992c6e5](https://github.com/pelotech/jw-gws-sync/commit/992c6e5b8fa7216e61e1547a6f557788ba987058))
+
 ## [0.6.0](https://github.com/pelotech/jw-gws-sync/compare/v0.5.2...v0.6.0) (2026-12-12)
 
 
