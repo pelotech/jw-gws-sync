@@ -52,6 +52,8 @@ export function toCanonical(
     .find((e) => e.type === "PERSONAL")
     ?.address.trim();
   const domain = email.slice(email.lastIndexOf("@")).toLowerCase();
+  // Limited access (international) employees count as contractors.
+  const contractor = Boolean(member.is_contractor || member.limited_access);
   return {
     justworksId: member.id,
     givenName: member.preferred_name?.trim() || member.given_name,
@@ -68,12 +70,12 @@ export function toCanonical(
     department: member.department?.name,
     orgUnitPath: defaultOrgUnit,
     isActive: member.employment_status === "ACTIVE",
-    inContractorsGroup: member.is_contractor || member.limited_access,
+    inContractorsGroup: contractor,
     location: member.office,
     employeeId: member.employee_id,
     startDate: member.start_date,
     photoUrl: member.photo_url,
-    employeeType: member.is_contractor ? "Contractor" : "FTE",
+    employeeType: contractor ? "Contractor" : "FTE",
     justworksFields:
       member.justworks_fields &&
       Object.fromEntries(

@@ -229,8 +229,9 @@ fails loudly instead of writing.
   15 plain digits already has a country code, so it gets a `+` (`50377378743`
   becomes `+50377378743`); 10-digit US numbers stay as they are. Other phones,
   organizations, relations and external IDs are left alone.
-- **Type of employee**: `Contractor` for Justworks contractors, `FTE` for
-  everyone else (limited access employees included). It's the Admin console's
+- **Type of employee**: `Contractor` for Justworks contractors and limited
+  access employees (the people in the contractors group), `FTE` for everyone
+  else. It's the Admin console's
   **Employee information → Type of employee**. `SYNC_EMPLOYEE_TYPE` (default
   `always`).
 - **Manager** (webapp mode): Google's manager relation is set to the Justworks

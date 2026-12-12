@@ -385,11 +385,11 @@ test("toCanonical: a work phone with a country code but no + gets one", () => {
   assert.equal(phone("ext. 123456789012"), "ext. 123456789012"); // not just a number
 });
 
-test("toCanonical: contractors are Contractor, everyone else FTE", () => {
+test("toCanonical: contractors and limited access employees are Contractor, everyone else FTE", () => {
   const type = (over: Partial<JustworksMember>) =>
     toCanonical(makeMember(over), "a@example.com", "/").employeeType;
   assert.equal(type({}), "FTE");
-  assert.equal(type({ limited_access: true }), "FTE");
+  assert.equal(type({ limited_access: true }), "Contractor");
   assert.equal(type({ is_contractor: true }), "Contractor");
 });
 

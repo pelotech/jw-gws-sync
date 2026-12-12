@@ -245,7 +245,7 @@ export const configShape = z.object({
     "Manager of existing accounts (webapp mode); a manager outside the sync is left as it is",
   ),
   syncEmployeeType: fieldMode("always").describe(
-    "Type of employee of existing accounts: Contractor for Justworks contractors, FTE for everyone else",
+    "Type of employee of existing accounts: Contractor for Justworks contractors and limited access employees, FTE for everyone else",
   ),
   syncLocation: fieldMode("always").describe(
     "Work location of existing accounts: the Justworks office, or the country without one (webapp mode)",
