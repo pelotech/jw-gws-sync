@@ -310,22 +310,39 @@ test("copyPhoto: something that isn't an image, or a link that isn't https, uplo
   assert.equal(calls.length, 1); // the download only
 });
 
-test("user schema: checked and created with the userschema scope only", async (t) => {
-  let exists = false;
-  const { calls, tokenBodies } = stubGoogle(t, (call) =>
-    call.method === "GET" && !exists ? json({}, 404) : json({}),
-  );
-  assert.equal(await client().userSchemaExists(), false);
-  await client().createUserSchema();
-  exists = true;
-  assert.equal(await client().userSchemaExists(), true);
-  assert.match(calls[0].path, /^\/customer\/.+\/schemas\/Justworks$/);
-  assert.equal(calls[1].method, "POST");
-  assert.deepEqual(JSON.parse(calls[1].body).fields, [
+test("user schema: created with the userschema scope only, then fields added to it", async (t) => {
+  let schema: Record<string, unknown> | null = null;
+  const { calls, tokenBodies } = stubGoogle(t, (call) => {
+    if (call.method === "GET") return schema ? json(schema) : json({}, 404);
+    schema = JSON.parse(call.body);
+    return json(schema);
+  });
+  const start = {
+    fieldName: "startDate",
+    displayName: "Start date",
+    fieldType: "DATE",
+  } as const;
+  assert.equal(await client().userSchemaFields(), null);
+  await client().addUserSchemaFields([start]);
+  assert.equal(calls[2].method, "POST");
+  assert.match(calls[2].path, /^\/customer\/.+\/schemas$/);
+  assert.deepEqual(await client().userSchemaFields(), ["startDate"]);
+
+  await client().addUserSchemaFields([
     {
-      fieldName: "startDate",
-      displayName: "Start date",
-      fieldType: "DATE",
+      fieldName: "githubUsername",
+      displayName: "github username",
+      fieldType: "STRING",
+    },
+  ]);
+  const put = calls.find((c) => c.method === "PUT");
+  assert.match(put?.path ?? "", /\/schemas\/Justworks$/);
+  assert.deepEqual(JSON.parse(put?.body ?? "{}").fields, [
+    { ...start, readAccessType: "ADMINS_AND_SELF" },
+    {
+      fieldName: "githubUsername",
+      displayName: "github username",
+      fieldType: "STRING",
       readAccessType: "ADMINS_AND_SELF",
     },
   ]);

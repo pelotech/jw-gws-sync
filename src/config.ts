@@ -163,6 +163,18 @@ export const configShape = z.object({
     .describe(
       "Prefix of the managed department groups (`justworks-engineering@`)",
     ),
+  justworksFields: z
+    .string()
+    .default("")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((l) => l.trim())
+        .filter(Boolean),
+    )
+    .describe(
+      "Comma-separated labels of Justworks fields to copy into Google's Justworks custom fields (webapp mode): an employee's custom field (Additional personal information), or a contractor's note with the same title; e.g. `github username`",
+    ),
   contractorEmailNote: z
     .string()
     .trim()

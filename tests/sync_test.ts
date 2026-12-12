@@ -92,6 +92,8 @@ function setup(opts: {
   history?: SyncHistory;
   /** Whether Google already has the Justworks custom schema (default yes). */
   schema?: boolean;
+  /** The Justworks field set's fields (default: startDate). */
+  schemaFields?: string[];
   notices?: SentNotices;
   /** Lookups of a newly created group that 404 before Google has it. */
   groupReadyAfter?: number;
@@ -105,7 +107,8 @@ function setup(opts: {
       if (opts.fail?.(method, args)) throw new Error(`${method} failed`);
       calls.push({ method, args });
     };
-  let schema = opts.schema ?? true;
+  let schema: string[] | null =
+    opts.schemaFields ?? (opts.schema === false ? null : ["startDate"]);
   const notReady: Record<string, number> = {};
   let schemaChecks = 0;
   const gws = {
@@ -151,13 +154,13 @@ function setup(opts: {
     },
     removeGroupMember: record("removeGroupMember"),
     sendMail: record("sendMail"),
-    userSchemaExists: async () => {
+    userSchemaFields: async () => {
       schemaChecks++;
       return schema;
     },
-    createUserSchema: async (...args: unknown[]) => {
-      await record("createUserSchema")(...args);
-      schema = true;
+    addUserSchemaFields: async (fields: { fieldName: string }[]) => {
+      await record("addUserSchemaFields")(fields);
+      schema = [...(schema ?? []), ...fields.map((f) => f.fieldName)];
     },
     copyPhoto: record("copyPhoto"),
   } as unknown as GoogleWorkspaceClient;
@@ -1459,7 +1462,7 @@ test("start date: the custom field is created once, and dates are written from t
   await live.sync.fullSync();
   // Google may not know a field made seconds ago: this run's accounts go without it.
   assert.deepEqual(live.methods().slice(0, 2), [
-    "createUserSchema",
+    "addUserSchemaFields",
     "createUser",
   ]);
   const created = live.calls.find((c) => c.method === "createUser")
@@ -1468,7 +1471,7 @@ test("start date: the custom field is created once, and dates are written from t
   await live.sync.fullSync();
   await live.sync.fullSync();
   assert.equal(
-    live.methods().filter((m) => m === "createUserSchema").length,
+    live.methods().filter((m) => m === "addUserSchemaFields").length,
     1,
   );
   assert.equal(live.schemaChecks(), 2); // checked until found, then remembered
@@ -1489,7 +1492,7 @@ test("start date: without the scope, accounts are still made and it's a warning,
     members: [jwMember("n", PROFILE)],
     users: [],
     schema: false,
-    fail: (method) => method === "createUserSchema",
+    fail: (method) => method === "addUserSchemaFields",
     logger: { ...silent, warn: (msg: string) => warnings.push(msg) },
   });
   const result = await sync.fullSync();
@@ -1822,5 +1825,62 @@ test("employee type: set as Google's Type of employee, keeping title and departm
         primary: true,
       },
     ],
+  });
+});
+
+test("Justworks fields: added to Google's Justworks field set, then copied from the next sync", async () => {
+  const fields: string[] = ["startDate"];
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", { justworks_fields: { "github username": "octo" } }),
+    ],
+    users: [googleUser("ann.a@example.com", "a")],
+    config: { justworksFields: ["github username"] },
+    schemaFields: fields,
+  });
+  await sync.fullSync();
+  const saved = calls.find((c) => c.method === "addUserSchemaFields");
+  assert.deepEqual(saved?.args, [
+    [
+      {
+        fieldName: "githubUsername",
+        displayName: "github username",
+        fieldType: "STRING",
+      },
+    ],
+  ]);
+  assert.ok(!calls.some((c) => c.method === "updateUser"));
+
+  await sync.fullSync();
+  const update = calls.find((c) => c.method === "updateUser");
+  assert.deepEqual(update?.args[1], {
+    customSchemas: { Justworks: { githubUsername: "octo" } },
+  });
+});
+
+test("Justworks fields: an update keeps the other values in the field set", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("a", {
+        start_date: "2026-01-05",
+        justworks_fields: { "github username": "new" },
+      }),
+    ],
+    users: [
+      googleUser("ann.a@example.com", "a", {
+        customSchemas: {
+          Justworks: { startDate: "2026-01-05", githubUsername: "old" },
+        },
+      }),
+    ],
+    config: { justworksFields: ["github username"] },
+    schemaFields: ["startDate", "githubUsername"],
+  });
+  await sync.fullSync();
+  const update = calls.find((c) => c.method === "updateUser");
+  assert.deepEqual(update?.args[1], {
+    customSchemas: {
+      Justworks: { startDate: "2026-01-05", githubUsername: "new" },
+    },
   });
 });

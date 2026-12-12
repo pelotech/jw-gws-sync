@@ -678,3 +678,56 @@ test("getMember: a scheduled leaver stays active through their last day", async 
   assert.equal(await status(undefined), "TERMINATED"); // ending, with no date
   assert.equal(await status(day(3), true), "TERMINATED");
 });
+
+test("listCurrentMembers: listed Justworks fields come from employees' custom fields and contractors' notes", async (t) => {
+  const group = (...ids: string[]) => ({
+    departments: [
+      { name: "Eng", members: ids.map((member_id) => ({ member_id })) },
+    ],
+  });
+  t.mock.method(globalThis, "fetch", (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/manage-people")) {
+      return Promise.resolve(
+        jsonResponse({ employees: group("m1"), contractors: group("c1") }),
+      );
+    }
+    if (url.endsWith("/m1/custom-fields")) {
+      return Promise.resolve(
+        jsonResponse([
+          { label: "GitHub Username", values: [" octo "] },
+          { label: "T-shirt size", values: ["M"] }, // not listed: not read
+          { label: "Pronouns", values: [] },
+        ]),
+      );
+    }
+    if (url.endsWith("/c1/admin-notes")) {
+      return Promise.resolve(
+        jsonResponse({
+          admin_notes: [
+            { title: "work-email", value: "cee@example.com" },
+            { title: "github username", value: "cee-gh" },
+          ],
+        }),
+      );
+    }
+    const id = url.match(/members\/(\w+)\/admin-details/)?.[1] ?? "?";
+    return Promise.resolve(jsonResponse(stubAdminDetails({ member_id: id })));
+  });
+  const client = new JustworksWebappClient({
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
+    justworksFields: ["github username", "pronouns"],
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
+    logger: silentLogger,
+  });
+  const members = await client.listCurrentMembers();
+  assert.deepEqual(
+    members.map((m) => [m.id, m.justworks_fields]),
+    [
+      ["m1", { "github username": "octo" }],
+      ["c1", { "github username": "cee-gh" }],
+    ],
+  );
+});

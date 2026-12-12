@@ -1,11 +1,15 @@
 /** Sync orchestrator — coordinates full and single-member syncs */
 
 import { randomInt } from "node:crypto";
-import type { GoogleWorkspaceClient } from "./clients/google.ts";
+import type {
+  GoogleWorkspaceClient,
+  UserSchemaField,
+} from "./clients/google.ts";
 import type { JustworksReadClient } from "./clients/types.ts";
 import type { Config } from "./config.ts";
 import {
   computeSyncActions,
+  fieldNameOf,
   justworksIdOf,
   linkedUsers,
   suspendOrSkip,
@@ -86,10 +90,24 @@ function googleFields(
       ...(existing?.locations?.filter((l) => l.type !== "desk") ?? []),
       ...(m.location ? [{ type: "desk", area: m.location }] : []),
     ],
-    ...(m.startDate && {
-      customSchemas: { Justworks: { startDate: m.startDate } },
-    }),
+    ...justworksSet(m, existing, take),
   };
+}
+
+/** Google's Justworks field set: the start date and JUSTWORKS_FIELDS, keeping values not changing. */
+function justworksSet(
+  m: CanonicalMember,
+  existing: GoogleUser | undefined,
+  take: (key: string) => boolean,
+) {
+  const values = {
+    ...existing?.customSchemas?.Justworks,
+    ...(take("startDate") && m.startDate && { startDate: m.startDate }),
+    ...(take("justworksFields") && m.justworksFields),
+  };
+  return Object.keys(values).length
+    ? { customSchemas: { Justworks: values } }
+    : {};
 }
 
 /** Who a welcome email goes to: recoveryEmail is the one Google has. */
@@ -242,9 +260,13 @@ export class SyncOrchestrator {
           recoveryEmail: u.recoveryEmail,
         }));
       // Without the custom field, Google gets no start date.
-      const forGoogle = (await this.startDateFieldReady(canonical))
+      const forGoogle = (await this.justworksFieldsReady(canonical))
         ? canonical
-        : canonical.map((m) => ({ ...m, startDate: undefined }));
+        : canonical.map((m) => ({
+            ...m,
+            startDate: undefined,
+            justworksFields: undefined,
+          }));
       const planned = computeSyncActions(
         forGoogle,
         googleUsers,
@@ -363,30 +385,47 @@ export class SyncOrchestrator {
   }
 
   /**
-   * Whether start dates can be written: the Justworks custom field exists.
-   * A field made now is used from the next sync, once Google knows it. The
-   * scope is optional, so a failure is one warning per restart, not an error.
+   * Whether Google's Justworks field set has every field the sync writes: the
+   * start date and JUSTWORKS_FIELDS. Missing ones are added now and used from
+   * the next sync, once Google knows them. The scope is optional, so a failure
+   * is one warning per restart, not an error.
    */
-  private async startDateFieldReady(
+  private async justworksFieldsReady(
     members: CanonicalMember[],
   ): Promise<boolean> {
-    if (this.schemaReady || !members.some((m) => m.startDate)) return true;
+    if (
+      this.schemaReady ||
+      !members.some((m) => m.startDate || m.justworksFields)
+    ) {
+      return true;
+    }
+    const wanted: UserSchemaField[] = [
+      { fieldName: "startDate", displayName: "Start date", fieldType: "DATE" },
+      ...this.config.justworksFields.map((label) => ({
+        fieldName: fieldNameOf(label),
+        displayName: label,
+        fieldType: "STRING" as const,
+      })),
+    ];
     try {
-      this.schemaReady = await this.gws.userSchemaExists();
+      const have = (await this.gws.userSchemaFields()) ?? [];
+      const missing = wanted.filter((f) => !have.includes(f.fieldName));
+      this.schemaReady = !missing.length;
       if (this.schemaReady) return true;
+      const names = missing.map((f) => f.displayName);
       if (this.config.dryRun) {
-        this.logger.info(
-          "[DRY RUN] Would create the Justworks start date field",
-        );
+        this.logger.info("[DRY RUN] Would add Justworks fields in Google", {
+          fields: names,
+        });
       } else {
-        await this.gws.createUserSchema();
-        this.logger.info("Created the Justworks start date field in Google");
+        await this.gws.addUserSchemaFields(missing);
+        this.logger.info("Added Justworks fields in Google", { fields: names });
       }
     } catch (err) {
       if (!this.schemaWarned) {
         this.schemaWarned = true;
         this.logger.warn(
-          "Start date field unavailable; start dates aren't synced (needs the admin.directory.userschema scope)",
+          "Justworks fields unavailable in Google; start dates and JUSTWORKS_FIELDS aren't synced (needs the admin.directory.userschema scope)",
           { error: err instanceof Error ? err.message : String(err) },
         );
       }
@@ -702,7 +741,9 @@ export class SyncOrchestrator {
             externalIds: f.externalIds,
           }),
           ...(has("location") && { locations: f.locations }),
-          ...(has("startDate") && { customSchemas: f.customSchemas }),
+          ...((has("startDate") || has("justworksFields")) && {
+            customSchemas: f.customSchemas,
+          }),
           ...(has("suspended") && { suspended: false }),
         });
         this.logger.info("Updated user", {

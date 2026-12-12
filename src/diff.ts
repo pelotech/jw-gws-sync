@@ -74,8 +74,27 @@ export function toCanonical(
     startDate: member.start_date,
     photoUrl: member.photo_url,
     employeeType: member.is_contractor ? "Contractor" : "FTE",
+    justworksFields:
+      member.justworks_fields &&
+      Object.fromEntries(
+        Object.entries(member.justworks_fields).map(([label, value]) => [
+          fieldNameOf(label),
+          value,
+        ]),
+      ),
     lastDay: member.last_day,
   };
+}
+
+/** Google's field name for a Justworks label: "github username" → "githubUsername". */
+export function fieldNameOf(label: string): string {
+  const name = label
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w))
+    .join("");
+  return /^[a-z]/.test(name) ? name : `f${name}`;
 }
 
 /** Whether an update may overwrite a field whose Google value is `current`. */
@@ -165,6 +184,11 @@ export function computeFieldDiff(
       changes[key] = value;
     }
   }
+  const inGoogle = googleUser.customSchemas?.Justworks ?? {};
+  const fields = Object.entries(member.justworksFields ?? {}).filter(
+    ([name, value]) => value !== inGoogle[name],
+  );
+  if (fields.length) changes.justworksFields = Object.fromEntries(fields);
   if (
     member.orgUnitPath !== googleUser.orgUnitPath &&
     mayUpdate(modes.syncOrgUnit, googleUser.orgUnitPath)

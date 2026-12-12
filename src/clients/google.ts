@@ -26,6 +26,12 @@ const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const SCHEMA_SCOPE =
   "https://www.googleapis.com/auth/admin.directory.userschema";
 const SCHEMA = "Justworks";
+
+export interface UserSchemaField {
+  fieldName: string;
+  displayName: string;
+  fieldType: "DATE" | "STRING";
+}
 /** Downloads above this are refused before decoding. */
 const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
 /** Google shows profile photos small; a 512px JPEG stays well under its upload limit. */
@@ -236,38 +242,62 @@ export class GoogleWorkspaceClient {
     });
   }
 
-  /** Whether the Justworks custom schema (the start date) exists. */
-  async userSchemaExists(): Promise<boolean> {
+  /** The fields of Google's Justworks custom field set, or null without one. */
+  async userSchemaFields(): Promise<string[] | null> {
     const schema = await unless404(
-      this.request(
-        `/customer/${enc(this.config.googleCustomerId)}/schemas/${SCHEMA}`,
+      this.request<{ fields?: { fieldName: string }[] }>(
+        this.schemaPath(SCHEMA),
         {},
         SCHEMA_SCOPE,
       ),
     );
-    return schema !== null;
+    return schema && (schema.fields ?? []).map((f) => f.fieldName);
   }
 
-  async createUserSchema(): Promise<void> {
+  /** Add fields to the Justworks field set, creating it if needed; existing fields are kept. */
+  async addUserSchemaFields(fields: UserSchemaField[]): Promise<void> {
+    const added = fields.map((f) => ({
+      ...f,
+      readAccessType: "ADMINS_AND_SELF",
+    }));
+    const schema = await unless404(
+      this.request<{ fields?: unknown[] }>(
+        this.schemaPath(SCHEMA),
+        {},
+        SCHEMA_SCOPE,
+      ),
+    );
+    if (!schema) {
+      await this.request(
+        this.schemaPath(),
+        {
+          method: "POST",
+          body: JSON.stringify({
+            schemaName: SCHEMA,
+            displayName: "Justworks",
+            fields: added,
+          }),
+        },
+        SCHEMA_SCOPE,
+      );
+      return;
+    }
     await this.request(
-      `/customer/${enc(this.config.googleCustomerId)}/schemas`,
+      this.schemaPath(SCHEMA),
       {
-        method: "POST",
+        method: "PUT",
         body: JSON.stringify({
-          schemaName: SCHEMA,
-          displayName: "Justworks",
-          fields: [
-            {
-              fieldName: "startDate",
-              displayName: "Start date",
-              fieldType: "DATE",
-              readAccessType: "ADMINS_AND_SELF",
-            },
-          ],
+          ...schema,
+          fields: [...(schema.fields ?? []), ...added],
         }),
       },
       SCHEMA_SCOPE,
     );
+  }
+
+  private schemaPath(name?: string): string {
+    const base = `/customer/${enc(this.config.googleCustomerId)}/schemas`;
+    return name ? `${base}/${name}` : base;
   }
 
   /**

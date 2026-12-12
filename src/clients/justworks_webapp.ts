@@ -48,6 +48,8 @@ export interface JustworksWebappClientOptions {
   emailDomain: string;
   /** Title of the contractor note holding the work email (case-insensitive). */
   contractorEmailNote: string;
+  /** Labels of custom fields (employees) or notes (contractors) to read. */
+  justworksFields?: string[];
   logger: Logger;
 }
 
@@ -68,6 +70,7 @@ export class JustworksWebappClient implements JustworksReadClient {
   private readonly reauthenticate?: () => Promise<boolean>;
   private readonly emailDomain: string;
   private readonly contractorEmailNote: string;
+  private readonly justworksFields: Set<string>;
   /** The sign-in in progress, shared by every request that needs it. */
   private signingIn?: Promise<boolean>;
   private readonly logger: Logger;
@@ -79,6 +82,9 @@ export class JustworksWebappClient implements JustworksReadClient {
     this.reauthenticate = opts.reauthenticate;
     this.emailDomain = opts.emailDomain;
     this.contractorEmailNote = opts.contractorEmailNote.toLowerCase();
+    this.justworksFields = new Set(
+      (opts.justworksFields ?? []).map((l) => l.toLowerCase()),
+    );
     this.logger = opts.logger;
   }
 
@@ -116,7 +122,10 @@ export class JustworksWebappClient implements JustworksReadClient {
 
     const members: JustworksMember[] = [];
     for (const id of employeeIds) {
-      const member = await this.getMember(id);
+      const member = {
+        ...(await this.getMember(id)),
+        justworks_fields: await this.customFields(id),
+      };
       members.push(
         limited.has(id) ? { ...member, limited_access: true } : member,
       );
@@ -140,7 +149,12 @@ export class JustworksWebappClient implements JustworksReadClient {
         (n) => n.value?.match(new RegExp(`[\\w.+-]+@${domain}\\b`, "i"))?.[0],
       )
       .find(Boolean);
-    const member = await this.getMember(id);
+    const member = {
+      ...(await this.getMember(id)),
+      justworks_fields: this.listed(
+        (admin_notes ?? []).map((n) => [n.title, n.value]),
+      ),
+    };
     if (!address) {
       this.logger.warn("Contractor skipped: no work email note", {
         justworksId: id,
@@ -157,6 +171,29 @@ export class JustworksWebappClient implements JustworksReadClient {
         ...member.emails.filter((e) => e.type !== "WORK"),
       ],
     };
+  }
+
+  /** An employee's listed custom fields (Additional personal information). */
+  private async customFields(
+    id: string,
+  ): Promise<Record<string, string> | undefined> {
+    if (!this.justworksFields.size) return undefined;
+    const fields = await this.apiRequest<
+      { label?: string; values?: unknown[] }[]
+    >(`/data/members/${encodeURIComponent(id)}/custom-fields`);
+    return this.listed(fields.map((f) => [f.label, f.values?.[0]]));
+  }
+
+  /** The non-empty values of JUSTWORKS_FIELDS, by lowercased label. */
+  private listed(
+    pairs: [unknown, unknown][],
+  ): Record<string, string> | undefined {
+    const found = pairs.flatMap(([label, value]) => {
+      const key = text(label)?.toLowerCase();
+      const v = text(value);
+      return key && v && this.justworksFields.has(key) ? [[key, v]] : [];
+    });
+    return found.length ? Object.fromEntries(found) : undefined;
   }
 
   async getMember(id: string): Promise<JustworksMember> {
