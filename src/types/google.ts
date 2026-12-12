@@ -21,6 +21,13 @@ export interface GoogleExternalId {
   value: string;
 }
 
+export interface GoogleAddress {
+  type: string;
+  formatted?: string;
+  locality?: string;
+  region?: string;
+}
+
 export interface GoogleUser {
   primaryEmail: string;
   name: {
@@ -39,7 +46,9 @@ export interface GoogleUser {
   organizations?: GoogleOrganization[];
   externalIds?: GoogleExternalId[];
   /** "desk" is the sync's (the Justworks office); others are left alone. */
-  locations?: { type: string; area: string }[];
+  locations?: { type: string; area: string; buildingId?: string }[];
+  /** "work" is the sync's (city and state, or country); others are left alone. */
+  addresses?: GoogleAddress[];
   /** Read with projection=full; the sync owns Justworks.startDate. */
   customSchemas?: Record<string, Record<string, unknown>>;
   /** Set only when the user has a photo. */

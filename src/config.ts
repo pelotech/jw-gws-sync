@@ -252,7 +252,10 @@ export const configShape = z.object({
     "Type of employee of existing accounts: Contractor for Justworks contractors and limited access employees, FTE for everyone else",
   ),
   syncLocation: fieldMode("always").describe(
-    "Work location of existing accounts: the Justworks office, or the country without one (webapp mode)",
+    "Building ID of existing accounts: the Justworks office, or `Remote (work from home)` without one (webapp mode)",
+  ),
+  syncWorkAddress: fieldMode("always").describe(
+    "Work address of existing accounts: the Justworks home city, and state or country (webapp mode)",
   ),
   syncEmployeeId: fieldMode("always").describe(
     "Employee ID of existing accounts, from Justworks (webapp mode)",

@@ -95,7 +95,13 @@ function googleFields(
     ],
     locations: [
       ...(existing?.locations?.filter((l) => l.type !== "desk") ?? []),
-      ...(m.location ? [{ type: "desk", area: m.location }] : []),
+      ...(m.location
+        ? [{ type: "desk", area: m.location, buildingId: m.location }]
+        : []),
+    ],
+    addresses: [
+      ...(existing?.addresses?.filter((a) => a.type !== "work") ?? []),
+      ...(m.workAddress ? [{ type: "work", ...m.workAddress }] : []),
     ],
     ...justworksSet(m, existing, take),
   };
@@ -118,6 +124,7 @@ const GOOGLE_PROPERTY = {
   externalId: "externalIds",
   employeeId: "externalIds",
   location: "locations",
+  workAddress: "addresses",
   startDate: "customSchemas",
   justworksFields: "customSchemas",
 } as const satisfies Record<

@@ -29,8 +29,11 @@ export interface JustworksMember {
   is_contractor?: boolean;
   /** An international employee, "limited access" in Justworks (webapp mode). */
   limited_access?: boolean;
-  /** The rest are webapp mode only. Office name, or the country without one. */
+  /** The rest are webapp mode only. Office name, or "Remote (work from home)" without one. */
   office?: string;
+  /** Home address city, and its state (or the country, without one). */
+  home_city?: string;
+  home_region?: string;
   employee_id?: string;
   /** YYYY-MM-DD */
   start_date?: string;

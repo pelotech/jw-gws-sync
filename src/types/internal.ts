@@ -14,8 +14,10 @@ export interface CanonicalMember {
   department?: string;
   /** The manager's Google address; unset when unknown, which leaves Google's as it is. */
   manager?: string;
-  /** Unset when Justworks doesn't say, which leaves Google's as it is. */
+  /** The office (Building ID); unset when Justworks doesn't say, which leaves Google's as it is. */
   location?: string;
+  /** Home city, and state or country; unset leaves Google's as it is. */
+  workAddress?: { locality: string; region?: string; formatted: string };
   employeeId?: string;
   /** YYYY-MM-DD */
   startDate?: string;
@@ -54,6 +56,7 @@ export type UserChanges = Partial<
   suspended?: false;
   externalId?: string;
   justworksFields?: Record<string, string>;
+  workAddress?: CanonicalMember["workAddress"];
 };
 
 /**
@@ -73,6 +76,7 @@ export type FieldModes = Pick<
   | "syncOrgUnit"
   | "syncManager"
   | "syncLocation"
+  | "syncWorkAddress"
   | "syncEmployeeType"
   | "syncEmployeeId"
   | "syncStartDate"
