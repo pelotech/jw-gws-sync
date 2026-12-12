@@ -47,7 +47,7 @@ function googleFields(
   changes?: Record<string, unknown>,
 ) {
   const primaryOrg = existing?.organizations?.find((o) => o.primary);
-  // Title and department share one entry: keep the one that isn't changing.
+  // Title, department and type of employee share one entry: keep what isn't changing.
   const take = (key: string) => !changes || key in changes;
   return {
     name: { givenName: m.givenName, familyName: m.familyName },
@@ -57,6 +57,9 @@ function googleFields(
         ...primaryOrg,
         title: take("jobTitle") ? m.jobTitle : primaryOrg?.title,
         department: take("department") ? m.department : primaryOrg?.department,
+        description: take("employeeType")
+          ? m.employeeType
+          : primaryOrg?.description,
         primary: true,
       },
     ],
@@ -687,7 +690,7 @@ export class SyncOrchestrator {
         const has = (key: string) => key in action.changes;
         await this.gws.updateUser(action.email, {
           ...((has("givenName") || has("familyName")) && { name: f.name }),
-          ...((has("jobTitle") || has("department")) && {
+          ...((has("jobTitle") || has("department") || has("employeeType")) && {
             organizations: f.organizations,
           }),
           ...(has("workPhone") && { phones: f.phones }),

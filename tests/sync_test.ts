@@ -63,7 +63,9 @@ function googleUser(
     name: { givenName: "Ann", familyName: jwId ?? "x" },
     suspended: false,
     orgUnitPath: "/",
-    organizations: [{ department: "Engineering", primary: true }],
+    organizations: [
+      { department: "Engineering", description: "FTE", primary: true },
+    ],
     externalIds: jwId
       ? [{ type: "custom", customType: "justworks_id", value: jwId }]
       : undefined,
@@ -270,7 +272,12 @@ test("A5: a job title cleared in Justworks is cleared in Google", async () => {
     users: [
       googleUser("ann.a@example.com", "a", {
         organizations: [
-          { title: "Engineer", department: "Engineering", primary: true },
+          {
+            title: "Engineer",
+            department: "Engineering",
+            description: "FTE",
+            primary: true,
+          },
         ],
       }),
     ],
@@ -284,7 +291,12 @@ test("A5: a job title cleared in Justworks is cleared in Google", async () => {
         "ann.a@example.com",
         {
           organizations: [
-            { title: undefined, department: "Engineering", primary: true },
+            {
+              title: undefined,
+              department: "Engineering",
+              description: "FTE",
+              primary: true,
+            },
           ],
         },
       ],
@@ -400,7 +412,12 @@ test("create: stamps the justworks_id and forces a password change", async () =>
   ]);
   assert.deepEqual(payload.phones, [{ value: "555", type: "work" }]);
   assert.deepEqual(payload.organizations, [
-    { title: "SRE", department: "Engineering", primary: true },
+    {
+      title: "SRE",
+      department: "Engineering",
+      description: "FTE",
+      primary: true,
+    },
   ]);
 });
 
@@ -436,7 +453,12 @@ test("update: entries the sync doesn't own survive an update", async () => {
         {
           organizations: [
             { title: "Board member", primary: false },
-            { title: "SRE", department: "Engineering", primary: true },
+            {
+              title: "SRE",
+              department: "Engineering",
+              description: "FTE",
+              primary: true,
+            },
           ],
           phones: [
             { value: "555-9999", type: "mobile" },
@@ -731,7 +753,9 @@ test("field settings: a department change keeps the title Google has when titles
   await sync.fullSync();
   const update = calls.find((c) => c.method === "updateUser");
   assert.deepEqual(update?.args[1], {
-    organizations: [{ title: "Lead", department: "Ops", primary: true }],
+    organizations: [
+      { title: "Lead", department: "Ops", description: "FTE", primary: true },
+    ],
   });
 });
 
@@ -1768,4 +1792,35 @@ test("groups: members go into a new group once Google can find it", async () => 
       ["addGroupMember", "ann.b@example.com"],
     ],
   );
+});
+
+test("employee type: set as Google's Type of employee, keeping title and department", async () => {
+  const { sync, calls } = setup({
+    members: [
+      jwMember("c", {
+        is_contractor: true,
+        job_title: "Lead",
+        department: { id: "d1", name: "Engineering" },
+      }),
+    ],
+    users: [
+      googleUser("ann.c@example.com", "c", {
+        organizations: [
+          { title: "Lead", department: "Engineering", primary: true },
+        ],
+      }),
+    ],
+  });
+  await sync.fullSync();
+  const update = calls.find((c) => c.method === "updateUser");
+  assert.deepEqual(update?.args[1], {
+    organizations: [
+      {
+        title: "Lead",
+        department: "Engineering",
+        description: "Contractor",
+        primary: true,
+      },
+    ],
+  });
 });

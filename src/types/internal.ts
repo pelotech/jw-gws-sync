@@ -20,6 +20,8 @@ export interface CanonicalMember {
   /** YYYY-MM-DD */
   startDate?: string;
   photoUrl?: string;
+  /** Google's "Type of employee": Contractor or FTE. */
+  employeeType?: string;
   /** YYYY-MM-DD, once a termination is scheduled. */
   lastDay?: string;
   /** A contractor or a limited access employee: goes in CONTRACTORS_GROUP. */
@@ -44,6 +46,7 @@ export type UserChanges = Partial<
     | "location"
     | "employeeId"
     | "startDate"
+    | "employeeType"
   >
 > & { suspended?: false; externalId?: string };
 
@@ -64,6 +67,7 @@ export type FieldModes = Pick<
   | "syncOrgUnit"
   | "syncManager"
   | "syncLocation"
+  | "syncEmployeeType"
   | "syncEmployeeId"
   | "syncStartDate"
 >;

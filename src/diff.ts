@@ -73,6 +73,7 @@ export function toCanonical(
     employeeId: member.employee_id,
     startDate: member.start_date,
     photoUrl: member.photo_url,
+    employeeType: member.is_contractor ? "Contractor" : "FTE",
     lastDay: member.last_day,
   };
 }
@@ -112,6 +113,12 @@ export function computeFieldDiff(
     mayUpdate(modes.syncDepartment, org?.department)
   ) {
     changes.department = member.department;
+  }
+  if (
+    member.employeeType !== org?.description &&
+    mayUpdate(modes.syncEmployeeType, org?.description)
+  ) {
+    changes.employeeType = member.employeeType;
   }
   if (
     member.workPhone !== phone?.value &&
