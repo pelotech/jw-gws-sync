@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/pelotech/jw-gws-sync/compare/v0.5.2...v0.6.0) (2026-12-12)
+
+
+### Features
+
+* **sync:** sign leavers out, revoke app access, hide them from the directory ([#39](https://github.com/pelotech/jw-gws-sync/issues/39)) ([f32b561](https://github.com/pelotech/jw-gws-sync/commit/f32b561ad7517ac4a698701f1f132e911577db20))
+* **sync:** type of employee, and listed Justworks fields into Google custom fields ([#37](https://github.com/pelotech/jw-gws-sync/issues/37)) ([72f740b](https://github.com/pelotech/jw-gws-sync/commit/72f740b08c241f626ada9ee52cd2959a6f3485cb))
+
+
+### Bug Fixes
+
+* **sync:** suspend leavers after their last day; simpler sync code and docs ([#40](https://github.com/pelotech/jw-gws-sync/issues/40)) ([a49285c](https://github.com/pelotech/jw-gws-sync/commit/a49285c12db20b5905cf0f697e7a37ab9a9b844e))
+
 ## [0.5.2](https://github.com/pelotech/jw-gws-sync/compare/v0.5.1...v0.5.2) (2026-12-11)
 
 
