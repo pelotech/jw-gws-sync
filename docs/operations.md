@@ -239,9 +239,13 @@ left alone.
 - **Manager**: the Justworks manager's Google address, which fills the
   directory and Gmail's org chart. A manager outside the sync leaves Google's
   value as it is.
-- **Location and employee ID**: the Justworks office (or the country, without
-  one) becomes the work location; the Justworks employee ID becomes Google's
-  Employee ID.
+- **Office**: the office of the person's current position in Justworks
+  becomes Google's **Building ID** (Admin console → **Employee information**),
+  or `Remote (work from home)`, Justworks' label, when none is set.
+- **Work address**: the Justworks home city, with the state (or the country,
+  without one), e.g. `Austin, TX`. Only the city and state are written, never
+  the street. Colleagues can see a work address in the directory.
+- **Employee ID**: the Justworks employee ID becomes Google's Employee ID.
 - **Start date and other Justworks fields** go in Google's **Justworks** custom
   fields (needs the `admin.directory.userschema` scope, see
   [deployment](deployment.md#google-service-account)). Each label in

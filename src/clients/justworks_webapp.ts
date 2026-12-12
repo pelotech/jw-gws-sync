@@ -15,10 +15,13 @@ import type { JustworksMember } from "../types/justworks.ts";
 import { mergeCookies } from "../webapp/cookies.ts";
 import { APP_HEADERS } from "../webapp/login.ts";
 import type { WebappSession } from "../webapp/store.ts";
-import { fetchWithRetry, httpError } from "./http.ts";
+import { fetchWithRetry, HttpError, httpError } from "./http.ts";
 import type { JustworksReadClient } from "./types.ts";
 
 /** A non-empty string, or undefined. */
+/** Justworks' label for a member with no office. */
+const REMOTE = "Remote (work from home)";
+
 const text = (v: unknown) =>
   typeof v === "string" && v.trim() ? v.trim() : undefined;
 /** YYYY-MM-DD (a timestamp's date part); anything else is dropped. */
@@ -120,10 +123,22 @@ export class JustworksWebappClient implements JustworksReadClient {
       contractors: contractorIds.length,
     });
 
+    // The company's offices, fetched once and only if a position names none.
+    let officeNames: Promise<Map<string, string>> | undefined;
+    const officeOf = async (id: string) => {
+      const position = await this.currentPosition(id);
+      const name = text(position?.office_name);
+      const officeId = text(position?.office_id);
+      if (name || !officeId) return name ?? REMOTE;
+      officeNames ??= this.officeNames();
+      return (await officeNames).get(officeId) ?? REMOTE;
+    };
+
     const members: JustworksMember[] = [];
     for (const id of employeeIds) {
       const member = {
         ...(await this.getMember(id)),
+        office: await officeOf(id),
         justworks_fields: await this.customFields(id),
       };
       members.push(
@@ -132,7 +147,8 @@ export class JustworksWebappClient implements JustworksReadClient {
     }
     for (const id of contractorIds) {
       const contractor = await this.getContractor(id);
-      if (contractor) members.push(contractor);
+      if (contractor)
+        members.push({ ...contractor, office: await officeOf(id) });
     }
     return members;
   }
@@ -194,6 +210,38 @@ export class JustworksWebappClient implements JustworksReadClient {
       return key && v && this.justworksFields.has(key) ? [[key, v]] : [];
     });
     return found.length ? Object.fromEntries(found) : undefined;
+  }
+
+  /**
+   * The member's current position (office), or undefined when Justworks has no
+   * work history for them (contractors). The response also carries pay; only
+   * the position is kept.
+   */
+  private async currentPosition(
+    id: string,
+  ): Promise<Record<string, unknown> | undefined> {
+    try {
+      const history = await this.apiRequest<{
+        current_position?: Record<string, unknown> | null;
+      }>(`/data/members/${encodeURIComponent(id)}/work-history`);
+      return history.current_position ?? undefined;
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 404) return undefined;
+      throw err;
+    }
+  }
+
+  /** Office names by ID, from the company. */
+  private async officeNames(): Promise<Map<string, string>> {
+    const company = await this.apiRequest<{
+      offices?: { office_id?: string; name?: string }[];
+    }>((session) => `/data/companies/${encodeURIComponent(session.companyId)}`);
+    return new Map(
+      (company.offices ?? []).flatMap((o) => {
+        const [id, name] = [text(o.office_id), text(o.name)];
+        return id && name ? [[id, name]] : [];
+      }),
+    );
   }
 
   async getMember(id: string): Promise<JustworksMember> {
@@ -309,6 +357,11 @@ export class JustworksWebappClient implements JustworksReadClient {
           ? "ACTIVE"
           : "ON_LEAVE";
 
+    const home = (
+      raw.address as { home_address?: Record<string, unknown> } | null
+    )?.home_address;
+    const homeCity = text(home?.city);
+
     return {
       id: String(raw.member_id ?? ""),
       given_name: String(raw.first_name ?? ""),
@@ -324,9 +377,12 @@ export class JustworksWebappClient implements JustworksReadClient {
       department,
       employment_status: status,
       manager_id: text(raw.manager_member_id),
-      office:
-        text((raw.office as { name?: unknown } | null)?.name) ??
-        text((raw.location as { name?: unknown } | null)?.name),
+      office: text((raw.office as { name?: unknown } | null)?.name),
+      home_city: homeCity,
+      home_region:
+        homeCity &&
+        (text(home?.state) ??
+          text((raw.location as { name?: unknown } | null)?.name)),
       employee_id: text(raw.company_assigned_id),
       start_date: isoDate(raw.start_date),
       photo_url: text(raw.profile_picture_url),

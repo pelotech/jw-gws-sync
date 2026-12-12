@@ -75,8 +75,10 @@ synced to Google itself.
    time.
 
 The service only reads from Justworks: the People directory, each person's
-profile and admin notes, employees' custom fields, and the account's own
-company. It never writes to Justworks.
+profile, admin notes and work history (for the current office), employees'
+custom fields, and the company's offices. The work history also includes pay;
+the service keeps only the office from it and never logs or stores the rest.
+It never writes to Justworks.
 
 > **Verify the permission.** Justworks' help center names **Manage employees**
 > (Company HR) as the permission for employee profiles, but this setup hasn't

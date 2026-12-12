@@ -72,6 +72,15 @@ export function toCanonical(
     isActive: member.employment_status === "ACTIVE",
     inContractorsGroup: contractor,
     location: member.office,
+    workAddress: member.home_city
+      ? {
+          locality: member.home_city,
+          ...(member.home_region && { region: member.home_region }),
+          formatted: [member.home_city, member.home_region]
+            .filter(Boolean)
+            .join(", "),
+        }
+      : undefined,
     employeeId: member.employee_id,
     startDate: member.start_date,
     photoUrl: member.photo_url,
@@ -116,7 +125,10 @@ export function computeFieldDiff(
   // [field, Google's value, its mode, unset in Justworks leaves Google's
   // value (partner mode doesn't know it), compared in any case]
   const fields: [
-    Exclude<keyof UserChanges, "suspended" | "externalId" | "justworksFields">,
+    Exclude<
+      keyof UserChanges,
+      "suspended" | "externalId" | "justworksFields" | "workAddress"
+    >,
     string | undefined,
     FieldMode,
     boolean?,
@@ -138,7 +150,7 @@ export function computeFieldDiff(
     ["manager", manager?.value, modes.syncManager, true, true],
     [
       "location",
-      googleUser.locations?.find((l) => l.type === "desk")?.area,
+      googleUser.locations?.find((l) => l.type === "desk")?.buildingId,
       modes.syncLocation,
       true,
     ],
@@ -164,6 +176,18 @@ export function computeFieldDiff(
     if ((value || !keepUnset) && !same && mayUpdate(mode, current)) {
       changes[key] = value;
     }
+  }
+  const work = googleUser.addresses?.find((a) => a.type === "work");
+  const workNow =
+    work?.formatted ||
+    [work?.locality, work?.region].filter(Boolean).join(", ") ||
+    undefined;
+  if (
+    member.workAddress &&
+    member.workAddress.formatted !== workNow &&
+    mayUpdate(modes.syncWorkAddress, workNow)
+  ) {
+    changes.workAddress = member.workAddress;
   }
   const inGoogle = googleUser.customSchemas?.Justworks ?? {};
   const changed = Object.entries(member.justworksFields ?? {}).filter(

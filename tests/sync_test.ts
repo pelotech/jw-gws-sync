@@ -1419,16 +1419,22 @@ test("contractors group: limited access (international) employees go in too", as
 
 const PROFILE = {
   office: "Lisbon",
+  home_city: "Austin",
+  home_region: "TX",
   employee_id: "E7",
   start_date: "2026-01-05",
 };
 
-test("profile: location, employee ID and start date go to Google; other entries stay", async () => {
+test("profile: office, work address, employee ID and start date go to Google; other entries stay", async () => {
   const { sync, calls } = setup({
     members: [jwMember("a", PROFILE)],
     users: [
       googleUser("ann.a@example.com", "a", {
-        locations: [{ type: "custom", area: "Home" }],
+        locations: [
+          { type: "custom", area: "Home" },
+          { type: "desk", area: "Portugal" }, // the country, as before
+        ],
+        addresses: [{ type: "home", formatted: "1 Main St" }],
         externalIds: [
           { type: "custom", customType: "justworks_id", value: "a" },
           { type: "custom", customType: "badge", value: "B1" },
@@ -1439,9 +1445,14 @@ test("profile: location, employee ID and start date go to Google; other entries 
   await sync.fullSync();
   const update = calls.find((c) => c.method === "updateUser")
     ?.args[1] as Record<string, unknown>;
+  // The office is the Building ID, which the Admin console shows.
   assert.deepEqual(update.locations, [
     { type: "custom", area: "Home" },
-    { type: "desk", area: "Lisbon" },
+    { type: "desk", area: "Lisbon", buildingId: "Lisbon" },
+  ]);
+  assert.deepEqual(update.addresses, [
+    { type: "home", formatted: "1 Main St" },
+    { type: "work", locality: "Austin", region: "TX", formatted: "Austin, TX" },
   ]);
   assert.deepEqual(update.externalIds, [
     { type: "custom", customType: "badge", value: "B1" },
@@ -1458,7 +1469,8 @@ test("profile: nothing to update when Google already matches; unknown values lea
     members: [jwMember("a", PROFILE), jwMember("b")],
     users: [
       googleUser("ann.a@example.com", "a", {
-        locations: [{ type: "desk", area: "Lisbon" }],
+        locations: [{ type: "desk", area: "Lisbon", buildingId: "Lisbon" }],
+        addresses: [{ type: "work", formatted: "Austin, TX" }],
         externalIds: [
           { type: "custom", customType: "justworks_id", value: "a" },
           { type: "organization", value: "E7" },
@@ -1482,7 +1494,12 @@ test("profile: a new account gets them too", async () => {
   await sync.fullSync();
   const created = calls.find((c) => c.method === "createUser")
     ?.args[0] as Record<string, unknown>;
-  assert.deepEqual(created.locations, [{ type: "desk", area: "Lisbon" }]);
+  assert.deepEqual(created.locations, [
+    { type: "desk", area: "Lisbon", buildingId: "Lisbon" },
+  ]);
+  assert.deepEqual(created.addresses, [
+    { type: "work", locality: "Austin", region: "TX", formatted: "Austin, TX" },
+  ]);
   assert.deepEqual(created.customSchemas, {
     Justworks: { startDate: "2026-01-05" },
   });
@@ -1537,7 +1554,9 @@ test("start date: without the scope, accounts are still made and it's a warning,
   const created = calls.find((c) => c.method === "createUser")
     ?.args[0] as Record<string, unknown>;
   assert.equal(created.customSchemas, undefined);
-  assert.deepEqual(created.locations, [{ type: "desk", area: "Lisbon" }]);
+  assert.deepEqual(created.locations, [
+    { type: "desk", area: "Lisbon", buildingId: "Lisbon" },
+  ]);
 });
 
 test("photo: copied only to accounts without one, never in a dry run or with SYNC_PHOTO=false", async () => {

@@ -24,6 +24,7 @@ const ALWAYS: FieldModes = {
   syncEmployeeId: "always",
   syncStartDate: "always",
   syncEmployeeType: "always",
+  syncWorkAddress: "always",
 };
 
 function makeMember(overrides: Partial<JustworksMember> = {}): JustworksMember {

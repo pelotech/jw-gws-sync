@@ -355,7 +355,9 @@ test("listCurrentMembers: reads employees and contractors from the directory, ne
   );
   assert.deepStrictEqual(capturedUrls.slice(1), [
     "https://api.payroll.justworks.com/data/members/m1/admin-details",
+    "https://api.payroll.justworks.com/data/members/m1/work-history",
     "https://api.payroll.justworks.com/data/members/m2/admin-details",
+    "https://api.payroll.justworks.com/data/members/m2/work-history",
     // A contractor without a work-email note is looked up, then skipped.
     "https://api.payroll.justworks.com/data/members/c1/admin-notes",
     "https://api.payroll.justworks.com/data/members/c1/admin-details",
@@ -597,7 +599,7 @@ test("listCurrentMembers: a contractor's work email comes from their work-email 
   assert.equal(warnings.length, 2);
 });
 
-test("getMember: office (or country), employee ID, start date and photo", async (t) => {
+test("getMember: office, employee ID, start date and photo", async (t) => {
   let next: Record<string, unknown> = stubAdminDetails({
     office: { name: "Lisbon" },
     location: { name: "Portugal", country_code: "PT" },
@@ -627,7 +629,7 @@ test("getMember: office (or country), employee ID, start date and photo", async 
   const bare = await client.getMember("m1");
   assert.deepEqual(
     [bare.office, bare.employee_id, bare.photo_url],
-    ["Portugal", undefined, undefined],
+    [undefined, undefined, undefined],
   );
 });
 
@@ -728,6 +730,85 @@ test("listCurrentMembers: listed Justworks fields come from employees' custom fi
     [
       ["m1", { "github username": "octo" }],
       ["c1", { "github username": "cee-gh" }],
+    ],
+  );
+});
+
+test("listCurrentMembers: office from the current position, else Remote; home city with state or country", async (t) => {
+  const group = (...ids: string[]) => ({
+    count: ids.length,
+    departments: [
+      { name: "Eng", members: ids.map((member_id) => ({ member_id })) },
+    ],
+  });
+  const position: Record<string, Record<string, unknown> | number> = {
+    e1: { office_id: "o1", office_name: "Seattle, WA" },
+    e2: { office_id: "o2", office_name: null }, // name only in the company's list
+    e3: { office_id: "", office_name: "" }, // none set
+    c1: 404, // contractors may have no work history
+  };
+  const home: Record<string, Record<string, unknown>> = {
+    e1: {
+      address: { home_address: { city: "Austin", state: "TX" } },
+      location: { name: "United States" },
+    },
+    e2: {
+      address: { home_address: { city: "Bilbao", state: "" } },
+      location: { name: "Spain" },
+    },
+  };
+  t.mock.method(globalThis, "fetch", (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/manage-people")) {
+      return Promise.resolve(
+        jsonResponse({
+          employees: group("e1", "e2", "e3"),
+          contractors: group("c1"),
+        }),
+      );
+    }
+    if (url.endsWith("/data/companies/co")) {
+      return Promise.resolve(
+        jsonResponse({ offices: [{ office_id: "o2", name: "Lisbon" }] }),
+      );
+    }
+    const [, id, path] = url.match(/members\/(\w+)\/([\w-]+)/) ?? [];
+    if (path === "work-history") {
+      const p = position[id];
+      return Promise.resolve(
+        typeof p === "number"
+          ? jsonResponse({}, p)
+          : jsonResponse({ current_position: p, compensation: { pay: 1 } }),
+      );
+    }
+    if (path === "admin-notes") {
+      return Promise.resolve(
+        jsonResponse({
+          admin_notes: [{ title: "work-email", value: "c1@example.com" }],
+        }),
+      );
+    }
+    return Promise.resolve(
+      jsonResponse(
+        stubAdminDetails({ member_id: id, office: null, ...home[id] }),
+      ),
+    );
+  });
+  const client = new JustworksWebappClient({
+    baseUrl: "https://api.payroll.justworks.com",
+    sessionProvider: () => Promise.resolve({ cookie: "c", companyId: "co" }),
+    emailDomain: "example.com",
+    contractorEmailNote: "work-email",
+    logger: silentLogger,
+  });
+  const members = await client.listCurrentMembers();
+  assert.deepStrictEqual(
+    members.map((m) => [m.id, m.office, m.home_city, m.home_region]),
+    [
+      ["e1", "Seattle, WA", "Austin", "TX"],
+      ["e2", "Lisbon", "Bilbao", "Spain"],
+      ["e3", "Remote (work from home)", undefined, undefined],
+      ["c1", "Remote (work from home)", undefined, undefined],
     ],
   );
 });
