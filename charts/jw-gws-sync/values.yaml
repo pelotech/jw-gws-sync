@@ -17,7 +17,7 @@ ingress:
   enabled: false
   # -- Ingress class
   className: nginx
-  # -- Hostname, e.g. `jw-gws-sync.pelo.tech`; the certificate goes in the `<host>-tls` Secret
+  # -- Hostname, e.g. `jw-gws-sync.example.com`; the certificate goes in the `<host>-tls` Secret
   host: ""
   # -- Ingress annotations, e.g. `cert-manager.io/cluster-issuer: <issuer>` to have cert-manager issue the certificate
   annotations: {}
@@ -41,7 +41,7 @@ secretName: jw-gws-sync-secrets
 secrets: {}
 
 persistence:
-  # -- Size of the /data volume (OAuth tokens, webapp session)
+  # -- Size of the /data volume (Justworks session or OAuth tokens, sync history, notices sent)
   size: 1Gi
   # -- Storage class; empty uses the cluster default
   storageClass: ""

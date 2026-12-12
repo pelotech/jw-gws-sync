@@ -97,15 +97,16 @@ Justworks also sends events to `POST /webhooks/justworks`:
 
 ### Moving from webapp to partner mode
 
+Partner mode provides less: see
+[What each mode provides](configuration.md#what-each-mode-provides).
+Contractors who have accounts would be suspended, and managers, start dates,
+photos and the Justworks fields stop updating.
+
 1. Set `JW_CLIENT_ID`, `JW_CLIENT_SECRET`, `JW_REDIRECT_URI` and
    `WEBHOOK_SECRET`.
-2. Set `JW_CLIENT_MODE: partner` (or remove it: partner is the default).
-3. Deploy and connect as above. Nothing else changes: the sync is the same in
-   both modes.
-
-Once partner mode has run well, the webapp code can go: `src/webapp/`,
-`src/clients/justworks_webapp.ts`, the `jwWeb*` settings and their docs, and
-the webapp branch in `main.ts`.
+2. Set `JW_CLIENT_MODE: partner` (or remove it: partner is the default), with
+   `DRY_RUN: "true"`.
+3. Deploy, connect as above, and check the dry-run plan before going live.
 
 ## Welcome emails
 
@@ -219,88 +220,75 @@ fails loudly instead of writing.
 
 ## What the sync changes
 
-- **Only accounts with a Justworks ID**, which the sync stamps on accounts it
-  creates or links. Other accounts are never touched.
-- **Profile fields**, each by its `SYNC_<FIELD>` setting (see
-  [Field settings](configuration.md#field-settings)). By default the name, job
-  title and department follow Justworks; the work phone and recovery email (the
-  Justworks personal email, unless it's on the company domain) are only filled
-  while blank; the org unit is set only on new accounts. A work phone of 11 to
-  15 plain digits already has a country code, so it gets a `+` (`50377378743`
-  becomes `+50377378743`); 10-digit US numbers stay as they are. Other phones,
-  organizations, relations and external IDs are left alone.
-- **Type of employee**: `Contractor` for Justworks contractors and limited
-  access employees (the people in the contractors group), `FTE` for everyone
-  else. It's the Admin console's
-  **Employee information → Type of employee**. `SYNC_EMPLOYEE_TYPE` (default
-  `always`).
-- **Manager** (webapp mode): Google's manager relation is set to the Justworks
-  manager's Google address, which fills the directory and Gmail's org chart. A
-  manager outside the sync leaves it as it is. `SYNC_MANAGER` (default
-  `always`) works like the other field settings.
-- **Location, employee ID and start date** (webapp mode): the Justworks office
-  (or the country, without one) becomes the work location; the Justworks
-  employee ID becomes Google's Employee ID; the start date goes in the
-  **Justworks → Start date** custom field. The first live sync creates the
-  field and start dates are written from the sync after (it needs the `admin.directory.userschema` scope, see
-  [deployment](deployment.md#google-service-account)). Admins and the person
-  can see it. `SYNC_LOCATION`, `SYNC_EMPLOYEE_ID` and `SYNC_START_DATE`
-  (default `always`) work like the other field settings; other locations and
-  external IDs are left alone.
-- **Other Justworks fields** (webapp mode): each label in
-  `JUSTWORKS_PRIVATE_FIELDS` or `JUSTWORKS_PUBLIC_FIELDS` (comma-separated, any
-  case), such as `github username`, is copied into a field of the same name in
-  Google's **Justworks** custom fields (`githubUsername`). For employees it's
-  the custom field in **Additional personal information**; for contractors,
-  the admin note with that title. Private fields are seen by admins and the
-  person, public ones by everyone in the domain (Justworks has no such
-  setting to copy; its fields are seen by admins, and optionally the person).
-  A label can't be in both lists. A new label's field is added to Google on the
-  next live sync and filled from the sync after; moving a label to the other
-  list changes who can see the field on the next live sync. Only listed labels
-  are read, and a value removed in Justworks stays in Google.
-- **Profile photo** (webapp mode): the Justworks photo is copied to accounts
-  that have no Google photo yet, so a photo someone chose is never replaced.
-  It's converted first: cropped square to 512 pixels and saved as a JPEG.
-  Anything that can't be read as an image (a HEIC phone photo, for one) is
-  reported once as an error for that person and nothing is uploaded; it's
-  tried again each sync, and reported again after a restart.
-  `SYNC_PHOTO: "false"` turns it off.
-- **Suspension**: a member who leaves Justworks is suspended and hidden from
-  the directory, then signed out of every session (web and devices), with
-  every app's access to the account (OAuth tokens) and their app passwords
-  revoked. That needs the `admin.directory.user.security` scope; if any of it
-  fails, the account stays suspended and the error is emailed like other sync
-  errors, but it isn't retried (finish it in the Admin console). On-leave
-  members keep their accounts, and a suspended account is only reactivated,
-  and shown in the directory again, for an active member. Suspending keeps the
-  person's mail and files. The sync never
-  deletes an account: when you delete one in the Admin console, Google offers
-  to transfer its Drive and other data to someone else first.
+Only accounts with a Justworks ID, which the sync stamps on accounts it creates
+or links; other accounts are never touched. Webapp mode provides more than
+partner mode: see [What each mode provides](configuration.md#what-each-mode-provides).
+Each profile field follows its `SYNC_<FIELD>` setting
+([Field settings](configuration.md#field-settings)); entries the sync doesn't
+own (other phones, organizations, relations, locations and external IDs) are
+left alone.
+
+- **Work phone**: 11 to 15 plain digits already include a country code, so
+  they get a `+` (`50377378743` becomes `+50377378743`); 10-digit US numbers
+  stay as they are.
+- **Recovery email**: the Justworks personal email, unless it's on the company
+  domain.
+- **Type of employee** (**Employee information** in the Admin console):
+  `Contractor` for contractors and limited access employees (the people in the
+  contractors group), `FTE` for everyone else.
+- **Manager**: the Justworks manager's Google address, which fills the
+  directory and Gmail's org chart. A manager outside the sync leaves Google's
+  value as it is.
+- **Location and employee ID**: the Justworks office (or the country, without
+  one) becomes the work location; the Justworks employee ID becomes Google's
+  Employee ID.
+- **Start date and other Justworks fields** go in Google's **Justworks** custom
+  fields (needs the `admin.directory.userschema` scope, see
+  [deployment](deployment.md#google-service-account)). Each label in
+  `JUSTWORKS_PRIVATE_FIELDS` (seen by admins and the person, like the start
+  date) or `JUSTWORKS_PUBLIC_FIELDS` (seen by everyone in the domain) is read
+  from an employee's **Additional personal information**, or a contractor's
+  admin note with that title, and named from the label (`github username`
+  becomes `githubUsername`). A new or moved field is saved on the next live
+  sync and filled from the sync after. A value removed in Justworks stays in
+  Google.
+- **Profile photo**: copied only to accounts with no Google photo, cropped
+  square to 512 pixels as a JPEG. One that can't be read as an image (a HEIC
+  phone photo, for one) is reported once and tried again each sync.
+- **Suspension**: someone who leaves Justworks is suspended and hidden from the
+  directory, then signed out everywhere, with their app tokens and app
+  passwords revoked (needs the `admin.directory.user.security` scope). If a
+  step after suspending fails, the error is emailed and not retried: finish it
+  in the Admin console. On-leave members keep their accounts; a suspended
+  account is reactivated, and shown again, only for an active member. The sync
+  never deletes an account, so mail and files stay; deleting one in the Admin
+  console offers to transfer its data first.
 - **Department groups** (`<GROUP_PREFIX>-<department>@`, described as "Managed
-  by jw-gws-sync"): membership is made to match Justworks, so people added by
-  hand are removed on the next full sync, except the `GOOGLE_ADMIN_EMAIL`
-  addresses.
-- **Everyone and contractors groups**: `ALL_STAFF_GROUP` (e.g. `everyone`) gets
-  every synced person; `CONTRACTORS_GROUP` (e.g. `contractors`, webapp mode
-  only) gets synced contractors and limited access employees (Justworks'
-  international employees). Both are off unless set. A name without `@` is
-  on `GOOGLE_DOMAIN`, and a missing group is created. **An existing group is
-  used as it is**, so these groups only add: the sync removes only accounts
-  linked to Justworks that no longer belong (people who left, or an employee
-  in the contractors group). Anyone else in it, such as a service account,
-  someone outside Justworks, a `PROTECTED_GROUP` member, someone outside
-  `SYNC_DEPARTMENTS` or a `GOOGLE_ADMIN_EMAIL` address, stays.
+  by jw-gws-sync"): membership matches Justworks, so people added by hand are
+  removed on the next full sync, except `GOOGLE_ADMIN_EMAIL` addresses. A
+  group someone made by hand at that address is left alone and reported as an
+  error; add "Managed by jw-gws-sync" to its description to hand it over.
+- **Everyone and contractors groups** (`ALL_STAFF_GROUP`, `CONTRACTORS_GROUP`;
+  a name without `@` is on `GOOGLE_DOMAIN`, and a missing group is created):
+  the sync adds people, and removes only accounts linked to Justworks that no
+  longer belong (leavers, or an employee in the contractors group). Anyone
+  else, such as a service account, someone outside Justworks or
+  `SYNC_DEPARTMENTS`, or a protected or admin account, stays.
 
 ## Safety limits
 
-- **`MAX_DELETES_PER_SYNC`** (default 10): if a sync would suspend more
-  accounts than this, it stops before writing anything and logs `Circuit
-  breaker triggered`. This guards against a Justworks outage that returns an
-  empty roster. Find the cause before raising the limit.
-- **`PROTECTED_GROUP`**: members of this Google Group are never suspended. Use
-  it for service accounts and anyone who isn't on the Justworks roster. If the group doesn't exist, the sync fails rather than running
-  unprotected.
+- **`MAX_DELETES_PER_SYNC`** (default 1): if a sync would suspend more
+  accounts than this, it suspends no one, changes nothing else either (so
+  people missing from a partial roster aren't taken out of their groups), and
+  emails the admins `Circuit breaker: N suspensions exceed max of 1`. Every
+  sync stays held until the cause is fixed. If the leavers are real (two last
+  days on the same day, say), raise the limit for one deploy, let one live
+  sync run, then set it back. The same limit holds back last-day notices when
+  more than this many are due at once.
+- **`PROTECTED_GROUP`** (e.g. `admins`, on `GOOGLE_DOMAIN`): direct members
+  of this Google Group are never suspended. Use it for service accounts and
+  anyone who isn't on the Justworks roster. If the group doesn't exist, the
+  sync fails rather than running unprotected.
 - **`GOOGLE_ADMIN_EMAIL`**: every address in the list is protected the same
   way, and never removed from a department group.
 
@@ -315,7 +303,7 @@ There's no readiness probe: there's only one replica.
 Logs are JSON lines on stdout. Useful messages:
 
 - `Starting jw-gws-sync`: startup, with `buildVersion`.
-- `Configuration loaded`: the settings, without secrets.
+- `Configuration loaded`: the mode, dry run, interval, domains, org unit, group prefix, departments and port.
 - `Scheduled sync starting` / `Scheduled sync completed`: each run, with its
   counts.
 - `[DRY RUN] …`: a change dry run held back.

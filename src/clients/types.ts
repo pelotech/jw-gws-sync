@@ -3,7 +3,7 @@
 import type { JustworksMember } from "../types/justworks.ts";
 
 export interface JustworksReadClient {
-  /** Active and on-leave members; terminated members are left out. */
+  /** Current members; the webapp also lists leavers until Justworks moves them, as TERMINATED once past their last day. */
   listCurrentMembers(): Promise<JustworksMember[]>;
   getMember(id: string): Promise<JustworksMember>;
 }

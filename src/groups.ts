@@ -57,7 +57,7 @@ export class GroupManager {
   async syncGroups(
     members: CanonicalMember[],
     /** Linked accounts the all-staff and contractors groups may remove. */
-    removable: ReadonlySet<string> = new Set(),
+    removable: ReadonlySet<string>,
   ): Promise<GroupSyncResult> {
     // Admins stay in any group they were put in.
     const admins = new Set(this.config.googleAdminEmail);
@@ -81,10 +81,11 @@ export class GroupManager {
 
     const allGroups = await this.gws.listGroups();
     const managedGroups = new Set<string>();
+    const handMade = new Set<string>();
     for (const group of allGroups) {
-      if (group.description?.includes(MANAGED_TAG)) {
-        managedGroups.add(group.email.toLowerCase());
-      }
+      (group.description?.includes(MANAGED_TAG) ? managedGroups : handMade).add(
+        group.email.toLowerCase(),
+      );
     }
 
     for (const [department, expected] of deptMembers) {
@@ -93,6 +94,15 @@ export class GroupManager {
         department,
         this.config.googleDomain,
       );
+      // Never take over a group someone made: say how to hand it over instead.
+      if (handMade.has(email.toLowerCase())) {
+        const error = `Group ${email} exists but wasn't made by the sync, so it's left alone. To let the sync manage it, add "${MANAGED_TAG}" to its description.`;
+        result.errors.push(error);
+        this.logger.error("Department group not managed", {
+          groupEmail: email,
+        });
+        continue;
+      }
       await this.syncGroup(result, {
         email,
         name: GroupManager.groupDisplayName(
@@ -106,8 +116,9 @@ export class GroupManager {
       });
     }
 
-    // Add only: members not linked to Justworks (service accounts, people
-    // outside it), protected people and admins stay.
+    // Adds, and removes only linked leavers or people who don't belong:
+    // members not linked to Justworks (service accounts, people outside it),
+    // protected people and admins stay.
     const extra = [
       [this.config.allStaffGroup, "Everyone synced from Justworks", members],
       // Only the webapp client knows who's a contractor.
@@ -201,10 +212,6 @@ export class GroupManager {
   }
 
   /**
-   * One membership change, only logged in a dry run. A failure is recorded and
-   * the department's other changes go on.
-   */
-  /**
    * Google answers 404 for a new group's members for a few seconds after
    * creating it. Wait up to about a minute; if it's still not found, the adds
    * fail and the next sync makes them.
@@ -223,6 +230,10 @@ export class GroupManager {
     }
   }
 
+  /**
+   * One membership change, only logged in a dry run. A failure is recorded and
+   * the department's other changes go on.
+   */
   private async change(
     result: GroupSyncResult,
     kind: "add" | "remove",

@@ -15,6 +15,22 @@ settings go under `env:` (see [Credentials](deployment.md#credentials)).
   API the Justworks site uses, until Partner API access is granted. See
   [Signing in to Justworks](operations.md#signing-in-to-justworks-webapp-mode).
 
+### What each mode provides
+
+| Synced to Google                                                                      | `partner` | `webapp` |
+| ------------------------------------------------------------------------------------- | --------- | -------- |
+| Employees: accounts, names, title, department, work phone, recovery email, suspension | yes       | yes      |
+| Department groups and the everyone group                                              | yes       | yes      |
+| Syncs on a Justworks webhook, not just on the schedule                                | yes       | no       |
+| Contractors, the contractors group, Contractor as type of employee                    | no        | yes      |
+| Manager, location, employee ID, start date, photo                                     | no        | yes      |
+| `JUSTWORKS_*_FIELDS`                                                                  | no        | yes      |
+| First-day welcome email and last-day notices                                          | no        | yes      |
+
+Switching an existing deployment from `webapp` to `partner` loses everything
+marked `no`, and contractors who already have accounts drop out of the roster,
+so the sync suspends them. Check the dry-run plan before going live.
+
 ## Variables
 
 Generated from the schema; edit the descriptions in `src/config.ts` and run
@@ -42,7 +58,7 @@ Generated from the schema; edit the descriptions in `src/config.ts` and run
 | `EMAIL_DOMAIN`                | _(empty)_                             | Domain for new users' addresses; defaults to `GOOGLE_DOMAIN`                                                                                                                                                                                    |
 | `DRY_RUN`                     | `true`                                | Log planned changes without writing to Google; set `false` to go live                                                                                                                                                                           |
 | `SYNC_INTERVAL_MINUTES`       | `60`                                  | Minutes between scheduled full syncs                                                                                                                                                                                                            |
-| `MAX_DELETES_PER_SYNC`        | `10`                                  | Circuit breaker: more planned suspensions than this aborts the sync; more last-day notices due at once than this sends none                                                                                                                     |
+| `MAX_DELETES_PER_SYNC`        | `1`                                   | Circuit breaker: more planned suspensions than this stops the whole sync and emails the admins; more last-day notices due at once than this sends none. Raise it for one deploy to let a real batch of leavers through                          |
 | `SYNC_DEPARTMENTS`            | `*`                                   | Comma-separated, case-insensitive departments to sync; `*` = all                                                                                                                                                                                |
 | `SYNC_INCLUDE_NO_DEPARTMENT`  | `true`                                | With a department list, also sync members without a department                                                                                                                                                                                  |
 | `DEFAULT_ORG_UNIT_PATH`       | `/`                                   | Org unit for new users                                                                                                                                                                                                                          |
@@ -52,7 +68,7 @@ Generated from the schema; edit the descriptions in `src/config.ts` and run
 | `JUSTWORKS_PRIVATE_FIELDS`    | _(empty)_                             | Comma-separated labels of Justworks fields to copy into Google's Justworks custom fields, seen by admins and the person (webapp mode): an employee's custom field (Additional personal information), or a contractor's note with the same title |
 | `JUSTWORKS_PUBLIC_FIELDS`     | _(empty)_                             | Like JUSTWORKS_PRIVATE_FIELDS, but everyone in the domain can see them; e.g. `github username`                                                                                                                                                  |
 | `CONTRACTOR_EMAIL_NOTE`       | `work-email`                          | Title of the Justworks note holding a contractor's work email (webapp mode); contractors without it aren't synced                                                                                                                               |
-| `PROTECTED_GROUP`             | _(empty)_                             | Google Group whose members are never suspended                                                                                                                                                                                                  |
+| `PROTECTED_GROUP`             | _(empty)_                             | Google Group whose members are never suspended, e.g. `admins`; a name without @ is on GOOGLE_DOMAIN                                                                                                                                             |
 | `ADMIN_EMAILS`                | `errors,changes`                      | What a sync emails the sender (WELCOME_EMAIL_FROM or the first admin) and every GOOGLE_ADMIN_EMAIL, also in a dry run: `errors`, `changes` (who changed, which fields), both, or `none`. Each is sent again only when it changes                |
 | `LAST_DAY_NOTICE_DAYS`        | `5`                                   | Days before someone's last day that their manager gets a generic notice (webapp mode); sent at once if the last day is set later than that; 0 turns it off                                                                                      |
 | `WELCOME_EMAIL_ENABLED`       | `true`                                | Email new accounts their sign-in steps, again on their start date, and offer resending on the admin page                                                                                                                                        |

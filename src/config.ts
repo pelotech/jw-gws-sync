@@ -13,7 +13,6 @@ const nonEmptyString = z
 const fieldMode = (fallback: FieldMode) =>
   z.enum(["always", "if-empty", "create"]).default(fallback);
 
-/** Every setting, for loading, the admin page and the generated docs. */
 /** A comma-separated list of labels, as typed. */
 const labels = z
   .string()
@@ -25,6 +24,7 @@ const labels = z
       .filter(Boolean),
   );
 
+/** Every setting, for loading, the admin page and the generated docs. */
 export const configShape = z.object({
   jwClientMode: z
     .enum(["partner", "webapp"])
@@ -129,9 +129,9 @@ export const configShape = z.object({
     .number()
     .int()
     .positive()
-    .default(10)
+    .default(1)
     .describe(
-      "Circuit breaker: more planned suspensions than this aborts the sync; more last-day notices due at once than this sends none",
+      "Circuit breaker: more planned suspensions than this stops the whole sync and emails the admins; more last-day notices due at once than this sends none. Raise it for one deploy to let a real batch of leavers through",
     ),
   syncDepartments: z
     .string()
@@ -189,8 +189,12 @@ export const configShape = z.object({
     ),
   protectedGroup: z
     .string()
+    .trim()
+    .toLowerCase()
     .default("")
-    .describe("Google Group whose members are never suspended"),
+    .describe(
+      "Google Group whose members are never suspended, e.g. `admins`; a name without @ is on GOOGLE_DOMAIN",
+    ),
   adminEmails: z
     .string()
     .default("errors,changes")
@@ -353,11 +357,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   const c = result.data;
   const group = (v: string) =>
-    v && !v.includes("@") ? `${v}@${c.googleDomain}` : v;
+    v && !v.includes("@") ? `${v}@${c.googleDomain.toLowerCase()}` : v;
   return {
     ...c,
     emailDomain: c.emailDomain || c.googleDomain,
     allStaffGroup: group(c.allStaffGroup),
     contractorsGroup: group(c.contractorsGroup),
+    protectedGroup: group(c.protectedGroup),
   };
 }

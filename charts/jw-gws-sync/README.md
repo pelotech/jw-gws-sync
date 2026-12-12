@@ -8,12 +8,9 @@ Justworks to Google Workspace sync service
 
 ## Secret
 
-Credentials come from an existing Secret (`secretName`), loaded as environment
-variables. In webapp mode it holds `JW_WEB_USERNAME`, `JW_WEB_PASSWORD`,
-`ADMIN_PASSWORD` (the admin page's login), optionally `JW_WEB_TOTP_SECRET`, and
-the Google keys. Set `secrets` instead to have the chart create it, e.g. from a
-helm-secrets encrypted values file. See [Credentials](../../docs/deployment.md#credentials)
-for both modes.
+Credentials come from an existing Secret (`secretName`), or from `secrets`
+(the chart creates the Secret). See
+[Credentials](https://github.com/pelotech/jw-gws-sync/blob/main/docs/deployment.md#credentials).
 
 ## Values
 
@@ -26,8 +23,8 @@ for both modes.
 | ingress.annotations | object | `{}` | Ingress annotations, e.g. `cert-manager.io/cluster-issuer: <issuer>` to have cert-manager issue the certificate |
 | ingress.className | string | `"nginx"` | Ingress class |
 | ingress.enabled | bool | `false` | Serve the admin page over HTTPS; set `ADMIN_PASSWORD` in the Secret first |
-| ingress.host | string | `""` | Hostname, e.g. `jw-gws-sync.pelo.tech`; the certificate goes in the `<host>-tls` Secret |
-| persistence.size | string | `"1Gi"` | Size of the /data volume (OAuth tokens, webapp session) |
+| ingress.host | string | `""` | Hostname, e.g. `jw-gws-sync.example.com`; the certificate goes in the `<host>-tls` Secret |
+| persistence.size | string | `"1Gi"` | Size of the /data volume (Justworks session or OAuth tokens, sync history, notices sent) |
 | persistence.storageClass | string | `""` | Storage class; empty uses the cluster default |
 | resources | object | `{"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"100m","memory":"128Mi"}}` | Container resources |
 | secretName | string | `"jw-gws-sync-secrets"` | Secret whose keys are loaded as environment variables (credentials) |
