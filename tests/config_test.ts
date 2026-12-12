@@ -302,3 +302,16 @@ test("a Justworks field can't be both public and private", () => {
     { message: /JUSTWORKS_PRIVATE_FIELDS.*github username/i },
   );
 });
+
+test("PROTECTED_GROUP: a bare name is on GOOGLE_DOMAIN, like the other groups", () => {
+  const env = { ...baseEnv, JW_CLIENT_MODE: "webapp" };
+  assert.equal(
+    loadConfig({ ...env, PROTECTED_GROUP: " Admins " }).protectedGroup,
+    "admins@example.com",
+  );
+  assert.equal(
+    loadConfig({ ...env, PROTECTED_GROUP: "Keep@Example.com" }).protectedGroup,
+    "keep@example.com",
+  );
+  assert.equal(loadConfig(env).protectedGroup, "");
+});

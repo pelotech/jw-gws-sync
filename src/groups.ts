@@ -81,10 +81,11 @@ export class GroupManager {
 
     const allGroups = await this.gws.listGroups();
     const managedGroups = new Set<string>();
+    const handMade = new Set<string>();
     for (const group of allGroups) {
-      if (group.description?.includes(MANAGED_TAG)) {
-        managedGroups.add(group.email.toLowerCase());
-      }
+      (group.description?.includes(MANAGED_TAG) ? managedGroups : handMade).add(
+        group.email.toLowerCase(),
+      );
     }
 
     for (const [department, expected] of deptMembers) {
@@ -93,6 +94,15 @@ export class GroupManager {
         department,
         this.config.googleDomain,
       );
+      // Never take over a group someone made: say how to hand it over instead.
+      if (handMade.has(email.toLowerCase())) {
+        const error = `Group ${email} exists but wasn't made by the sync, so it's left alone. To let the sync manage it, add "${MANAGED_TAG}" to its description.`;
+        result.errors.push(error);
+        this.logger.error("Department group not managed", {
+          groupEmail: email,
+        });
+        continue;
+      }
       await this.syncGroup(result, {
         email,
         name: GroupManager.groupDisplayName(

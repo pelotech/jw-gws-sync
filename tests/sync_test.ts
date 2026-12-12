@@ -97,6 +97,8 @@ function setup(opts: {
   notices?: SentNotices;
   /** Lookups of a newly created group that 404 before Google has it. */
   groupReadyAfter?: number;
+  /** Groups made by hand: listed without the "Managed by" tag. */
+  unmanaged?: string[];
 }) {
   const config = { ...baseConfig, ...opts.config } as Config;
   const groups = opts.groups ?? {};
@@ -123,7 +125,9 @@ function setup(opts: {
       Object.keys(groups).map((email) => ({
         email,
         name: email,
-        description: "Managed by jw-gws-sync.",
+        description: opts.unmanaged?.includes(email)
+          ? "Made by hand"
+          : "Managed by jw-gws-sync.",
       })),
     listGroupMembers: async (group: string) => {
       // A new group is found only after `groupReadyAfter` failed lookups.
@@ -1950,4 +1954,25 @@ test("Justworks fields: public ones are visible to everyone, and moving a label 
       readAccessType: "ALL_DOMAIN_USERS",
     },
   ]);
+});
+
+test("groups: a hand-made group at a department group's address is reported, not created or changed", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("a")],
+    users: [googleUser("ann.a@example.com", "a")],
+    groups: { [ENG_GROUP]: ["someone@example.com"] },
+    unmanaged: [ENG_GROUP],
+  });
+  const result = await sync.fullSync();
+  assert.deepEqual(
+    calls.filter((c) => /Group/.test(c.method)),
+    [],
+  );
+  assert.ok(
+    result.errors.some(
+      (e) =>
+        e.error.includes(ENG_GROUP) &&
+        e.error.includes("Managed by jw-gws-sync"),
+    ),
+  );
 });

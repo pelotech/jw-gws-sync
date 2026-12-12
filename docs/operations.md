@@ -265,7 +265,9 @@ left alone.
   console offers to transfer its data first.
 - **Department groups** (`<GROUP_PREFIX>-<department>@`, described as "Managed
   by jw-gws-sync"): membership matches Justworks, so people added by hand are
-  removed on the next full sync, except `GOOGLE_ADMIN_EMAIL` addresses.
+  removed on the next full sync, except `GOOGLE_ADMIN_EMAIL` addresses. A
+  group someone made by hand at that address is left alone and reported as an
+  error; add "Managed by jw-gws-sync" to its description to hand it over.
 - **Everyone and contractors groups** (`ALL_STAFF_GROUP`, `CONTRACTORS_GROUP`;
   a name without `@` is on `GOOGLE_DOMAIN`, and a missing group is created):
   the sync adds people, and removes only accounts linked to Justworks that no
@@ -279,9 +281,10 @@ left alone.
   accounts than this, it stops before writing anything and logs `Circuit
   breaker triggered`. This guards against a Justworks outage that returns an
   empty roster. Find the cause before raising the limit.
-- **`PROTECTED_GROUP`**: members of this Google Group are never suspended. Use
-  it for service accounts and anyone who isn't on the Justworks roster. If the group doesn't exist, the sync fails rather than running
-  unprotected.
+- **`PROTECTED_GROUP`** (e.g. `admins`, on `GOOGLE_DOMAIN`): direct members
+  of this Google Group are never suspended. Use it for service accounts and
+  anyone who isn't on the Justworks roster. If the group doesn't exist, the
+  sync fails rather than running unprotected.
 - **`GOOGLE_ADMIN_EMAIL`**: every address in the list is protected the same
   way, and never removed from a department group.
 

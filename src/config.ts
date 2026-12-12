@@ -189,8 +189,12 @@ export const configShape = z.object({
     ),
   protectedGroup: z
     .string()
+    .trim()
+    .toLowerCase()
     .default("")
-    .describe("Google Group whose members are never suspended"),
+    .describe(
+      "Google Group whose members are never suspended, e.g. `admins`; a name without @ is on GOOGLE_DOMAIN",
+    ),
   adminEmails: z
     .string()
     .default("errors,changes")
@@ -353,11 +357,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   const c = result.data;
   const group = (v: string) =>
-    v && !v.includes("@") ? `${v}@${c.googleDomain}` : v;
+    v && !v.includes("@") ? `${v}@${c.googleDomain.toLowerCase()}` : v;
   return {
     ...c,
     emailDomain: c.emailDomain || c.googleDomain,
     allStaffGroup: group(c.allStaffGroup),
     contractorsGroup: group(c.contractorsGroup),
+    protectedGroup: group(c.protectedGroup),
   };
 }
