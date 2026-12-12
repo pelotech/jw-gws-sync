@@ -156,14 +156,47 @@ test("POST is retried on 429", async (t) => {
   });
 });
 
-test("suspendUser PATCHes suspended:true on the encoded email", async (t) => {
-  const { calls } = stubGoogle(t, () => json({}));
-  await client().suspendUser("a+b@example.com");
-  assert.deepEqual(calls[0], {
-    path: "/users/a%2Bb%40example.com",
-    method: "PATCH",
-    body: JSON.stringify({ suspended: true }),
+test("suspendUser: suspends and hides from the directory, then signs out and revokes app access", async (t) => {
+  const { calls, tokenBodies } = stubGoogle(t, (call) => {
+    if (call.path.endsWith("/tokens"))
+      return json({ items: [{ clientId: "app 1" }, { clientId: "app2" }] });
+    if (call.path.endsWith("/asps")) return json({ items: [{ codeId: 7 }] });
+    return json({});
   });
+  await client().suspendUser("a+b@example.com");
+  const u = "/users/a%2Bb%40example.com";
+  assert.deepEqual(
+    calls.map((c) => `${c.method} ${c.path} ${c.body ?? ""}`.trim()),
+    [
+      `PATCH ${u} {"suspended":true,"includeInGlobalAddressList":false}`,
+      `POST ${u}/signOut`,
+      `GET ${u}/tokens`,
+      `DELETE ${u}/tokens/app%201`,
+      `DELETE ${u}/tokens/app2`,
+      `GET ${u}/asps`,
+      `DELETE ${u}/asps/7`,
+    ],
+  );
+  // Sign-out and revoking use their own token, with the user.security scope.
+  const scopes = tokenBodies.map(
+    (b) =>
+      JSON.parse(
+        Buffer.from(
+          String(b.get("assertion")).split(".")[1],
+          "base64url",
+        ).toString(),
+      ).scope,
+  );
+  assert.deepEqual(
+    scopes.at(-1),
+    "https://www.googleapis.com/auth/admin.directory.user.security",
+  );
+});
+
+test("suspendUser: no app tokens or app passwords is fine", async (t) => {
+  const { calls } = stubGoogle(t, () => json({}));
+  await client().suspendUser("a@example.com");
+  assert.equal(calls.filter((c) => c.method === "DELETE").length, 0);
 });
 
 test("token: one signed JWT exchange is reused across calls", async (t) => {

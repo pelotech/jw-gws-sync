@@ -28,6 +28,8 @@ export interface GoogleUser {
     familyName: string;
   };
   suspended: boolean;
+  /** Shown in the directory; the sync hides suspended accounts. */
+  includeInGlobalAddressList?: boolean;
   orgUnitPath: string;
   aliases?: string[];
   /** "manager", "assistant", …: the sync owns only "manager". */

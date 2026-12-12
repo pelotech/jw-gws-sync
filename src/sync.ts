@@ -771,7 +771,10 @@ export class SyncOrchestrator {
           ...((has("startDate") || has("justworksFields")) && {
             customSchemas: f.customSchemas,
           }),
-          ...(has("suspended") && { suspended: false }),
+          ...(has("suspended") && {
+            suspended: false,
+            includeInGlobalAddressList: true,
+          }),
         });
         this.logger.info("Updated user", {
           email: action.email,
