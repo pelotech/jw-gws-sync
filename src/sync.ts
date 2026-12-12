@@ -221,7 +221,11 @@ export class SyncOrchestrator {
     };
 
     try {
-      const all = await this.jw.listCurrentMembers();
+      // The webapp lists leavers until Justworks moves them; past their last
+      // day they're TERMINATED and their accounts are suspended like the rest.
+      const all = (await this.jw.listCurrentMembers()).filter(
+        (m) => m.employment_status !== "TERMINATED",
+      );
       const members = all.filter((m) => this.inScope(m));
       this.logger.info("Justworks members in scope", {
         fetched: all.length,

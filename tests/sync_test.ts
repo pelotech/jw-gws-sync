@@ -226,6 +226,19 @@ test("A2: a terminated member's linked account is suspended", async () => {
   ]);
 });
 
+test("A2: a full sync suspends a member still listed but terminated (past their last day)", async () => {
+  const { sync, calls } = setup({
+    members: [jwMember("t", { employment_status: "TERMINATED" })],
+    users: [googleUser("ann.t@example.com", "t")],
+  });
+  await sync.fullSync();
+  assert.ok(
+    calls.some(
+      (c) => c.method === "suspendUser" && c.args[0] === "ann.t@example.com",
+    ),
+  );
+});
+
 test("A2: a terminated member without an account gets none", async () => {
   const { sync, methods } = setup({
     members: [jwMember("t", { employment_status: "TERMINATED" })],
