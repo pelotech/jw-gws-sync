@@ -254,15 +254,14 @@ export class SyncOrchestrator {
     try {
       // The webapp lists leavers until Justworks moves them; past their last
       // day they're TERMINATED and their accounts are suspended like the rest.
-      const all = (await this.jw.listCurrentMembers()).filter(
-        (m) => m.employment_status !== "TERMINATED",
-      );
+      const listed = await this.jw.listCurrentMembers();
+      const all = listed.filter((m) => m.employment_status !== "TERMINATED");
       const members = all.filter((m) => this.inScope(m));
       const outOfScope = new Set(
         all.filter((m) => !members.includes(m)).map((m) => m.id),
       );
       this.logger.info("Justworks members in scope", {
-        fetched: all.length,
+        fetched: listed.length,
         inScope: members.length,
       });
       const googleUsers = await this.gws.listUsers();
@@ -330,7 +329,7 @@ export class SyncOrchestrator {
         );
         result.errors.push(...groups.errors.map((error) => ({ error })));
         result.counts = {
-          justworksFetched: all.length,
+          justworksFetched: listed.length,
           justworksInScope: members.length,
           googleUsers: googleUsers.length,
           googleLinked: linked.size,
